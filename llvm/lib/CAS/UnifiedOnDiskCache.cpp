@@ -528,8 +528,10 @@ UnifiedOnDiskCache::open(StringRef RootPath, std::optional<uint64_t> SizeLimit,
   auto DBDirs = getAllDBDirs(RootPath);
   if (!DBDirs)
     return DBDirs.takeError();
-  if (DBDirs->empty())
+  if (DBDirs->empty()) {
+    // Fixme: What is the correct way to change this now?
     DBDirs->push_back((Twine(DBDirPrefix) + "1").str());
+  }
 
   std::shared_ptr<ondisk::OnDiskCASLogger> Logger;
 #ifndef _WIN32
