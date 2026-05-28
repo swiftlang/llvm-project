@@ -211,6 +211,7 @@ class ProcessLaunchTestCase(TestBase):
 
     @skipIfRemote
     @skipIfWasm  # WASI gives the inferior no working directory and no file system
+    @skipIfWindows # rdar://178182243 
     def test_target_launch_working_dir_prop(self):
         """Test that the setting `target.launch-working-dir` is correctly used when launching a process."""
         d = {"CXX_SOURCES": "print_cwd.cpp"}
