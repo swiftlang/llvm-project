@@ -12,6 +12,7 @@ add_lldb_unittest(TargetTests
   PathMappingListTest.cpp
   ProcessLanguageRuntimeTest.cpp
   ProcessPropertiesTest.cpp
+  ReExportedSymbolTest.cpp
   RegisterFlagsTest.cpp
   RemoteAwarePlatformTest.cpp
   ScratchTypeSystemTest.cpp
