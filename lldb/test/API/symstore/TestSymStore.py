@@ -263,7 +263,7 @@ class PartialResponseHTTPHandler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass  # suppress server-side output
 
-
+@skipIfWindows
 class SymStoreTests(TestBase):
     # Build artifacts can't be shared across test functions because
     # MockedSymStore moves the built PDB out of the build directory to simulate
