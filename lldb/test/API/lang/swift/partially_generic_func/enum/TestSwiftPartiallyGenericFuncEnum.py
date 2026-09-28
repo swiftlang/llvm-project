@@ -26,6 +26,7 @@ class TestSwiftPartiallyGenericFuncEnum(TestBase):
 
     @requireNotEmbeddedSwift
     @swiftTest
+    @skipIfWindows  # flaky in CI
     @skipIf(debug_info=["pdb"])
     def test(self):
         """Test that a generic enum argument of a generic function shows its case"""

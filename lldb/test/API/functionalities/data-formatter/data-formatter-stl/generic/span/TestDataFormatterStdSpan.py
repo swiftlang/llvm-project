@@ -8,7 +8,7 @@ from lldbsuite.test.lldbtest import *
 from lldbsuite.test import lldbutil
 
 
-@expectedFailureWindows  # doesn't work with the CI's version of MSVC
+@skipIfWindows  # doesn't work with the CI's version of MSVC
 class StdSpanDataFormatterTestCase(TestBase):
     SHARED_BUILD_TESTCASE = False
 
