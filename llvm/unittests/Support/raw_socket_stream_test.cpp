@@ -124,6 +124,31 @@ TEST(raw_socket_streamTest, ACCEPT_WITH_TIMEOUT) {
             std::errc::timed_out);
 }
 
+TEST(raw_socket_streamTest, CONNECT_FAILURE_RETURNS_ERROR) {
+  if (!hasUnixSocketSupport())
+    GTEST_SKIP();
+
+  SmallString<100> SocketPath;
+  llvm::sys::fs::createUniquePath("connect_failure-%%%%%%.sock", SocketPath,
+                                  true);
+
+  // Make sure socket file does not exist. May still be there from the last test
+  std::remove(SocketPath.c_str());
+
+  Expected<ListeningSocket> MaybeServerListener =
+      ListeningSocket::createUnix(SocketPath);
+  ASSERT_THAT_EXPECTED(MaybeServerListener, llvm::Succeeded());
+  ListeningSocket ServerListener = std::move(*MaybeServerListener);
+
+  ServerListener.shutdown();
+
+  // Connecting to a closed or nonexistent socket should return an error,
+  // not terminate the process while cleaning up the temporary native socket.
+  Expected<std::unique_ptr<raw_socket_stream>> MaybeClient =
+      raw_socket_stream::createConnectedUnix(SocketPath);
+  ASSERT_THAT_EXPECTED(MaybeClient, llvm::Failed());
+}
+
 TEST(raw_socket_streamTest, ACCEPT_WITH_SHUTDOWN) {
   if (!hasUnixSocketSupport())
     GTEST_SKIP();
