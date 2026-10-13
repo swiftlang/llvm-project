@@ -995,9 +995,17 @@ void FactsGenerator::handleOwnershipTakesCall(const Expr *Call,
       assert(ArgIdx < Args.size() &&
              "ownership_takes index maps outside the call's arguments");
       const Expr *Arg = Args[ArgIdx];
-      // Same false-positive heuristic as handleInvalidatingCall: only track
-      // simple DeclRefExpr arguments.
-      if (!isa<DeclRefExpr>(Arg->IgnoreImpCasts()))
+      // Reduce false positives: only track a simple receiver -- a named
+      // variable, or the implicit object `*this` (which may be wrapped in
+      // const/deref adjustments, e.g. `const_cast<T&>(*this).release()`).
+      const Expr *Core = Arg->IgnoreParenCasts();
+      bool IsSimpleReceiver = isa<DeclRefExpr, CXXThisExpr>(Core);
+      if (!IsSimpleReceiver)
+        if (const auto *UO = dyn_cast<UnaryOperator>(Core);
+            UO && UO->getOpcode() == UO_Deref)
+          IsSimpleReceiver =
+              isa<CXXThisExpr>(UO->getSubExpr()->IgnoreParenCasts());
+      if (!IsSimpleReceiver)
         continue;
       if (OriginList *List = getOriginsList(*Arg))
         CurrentBlockFacts.push_back(FactMgr.createFact<InvalidateOriginFact>(
