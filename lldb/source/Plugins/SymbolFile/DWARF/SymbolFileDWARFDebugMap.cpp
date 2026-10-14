@@ -1365,7 +1365,7 @@ SymbolFileDWARFDebugMap::GetSeparateDebugInfoFiles() {
                                                oso_file, oso_object,
                                                /*must_exist=*/false)) {
       spec.GetFileSpec() = oso_file;
-      spec.GetObjectName() = ConstString(oso_object);
+      spec.SetObjectName(oso_object.str());
     } else {
       spec.GetFileSpec() = FileSpec(info.oso_path.GetStringRef());
     }
