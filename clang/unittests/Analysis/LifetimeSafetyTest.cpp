@@ -1127,6 +1127,22 @@ TEST_F(LifetimeAnalysisTest, LifetimeboundConstRefViewParameter) {
   EXPECT_THAT(Origin("v2"), HasLoansTo({"v1"}, "p1"));
 }
 
+TEST_F(LifetimeAnalysisTest, LifetimeboundRefToPointerParameter) {
+  SetupTest(R"(
+    MyObj* ExchangePtr(MyObj*& slot [[clang::lifetimebound]], MyObj* newVal);
+    void target() {
+      MyObj a;
+      MyObj* p = &a;
+      MyObj* old = ExchangePtr(p, nullptr);
+      POINT(p1);
+    }
+  )");
+  // A lifetimebound reference-to-raw-pointer parameter returned by value yields
+  // the pointer value read through the reference, so `old` borrows the pointee
+  // `a` (not the referent `p`'s storage).
+  EXPECT_THAT(Origin("old"), HasLoansTo({"a"}, "p1"));
+}
+
 TEST_F(LifetimeAnalysisTest, LifetimeboundConstRefObjParam) {
   SetupTest(R"(
     View Identity(const MyObj& o [[clang::lifetimebound]]);

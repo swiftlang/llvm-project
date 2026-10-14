@@ -1173,7 +1173,9 @@ void FactsGenerator::handleFunctionCall(const Expr *Call,
     OriginList *ArgList = getOriginsList(*Args[I]);
     if (!ArgList)
       continue;
-    bool ShouldTrackArg = getTrackedArgInfo(FD, Args, I).has_value();
+    std::optional<LifetimeBoundParamInfo> TrackedArg =
+        getTrackedArgInfo(FD, Args, I);
+    bool ShouldTrackArg = TrackedArg.has_value();
     if (IsGslConstruction) {
       // TODO: document with code example.
       // std::string_view(const std::string_view& from)
@@ -1211,10 +1213,27 @@ void FactsGenerator::handleFunctionCall(const Expr *Call,
       KillSrc = false;
     } else if (ShouldTrackArg) {
       // Lifetimebound on a non-GSL-ctor function means the returned
-      // pointer/reference itself must not outlive the arguments. This
-      // only constrains the top-level origin.
+      // pointer/reference borrows from the argument, so it must not outlive it.
+      // Normally the argument's top-level origin is the borrowed storage. But a
+      // lifetimebound reference-to-*raw-pointer* parameter returned by value
+      // yields the pointer *value* read through the reference (e.g.
+      // `T* exchange(T*& ptr [[clang::lifetimebound]])` returns what `ptr`
+      // referred to). The lvalue argument's glvalue list then carries an extra
+      // storage level from the reference binding, so peel it to reach the
+      // pointee-value origin (e.g. `$this.m_ptr`) rather than the referent's
+      // address (`$this`). This is restricted to raw-pointer pointees: for a
+      // reference to a gsl::Pointer (`const View&`) the returned view borrows
+      // the referent itself, so the outer origin is correct and must not peel.
+      OriginList *Src = ArgList;
+      if (const auto *PVD = dyn_cast<const ParmVarDecl *>(*TrackedArg)) {
+        QualType ParamType = PVD->getType();
+        if (ParamType->isReferenceType() &&
+            ParamType->getPointeeType()->isPointerType() &&
+            Src->getLength() > CallList->getLength())
+          Src = Src->peelOuterOrigin();
+      }
       CurrentBlockFacts.push_back(FactMgr.createFact<OriginFlowFact>(
-          CallList->getOuterOriginID(), ArgList->getOuterOriginID(), KillSrc));
+          CallList->getOuterOriginID(), Src->getOuterOriginID(), KillSrc));
       KillSrc = false;
     }
   }
