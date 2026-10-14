@@ -15,7 +15,8 @@
 // derefIfNotNull -> ~Ref. The BaseToDerived `static_cast<const T*>(this)` is where
 // the `delete` consumes the receiver.
 //
-// NOTE: `RawPtrTraits::exchange` is the self-contained form (not std::exchange);
+// NOTE: `RawPtrTraits::exchange` is modeled as in the real tree (by-reference,
+// forwarding to `std::exchange`, with no explicit lifetime annotation (TU inference supplies it));
 // the DestructionThread::Any branch of deref() is modeled as the plain visible
 // `delete` (no `if constexpr`); IPC::MessageReceiver is reduced to an abstract
 // base with pure-virtual members and a protected virtual destructor; the
@@ -40,9 +41,36 @@
 #define SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT \
     __attribute__((swift_attr("returned_as_unretained_by_default")))
 
+//--- utility
+#pragma once
+namespace std {
+template<typename T> struct remove_reference { using type = T; };
+template<typename T> struct remove_reference<T&> { using type = T; };
+template<typename T> struct remove_reference<T&&> { using type = T; };
+template<typename T>
+constexpr typename remove_reference<T>::type&& move(T&& t) noexcept {
+    return static_cast<typename remove_reference<T>::type&&>(t);
+}
+// Real libc++ std::exchange. TU-wide inference marks `obj` lifetimebound from
+// this body (the old value read out of `obj` escapes via the return), which then
+// propagates to RawPtrTraits::exchange -- so no explicit annotation is needed on
+// either; the borrow is followed by inference alone.
+template<typename T, typename U = T>
+constexpr T exchange(T& obj, U&& newValue) {
+    T old = std::move(obj);
+    obj = static_cast<U&&>(newValue);
+    return old;
+}
+} // namespace std
+
+//--- wtf/StdLibExtras.h
+#pragma once
+#include <utility>
+
 //--- wtf/RawPtrTraits.h
 #pragma once
 #include <wtf/Compiler.h>
+#include <wtf/StdLibExtras.h>
 
 namespace WTF {
 
@@ -50,14 +78,12 @@ template<typename T>
 struct RawPtrTraits {
     using StorageType = T*;
 
-    // Self-contained (does not forward to std::exchange) so the borrow in the
-    // pointer value is followed through the call.
-    static ALWAYS_INLINE StorageType exchange(StorageType ptr, StorageType newValue)
-    {
-        StorageType oldValue = ptr;
-        ptr = newValue;
-        return oldValue;
-    }
+    // Real WebKit form: by-reference, forwarding to std::exchange, with NO
+    // explicit annotation. TU-wide inference marks this reference-to-pointer
+    // parameter lifetimebound (from std::exchange's inferred lifetimebound), so
+    // the borrow in the old pointer value is followed through the call.
+    template<typename U>
+    static ALWAYS_INLINE T* exchange(StorageType& ptr, U&& newValue) { return std::exchange(ptr, newValue); }
 
     static ALWAYS_INLINE T* unwrap(const StorageType& ptr) { return ptr; }
 };

@@ -1349,8 +1349,19 @@ llvm::SmallVector<Fact *> FactsGenerator::issuePlaceholderLoans() {
     if (!List)
       continue;
     const Loan *L = FactMgr.getLoanMgr().createPlaceholderLoan(PVD);
+    // For a reference-to-raw-pointer parameter, the borrowable value is the
+    // pointer the reference is bound to -- the inner (pointee-value) origin --
+    // so that reads through the reference (`T* x = ptr;`) carry the placeholder
+    // and lifetimebound inference can observe the pointer escaping via the
+    // return (e.g. `T exchange(T& obj) { ...; return old; }`). Mirrors the
+    // call-site peel; restricted to raw-pointer pointees (not gsl::Pointer).
+    OriginList *Target = List;
+    if (QualType PT = PVD->getType();
+        PT->isReferenceType() && PT->getPointeeType()->isPointerType() &&
+        List->peelOuterOrigin())
+      Target = List->peelOuterOrigin();
     PlaceholderLoanFacts.push_back(
-        FactMgr.createFact<IssueFact>(L->getID(), List->getOuterOriginID()));
+        FactMgr.createFact<IssueFact>(L->getID(), Target->getOuterOriginID()));
   }
   return PlaceholderLoanFacts;
 }
