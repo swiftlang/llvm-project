@@ -181,6 +181,11 @@ void runLifetimeSafetyAnalysis(AnalysisDeclContext &AC,
                                const LifetimeSafetyOpts &Opts,
                                LifetimeSafetyStats &Stats, bool CollectStats);
 
+/// Infers class-level self-containment across the whole translation unit. Must
+/// be called once, after all per-function analyses have run, so the destroyed-
+/// fields registry (populated by each destructor's pass) is complete.
+void inferClassSelfContainment(ASTContext &Ctx);
+
 namespace internal {
 
 void collectLifetimeStats(AnalysisDeclContext &AC, OriginManager &OM,

@@ -3050,6 +3050,10 @@ LifetimeSafetyTUAnalysis(Sema &S, TranslationUnitDecl *TU,
                                 lifetimes::GetLifetimeSafetyOpts(S, FD),
                                 LSStats, S.CollectStats);
   }
+
+  // All per-function passes are done, so the destroyed-fields registry is now
+  // complete. Infer class-level self-containment exactly once over the whole TU.
+  lifetimes::inferClassSelfContainment(S.getASTContext());
 }
 
 static bool shouldRunUnsafeBufferUsageAnalysis(const Sema &S,

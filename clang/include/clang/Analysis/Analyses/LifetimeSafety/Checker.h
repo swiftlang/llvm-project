@@ -19,8 +19,22 @@
 #include "clang/Analysis/Analyses/LifetimeSafety/LifetimeSafety.h"
 #include "clang/Analysis/Analyses/LifetimeSafety/LiveOrigins.h"
 #include "clang/Analysis/Analyses/LifetimeSafety/LoanPropagation.h"
+#include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/DenseSet.h"
+
+namespace clang {
+class CXXRecordDecl;
+class FieldDecl;
+} // namespace clang
 
 namespace clang::lifetimes::internal {
+
+/// Prototype registry populated by the lifetime checker: for each class whose
+/// destructor was analyzed, the set of pointer fields the destructor was seen to
+/// destroy (the invalidated origin held a `$this.field` loan). Consumed by the
+/// experimental self-containment checker in LifetimeSafety.cpp.
+llvm::DenseMap<const CXXRecordDecl *, llvm::DenseSet<const FieldDecl *>> &
+getDestroyedFieldsRegistry();
 
 /// Runs the lifetime checker, which detects use-after-free errors by
 /// examining loan expiration points and checking if any live origins hold
