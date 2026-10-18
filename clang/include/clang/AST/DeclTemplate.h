@@ -2518,7 +2518,7 @@ public:
   /// a member function of a templated type), return that type;
   /// otherwise return null.
   NamedDecl *getFriendDecl() const {
-    return Friend.dyn_cast<NamedDecl*>();
+    return dyn_cast_if_present<NamedDecl *>(Friend);
   }
 
   /// Retrieves the location of the 'friend' keyword.
