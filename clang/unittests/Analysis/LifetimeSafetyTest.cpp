@@ -1143,6 +1143,42 @@ TEST_F(LifetimeAnalysisTest, LifetimeboundRefToPointerParameter) {
   EXPECT_THAT(Origin("old"), HasLoansTo({"a"}, "p1"));
 }
 
+TEST_F(LifetimeAnalysisTest, LifetimeboundRefToPointerToPointerParameter) {
+  SetupTest(R"(
+    MyObj* DerefSlot(MyObj**& slot [[clang::lifetimebound]]);
+    void target() {
+      MyObj a;
+      MyObj* p = &a;
+      MyObj** pp = &p;
+      MyObj* old = DerefSlot(pp);
+      POINT(p1);
+    }
+  )");
+  // `DerefSlot` returns `*slot == *pp == p`, so `old` holds the value of `p`,
+  // which points to `a`; therefore `old` borrows `a`. The result is two
+  // indirection levels shallower than the lvalue argument `pp`, so both extra
+  // storage levels must be peeled (not just one) to reach the pointee-value
+  // origin that holds the loan to `a`.
+  EXPECT_THAT(Origin("old"), HasLoansTo({"a"}, "p1"));
+}
+
+TEST_F(LifetimeAnalysisTest, LifetimeboundRefToPointerToPointerExchange) {
+  SetupTest(R"(
+    MyObj** ExchangeInner(MyObj**& slot [[clang::lifetimebound]], MyObj** n);
+    void target() {
+      MyObj a;
+      MyObj* p = &a;
+      MyObj** pp = &p;
+      MyObj** old = ExchangeInner(pp, nullptr);
+      POINT(p1);
+    }
+  )");
+  // Exchange at the double-pointer level: the returned `MyObj**` is the old
+  // value held in `slot` (`pp`), which points to `p`. The result is one level
+  // shallower than the lvalue argument, so exactly one level is peeled.
+  EXPECT_THAT(Origin("old"), HasLoansTo({"p"}, "p1"));
+}
+
 TEST_F(LifetimeAnalysisTest, LifetimeboundConstRefObjParam) {
   SetupTest(R"(
     View Identity(const MyObj& o [[clang::lifetimebound]]);

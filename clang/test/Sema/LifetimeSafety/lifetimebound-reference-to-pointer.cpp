@@ -47,3 +47,37 @@ int **by_value_not_peeled() {
   int ***ppp = &pp; // expected-warning {{stack memory associated with local variable 'pp' is returned}}
   return return_inner(ppp); // expected-note {{returned here}}
 }
+
+// A reference to a *multi-level* pointer must peel more than one level: the
+// result's indirection depth is two shallower than the lvalue argument, so the
+// loan must flow from the innermost pointee value (`local`), not from an
+// intermediate pointer's storage. `deref_slot` returns `*slot`.
+Obj *deref_slot(Obj **&slot [[clang::lifetimebound]]);
+
+// Returned pointer borrows the pointee `local`; returning past its scope is a
+// use-after-scope that names `local` (not the intermediate pointer `p`).
+Obj *multi_level_borrows_pointee() {
+  Obj *saved;
+  {
+    Obj local;
+    Obj *p = &local; // expected-warning {{stack memory associated with local variable 'local' is returned}}
+    Obj **pp = &p;
+    saved = deref_slot(pp); // expected-note {{result of call to 'deref_slot' aliases the storage of local variable 'local'}}
+  }
+  return saved; // expected-note {{returned here}}
+}
+
+// No false positive: the intermediate pointer `p` dies at the end of the block,
+// but the result aliases `g` (static), which outlives the use. Peeling only one
+// level would wrongly blame `p` here.
+Obj *multi_level_no_false_positive() {
+  Obj *saved;
+  {
+    Obj *p = &g;
+    Obj **pp = &p;
+    saved = deref_slot(pp); // borrows 'g' (static), ok
+  }
+  use(saved); // ok
+  return saved; // ok
+}
+

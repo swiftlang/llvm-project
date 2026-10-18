@@ -1218,19 +1218,26 @@ void FactsGenerator::handleFunctionCall(const Expr *Call,
       // lifetimebound reference-to-*raw-pointer* parameter returned by value
       // yields the pointer *value* read through the reference (e.g.
       // `T* exchange(T*& ptr [[clang::lifetimebound]])` returns what `ptr`
-      // referred to). The lvalue argument's glvalue list then carries an extra
-      // storage level from the reference binding, so peel it to reach the
-      // pointee-value origin (e.g. `$this.m_ptr`) rather than the referent's
-      // address (`$this`). This is restricted to raw-pointer pointees: for a
-      // reference to a gsl::Pointer (`const View&`) the returned view borrows
-      // the referent itself, so the outer origin is correct and must not peel.
+      // referred to). The lvalue argument's glvalue list then carries extra
+      // storage levels compared with the result, so peel them to reach the
+      // matching pointee-value origin (e.g. `$this.m_ptr`) rather than the
+      // referent's address (`$this`).
+      //
+      // The number of levels to peel is the indirection-depth difference
+      // between the argument and the result: for `T*&` returning `T*` that is
+      // one, but for a reference to a multi-level pointer (`T**&` returning
+      // `T*`) it can be more, and peeling only one level would wrongly tie the
+      // result to an intermediate pointer's storage. This is restricted to
+      // raw-pointer pointees: for a reference to a gsl::Pointer (`const View&`)
+      // the returned view borrows the referent itself, so the outer origin is
+      // correct and must not peel.
       OriginList *Src = ArgList;
       if (const auto *PVD = dyn_cast<const ParmVarDecl *>(*TrackedArg)) {
         QualType ParamType = PVD->getType();
         if (ParamType->isReferenceType() &&
-            ParamType->getPointeeType()->isPointerType() &&
-            Src->getLength() > CallList->getLength())
-          Src = Src->peelOuterOrigin();
+            ParamType->getPointeeType()->isPointerType())
+          while (Src->getLength() > CallList->getLength())
+            Src = Src->peelOuterOrigin();
       }
       CurrentBlockFacts.push_back(FactMgr.createFact<OriginFlowFact>(
           CallList->getOuterOriginID(), Src->getOuterOriginID(), KillSrc));
