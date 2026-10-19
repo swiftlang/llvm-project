@@ -27,9 +27,12 @@
 #include "clang/Analysis/Analyses/LifetimeSafety/Origins.h"
 #include "clang/Analysis/AnalysisDeclContext.h"
 #include "clang/Analysis/CFG.h"
+#include "clang/Basic/DiagnosticInterop.h"
 #include "clang/Basic/LLVM.h"
+#include "clang/Basic/SourceLocation.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/iterator_range.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/TimeProfiler.h"
@@ -72,19 +75,22 @@ enum class Result {
 Result latticeJoinResult(Result L, Result R) {
   return std::max(L, R);
 }
-
-llvm::raw_ostream &operator<<(llvm::raw_ostream &OS, Result R) {
+[[nodiscard]] StringRef asString(Result R) {
   switch (R) {
   case Result::TriviallySelfContained:
-    return OS << "TriviallySelfContained";
+    return "trivially-self-contained";
   case Result::SelfContained:
-    return OS << "SelfContained";
+    return "self-contained";
   case Result::Unknown:
-    return OS << "Unknown";
+    return "unknown";
   case Result::NotSelfContained:
-    return OS << "NotSelfContained";
+    return "not-self-contained";
   }
   llvm_unreachable("unknown Result");
+}
+
+llvm::raw_ostream &operator<<(llvm::raw_ostream &OS, Result R) {
+  return OS << asString(R);
 }
 
 auto hasSwiftAttrAttr(StringRef Str) {
@@ -129,17 +135,36 @@ struct BadField {
   }
 };
 
+struct OpaqueUserDeclaredDestructor {
+  const CXXDestructorDecl *Dtor;
+};
+
+struct UserDeclaredDestructor {
+  const CXXDestructorDecl *Dtor;
+};
+
+struct ManagedRawPtrField {
+  const FieldDecl *Field;
+};
+
 class Reason {
 public:
   /*implicit*/ Reason(ReferenceField R) : Data{std::move(R)} {}
   /*implicit*/ Reason(UnmanagedRawPtrField R) : Data{std::move(R)} {}
   /*implicit*/ Reason(BadBase R) : Data{std::move(R)} {}
   /*implicit*/ Reason(BadField R) : Data{std::move(R)} {}
+  /*implicit*/ Reason(OpaqueUserDeclaredDestructor R) : Data{std::move(R)} {}
+  /*implicit*/ Reason(UserDeclaredDestructor R) : Data{std::move(R)} {}
+  /*implicit*/ Reason(ManagedRawPtrField R) : Data{std::move(R)} {}
 
   void dump(llvm::raw_ostream &OS) const;
+  void emitNotes(DiagnosticsEngine &Diags) const;
 
 private:
-  std::variant<ReferenceField, UnmanagedRawPtrField, BadBase, BadField> Data;
+  std::variant<ReferenceField, UnmanagedRawPtrField, BadBase, BadField,
+               OpaqueUserDeclaredDestructor, UserDeclaredDestructor,
+               ManagedRawPtrField>
+      Data;
 };
 
 template <class... Ts> struct Overloaded : Ts... {
@@ -171,13 +196,75 @@ void Reason::dump(llvm::raw_ostream &OS) const {
            << "' is not self-contained ("
            << ViaName(Reason.trustedViewAttribute()) << ")\n";
       },
+      [&](const OpaqueUserDeclaredDestructor &Reason) {
+        OS << "  - opaque user declared dtor '"
+           << Reason.Dtor->getNameAsString() << "\n";
+      },
+      [&](const UserDeclaredDestructor &Reason) {
+        OS << "  - user declared dtor '" << Reason.Dtor->getNameAsString()
+           << "\n";
+      },
+      [&](ManagedRawPtrField Reason) {
+        OS << "  - managed raw-pointer field '"
+           << Reason.Field->getNameAsString() << "'\n";
+      },
   };
   std::visit(Explainer, Data);
 }
 
+void emitNotes(DiagnosticsEngine &Diags, llvm::ArrayRef<Reason> Reasons) {
+  for (const Reason &R : Reasons) {
+    R.emitNotes(Diags);
+  }
+}
+
+void Reason::emitNotes(DiagnosticsEngine &Diags) const {
+  Overloaded Emitter{
+      [&](const ReferenceField &Reason) {
+        SourceLocation Loc = Reason.Field->getLocation();
+        Diags.Report(Loc, diag::note_interop_holds_reference_field)
+            << Reason.Field << SourceRange(Loc);
+      },
+      [&](const UnmanagedRawPtrField &Reason) {
+        SourceLocation Loc = Reason.Field->getLocation();
+        Diags.Report(Loc, diag::note_interop_holds_raw_pointer_field)
+            << Reason.Field << SourceRange(Loc);
+      },
+      [&](const BadBase &Reason) {
+        // %select{inferred|annotated}1 : trustedViewAttribute() as bool.
+        // Point at the base-specifier (where the inheritance is expressed),
+        // not the base class's own definition.
+        SourceLocation Loc = Reason.Base.getBaseTypeLoc();
+        Diags.Report(Loc, diag::note_interop_derives_from_class_that_was_a_view)
+            << Reason.asDecl() << Reason.trustedViewAttribute()
+            << SourceRange(Loc);
+      },
+      [&](const BadField &Reason) {
+        SourceLocation Loc = Reason.Field->getLocation();
+        Diags.Report(Loc, diag::note_interop_holds_field_that_was_a_view)
+            << Reason.Field << Reason.trustedViewAttribute()
+            << SourceRange(Loc);
+      },
+      [&](const OpaqueUserDeclaredDestructor &Reason) {
+        SourceLocation Loc = Reason.Dtor->getLocation();
+        Diags.Report(Loc, diag::note_interop_declares_opaque_dtor)
+            << SourceRange(Loc);
+      },
+      [&](const UserDeclaredDestructor &Reason) {
+        SourceLocation Loc = Reason.Dtor->getLocation();
+        Diags.Report(Loc, diag::note_interop_declares_dtor) << SourceRange(Loc);
+      },
+      [&](const ManagedRawPtrField &Reason) {
+        SourceLocation Loc = Reason.Field->getLocation();
+        Diags.Report(Loc, diag::note_interop_holds_managed_raw_pointer_field)
+            << Reason.Field << SourceRange(Loc);
+      },
+  };
+  std::visit(Emitter, Data);
+}
+
 struct Explanation {
   Result Outcome;
-  // Non-empty only when Outcome == NotSelfContained.
   llvm::SmallVector<Reason> Reasons;
 };
 
@@ -205,7 +292,9 @@ const Type *unwrapType(QualType Ty) {
 
 class MyChecker final : public DynamicRecursiveASTVisitor {
 public:
-  MyChecker() {
+  DiagnosticsEngine &Diags;
+
+  MyChecker(DiagnosticsEngine &Diags) : Diags(Diags) {
     ShouldVisitTemplateInstantiations = true;
     ShouldWalkTypesOfTypeLocs = false;
     ShouldVisitImplicitCode = false;
@@ -223,18 +312,17 @@ public:
 
     if (auto TrustedResult = hasSomeAttribute(R)) {
       if (TrustedResult.value() != InferenceResult.Outcome) {
-        llvm::errs()
-            << "!! inference mismatches with the promised attribute:\n";
-        llvm::errs() << "  promised: " << TrustedResult.value() << "\n";
-        llvm::errs() << "  inferred: " << InferenceResult.Outcome << "\n";
+        Diags.Report(diag::warn_interop_annotation_mismatch)
+            << R << asString(TrustedResult.value())
+            << asString(InferenceResult.Outcome);
       }
     }
 
-    llvm::errs() << R->getNameAsString() << ": " << InferenceResult.Outcome
-                 << "\n";
-    for (const Reason &Rs : InferenceResult.Reasons) {
-      Rs.dump(llvm::errs());
-    }
+    // llvm::errs() << R->getNameAsString() << ": " << InferenceResult.Outcome
+    //              << "\n";
+    // for (const Reason &Rs : InferenceResult.Reasons) {
+    //   Rs.dump(llvm::errs());
+    // }
     return true;
   }
 
@@ -275,6 +363,8 @@ private:
     // Fold the fields.
     llvm::SmallVector<const FieldDecl *> RawPointerFields;
     for (const auto *F : R->fields()) {
+      // Drop from TriviallySelfContained to just SelfContained.
+      Res = latticeJoinResult(Res, Result::SelfContained);
       const Type *Ty = unwrapType(F->getType());
 
       if (Ty->isReferenceType()) {
@@ -283,8 +373,9 @@ private:
       }
 
       if (Ty->isPointerType()) {
-        if (!Ty->isFunctionPointerType() && !Ty->isMemberPointerType())
+        if (!Ty->isFunctionPointerType() && !Ty->isMemberPointerType()) {
           RawPointerFields.push_back(F);
+        }
       }
 
       if (const auto *FieldRec = Ty->getAsRecordDecl()) {
@@ -295,23 +386,83 @@ private:
       }
     }
 
+    const auto *Class = dyn_cast<CXXRecordDecl>(R);
+    const auto *Dtor = Class ? Class->getDestructor() : nullptr;
+
     // Query LifetimeSafetyAnalysis if the given Field was destroyed in the
     // destructor of the class.
-    llvm::SmallVector<const FieldDecl *> UnmanagedRawPointers;
-    if (const auto *Class = dyn_cast<CXXRecordDecl>(R)) {
-      const auto &Destroyed = getDestroyedFieldsRegistry().lookup(Class);
-      auto IsNotDestroyedInDtor = [&](const FieldDecl *F) {
-        return !Destroyed.contains(F);
-      };
-      append_range(UnmanagedRawPointers,
-                   make_filter_range(RawPointerFields, IsNotDestroyedInDtor));
+    if (!RawPointerFields.empty()) {
+      if (Class && Class->hasUserDeclaredDestructor()) {
+        assert(Dtor);
+        if (Dtor->getBody()) {
+          const auto &Destroyed = getDestroyedFieldsRegistry().lookup(Class);
+          // llvm::errs() << "Destroyed field within " <<
+          // Class->getNameAsString()
+          //              << ": " << Destroyed.size() << "\n";
+          // for (const FieldDecl *F : Destroyed) {
+          //   llvm::errs() << F->getNameAsString() << "\n";
+          // }
+          auto IsDestroyedInDtor = [&](const FieldDecl *F) {
+            return Destroyed.contains(F);
+          };
+          auto It = llvm::partition(RawPointerFields, IsDestroyedInDtor);
+          auto ManagedFields = llvm::make_range(RawPointerFields.begin(), It);
+          auto UnmanagedFields = llvm::make_range(It, RawPointerFields.end());
+
+          if (!UnmanagedFields.empty())
+            Res = Result::NotSelfContained;
+
+          for (const FieldDecl *F : UnmanagedFields)
+            Reasons.push_back(UnmanagedRawPtrField{F});
+          for (const FieldDecl *F : ManagedFields)
+            Reasons.push_back(ManagedRawPtrField{F});
+
+        } else {
+          // user declared opaque dtor
+          Res = Result::Unknown;
+          Reasons.push_back(OpaqueUserDeclaredDestructor{Dtor});
+          for (const FieldDecl *F : RawPointerFields)
+            Reasons.push_back(UnmanagedRawPtrField{F});
+        }
+      } else {
+        // implicit dtor with raw ptr fields
+        if (!RawPointerFields.empty()) {
+          Res = Result::NotSelfContained;
+          for (const FieldDecl *F : RawPointerFields)
+            Reasons.push_back(UnmanagedRawPtrField{F});
+        }
+      }
     }
 
-    // Let's check what raw-pointers are left.
-    if (!UnmanagedRawPointers.empty()) {
-      Res = Result::NotSelfContained;
-      for (const FieldDecl *F : UnmanagedRawPointers)
-        Reasons.push_back(UnmanagedRawPtrField{F});
+    switch (Res) {
+    case Result::TriviallySelfContained: {
+      SourceLocation Loc = R->getLocation();
+      Diags.Report(Loc, diag::warn_interop_suggest_trivially_self_contained)
+          << R << SourceRange(Loc);
+      emitNotes(Diags, Reasons);
+      break;
+    }
+    case Result::SelfContained: {
+      SourceLocation Loc = R->getLocation();
+      Diags.Report(Loc, diag::warn_interop_suggest_self_contained)
+          << R << SourceRange(Loc);
+      emitNotes(Diags, Reasons);
+      break;
+    }
+    case Result::Unknown: {
+      SourceLocation Loc = R->getLocation();
+      Diags.Report(Loc, diag::warn_interop_failed_to_infer)
+          << R << SourceRange(Loc);
+      emitNotes(Diags, Reasons);
+      break;
+    }
+    case Result::NotSelfContained: {
+      SourceLocation Loc = R->getLocation();
+      Diags.Report(Loc, diag::warn_interop_suggest_view)
+          << R << SourceRange(Loc);
+      emitNotes(Diags, Reasons);
+      break;
+    }
     }
 
     auto [Place, Inserted] =
@@ -407,7 +558,7 @@ void runLifetimeSafetyAnalysis(AnalysisDeclContext &AC,
 }
 
 void inferClassSelfContainment(ASTContext &Ctx) {
-  internal::MyChecker C;
+  internal::MyChecker C{Ctx.getDiagnostics()};
   C.TraverseAST(Ctx);
 }
 } // namespace clang::lifetimes

@@ -1907,18 +1907,17 @@ def CrossTURemarks : DiagGroup<"ctu-remarks">;
 
 // Groups for the Swift/C++ interoperability analyses.
 def InteropAnnotationMismatch : DiagGroup<"interop-annotation-mismatch">;
-def InteropSuggestSelfContained : DiagGroup<"interop-suggest-self-contained">;
-def InteropSuggestView : DiagGroup<"interop-suggest-view">;
+def InteropFailedToInfer : DiagGroup<"interop-failed-to-infer">;
 def InteropSuggestTriviallySelfContained :
   DiagGroup<"interop-suggest-trivially-self-contained">;
-def InteropFailedToInferSelfContained :
-  DiagGroup<"interop-failed-to-infer-self-contained">;
+def InteropSuggestSelfContained : DiagGroup<"interop-suggest-self-contained">;
+def InteropSuggestView : DiagGroup<"interop-suggest-view">;
 def InteropSuggestions : DiagGroup<"interop-suggestions",
-                                     [InteropSuggestSelfContained,
-                                      InteropSuggestView,
-                                      InteropSuggestTriviallySelfContained]>;
+                                     [InteropSuggestTriviallySelfContained,
+                                      InteropSuggestSelfContained,
+                                      InteropSuggestView]>;
 def Interop : DiagGroup<"interop", [InteropAnnotationMismatch,
-                                    InteropFailedToInferSelfContained,
+                                    InteropFailedToInfer,
                                     InteropSuggestions]>;
 
 def CTADMaybeUnsupported : DiagGroup<"ctad-maybe-unsupported">;
