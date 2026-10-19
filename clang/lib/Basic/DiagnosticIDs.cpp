@@ -210,6 +210,7 @@ const StaticDiagInfoRec StaticDiagInfo[] = {
 #include "clang/Basic/DiagnosticAnalysisKinds.inc"
 #include "clang/Basic/DiagnosticRefactoringKinds.inc"
 #include "clang/Basic/DiagnosticInstallAPIKinds.inc"
+#include "clang/Basic/DiagnosticInteropKinds.inc"
 #include "clang/Basic/DiagnosticTrapKinds.inc"
 // clang-format on
 #undef DIAG
