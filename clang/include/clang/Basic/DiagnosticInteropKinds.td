@@ -20,7 +20,7 @@ def warn_interop_failed_to_infer : Warning<
 
 def warn_interop_suggest_trivially_self_contained : Warning<
   "type %0 was trivially inferred as 'self-contained'">,
-  InGroup<InteropSuggestTriviallySelfContained>;
+  InGroup<InteropSuggestTriviallySelfContained>, DefaultIgnore;
 
 def warn_interop_suggest_self_contained : Warning<
   "type %0 was inferred as 'self-contained'">,
@@ -44,6 +44,9 @@ def note_interop_derives_from_class_that_was_a_view : Note<
   "derives from class %0 that was %select{inferred|annotated}1 as 'view'">;
 
 def note_interop_declares_opaque_dtor : Note<"declares opaque destructor">;
+
+def note_interop_dtor_not_instantiated : Note<
+  "destructor was not instantiated for this specialization">;
 
 def note_interop_declares_dtor : Note<"declares destructor">;
 

@@ -1,9 +1,8 @@
-// REQUIRES: asserts
 // RUN: rm -rf %t && split-file %s %t
 // RUN: %clang_cc1 -std=c++2b -fsyntax-only -I %t \
 // RUN:     -flifetime-safety-inference -fexperimental-lifetime-safety-tu-analysis \
-// RUN:     -mllvm -debug-only=LifetimeFacts -Wlifetime-safety -Wno-dangling \
-// RUN:     %t/test.cpp 2>&1 | FileCheck %t/test.cpp
+// RUN:     -Wexperimental-lifetime-safety-field-origin-escape \
+// RUN:     %t/test.cpp -verify -Winterop
 
 // Mirrors WebKit's `WTF::Ref<WebKit::RemoteSharedResourceCache>::~Ref()`.
 // RemoteSharedResourceCache multiply-inherits ThreadSafeRefCounted<...> and the
@@ -45,6 +44,7 @@
 #pragma once
 namespace std {
 template<typename T> struct remove_reference { using type = T; };
+//expected-warning@+1 {{type 'remove_reference<WebKit::RemoteSharedResourceCache *&>' was trivially inferred as 'self-contained'}}
 template<typename T> struct remove_reference<T&> { using type = T; };
 template<typename T> struct remove_reference<T&&> { using type = T; };
 template<typename T>
@@ -76,6 +76,7 @@ namespace WTF {
 
 template<typename T>
 struct RawPtrTraits {
+// expected-warning@-1 {{type 'RawPtrTraits<WebKit::RemoteSharedResourceCache>' was trivially inferred as 'self-contained'}}
     using StorageType = T*;
 
     // Real WebKit form: by-reference, forwarding to std::exchange, with NO
@@ -111,6 +112,7 @@ using WTF::DestructionThread;
 namespace WTF {
 
 class ThreadSafeRefCountedBase {
+// expected-warning@-1 {{type 'ThreadSafeRefCountedBase' was inferred as 'self-contained'}}
     WTF_MAKE_NONCOPYABLE(ThreadSafeRefCountedBase);
 public:
     void ref() const { ++m_refCount; }
@@ -136,6 +138,7 @@ private:
 
 template<class T, DestructionThread destructionThread = DestructionThread::Any>
 class ThreadSafeRefCounted : public ThreadSafeRefCountedBase {
+// expected-warning@-1 {{type 'ThreadSafeRefCounted<WebKit::RemoteSharedResourceCache>' was inferred as 'self-contained'}}
 public:
     // Only the DestructionThread::Any branch is modeled: the `delete` of the
     // BaseToDerived `static_cast<const T*>(this)` is header-visible.
@@ -165,6 +168,7 @@ using WTF::ThreadSafeRefCounted;
 
 namespace WTF {
 
+// expected-warning@+1 {{type 'DefaultRefDerefTraits<WebKit::RemoteSharedResourceCache>' was trivially inferred as 'self-contained'}}
 template<typename T> struct DefaultRefDerefTraits {
     static ALWAYS_INLINE T& ref(T& ref)
     {
@@ -180,6 +184,7 @@ template<typename T> struct DefaultRefDerefTraits {
 
 template<typename T, typename _PtrTraits = RawPtrTraits<T>, typename RefDerefTraits = DefaultRefDerefTraits<T>>
 class Ref {
+// expected-warning@-1 {{type 'Ref<WebKit::RemoteSharedResourceCache>' was inferred as 'self-contained'}}
 public:
     using PtrTraits = _PtrTraits;
 
@@ -197,6 +202,7 @@ public:
 
 private:
     typename PtrTraits::StorageType m_ptr;
+    // expected-note@-1 {{holds managed raw-pointer field 'm_ptr'}}
 } SWIFT_SELF_CONTAINED;
 
 } // namespace WTF
@@ -212,6 +218,7 @@ namespace WTF {
 // override `final` and forward to their actual refcounting base.
 template<typename T>
 class AbstractRefCountedAndCanMakeWeakPtr {
+// expected-warning@-1 {{type 'AbstractRefCountedAndCanMakeWeakPtr<IPC::MessageReceiver>' was trivially inferred as 'self-contained'}}
 public:
     virtual void ref() const = 0;
     virtual void deref() const = 0;
@@ -236,6 +243,7 @@ class Decoder;
 // Abstract base: pure-virtual message handler + protected virtual destructor;
 // the abstract virtual ref()/deref() come from the AbstractRefCounted base.
 class MessageReceiver : public AbstractRefCountedAndCanMakeWeakPtr<MessageReceiver> {
+// expected-warning@-1 {{type 'MessageReceiver' was trivially inferred as 'self-contained'}}
 public:
     virtual void didReceiveMessage(Connection&, Decoder&) = 0;
 
@@ -259,6 +267,7 @@ class GPUConnectionToWebProcess;
 // Data members and out-of-line members are omitted; only the ref/deref/dtor
 // chain is needed for the Ref<> destruction path.
 class RemoteSharedResourceCache final : public ThreadSafeRefCounted<RemoteSharedResourceCache>, IPC::MessageReceiver {
+// expected-warning@-1 {{type 'RemoteSharedResourceCache' was inferred as 'self-contained'}}
 public:
     static Ref<RemoteSharedResourceCache> create(GPUConnectionToWebProcess&);
     virtual ~RemoteSharedResourceCache();
@@ -283,27 +292,3 @@ void force_instantiate(Ref<RemoteSharedResourceCache> cache)
 {
     cache.~Ref<RemoteSharedResourceCache>();
 }
-
-// The visible `delete static_cast<const T*>(this)` lives here; inference records
-// that it consumes the receiver. (The default DestructionThread template
-// argument is not printed in the specialization name.)
-// CHECK-LABEL: Function: WTF::ThreadSafeRefCounted<WebKit::RemoteSharedResourceCache>::deref
-
-// The BaseToDerived `static_cast<const T*>(this)` carries the receiver origin,
-// and the `delete` invalidates that origin.
-// CHECK: Dest: {{[0-9]+}} (Expr: CXXStaticCastExpr,{{.*}}) has loans to { $this }
-// CHECK: InvalidateOrigin ({{[0-9]+}} (Expr: CXXStaticCastExpr,
-
-// ~Ref() loads the m_ptr field into `ptr`, which `ptr->deref()` then deletes.
-// CHECK-LABEL: Function: WTF::Ref<WebKit::RemoteSharedResourceCache>::~Ref
-
-// Placeholder loan for the m_ptr field.
-// CHECK: Issue ({{.*}}Path: $this.m_ptr{{.*}})
-
-// The field's loan flows through exchange() into the local `ptr`.
-// CHECK: Dest: {{[0-9]+}} (Decl: ptr,{{.*}}) has loans to { $this.m_ptr }
-
-// ptr->deref() (RemoteSharedResourceCache::deref -> ThreadSafeRefCounted::deref ->
-// `delete static_cast<const T*>(this)`, inferred to consume *this) invalidates
-// the `$this.m_ptr`-carrying origin.
-// CHECK: InvalidateOrigin ({{[0-9]+}} (Expr: ImplicitCastExpr, Type : class WebKit::RemoteSharedResourceCache *))

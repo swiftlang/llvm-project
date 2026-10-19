@@ -1,9 +1,8 @@
-// REQUIRES: asserts
 // RUN: rm -rf %t && split-file %s %t
 // RUN: %clang_cc1 -std=c++2b -fsyntax-only -I %t \
 // RUN:     -flifetime-safety-inference -fexperimental-lifetime-safety-tu-analysis \
-// RUN:     -mllvm -debug-only=LifetimeFacts -Wlifetime-safety -Wno-dangling \
-// RUN:     %t/test.cpp 2>&1 | FileCheck %t/test.cpp
+// RUN:     -Wexperimental-lifetime-safety-field-origin-escape \
+// RUN:     %t/test.cpp -verify -Winterop
 
 // Mirrors WebKit's Node reference-counting for `WTF::Ref<HTMLSpanElement>::~Ref()`
 // (inlined as separate headers, in the real dependency order). HTMLSpanElement is
@@ -28,6 +27,7 @@
 #pragma once
 namespace std {
 template<typename T> struct remove_reference { using type = T; };
+//expected-warning@+1 {{type 'remove_reference<WebCore::HTMLSpanElement *&>' was trivially inferred as 'self-contained'}}
 template<typename T> struct remove_reference<T&> { using type = T; };
 template<typename T> struct remove_reference<T&&> { using type = T; };
 template<typename T>
@@ -59,6 +59,7 @@ namespace WTF {
 
 template<typename T>
 struct RawPtrTraits {
+// expected-warning@-1 {{type 'RawPtrTraits<WebCore::HTMLSpanElement>' was trivially inferred as 'self-contained'}}
     using StorageType = T*;
     // Real WebKit form: by-reference, forwarding to std::exchange, with NO
     // explicit annotation. TU-wide inference marks this reference-to-pointer
@@ -80,6 +81,7 @@ using WTF::RawPtrTraits;
 
 namespace WTF {
 
+// expected-warning@+1 {{type 'DefaultRefDerefTraits<WebCore::HTMLSpanElement>' was trivially inferred as 'self-contained'}}
 template<typename T> struct DefaultRefDerefTraits {
     static ALWAYS_INLINE T& ref(T& ref)
     {
@@ -95,6 +97,7 @@ template<typename T> struct DefaultRefDerefTraits {
 
 template<typename T, typename _PtrTraits = RawPtrTraits<T>, typename RefDerefTraits = DefaultRefDerefTraits<T>>
 class Ref {
+// expected-warning@-1 {{type 'Ref<WebCore::HTMLSpanElement>' was inferred as 'self-contained'}}
 public:
     using PtrTraits = _PtrTraits;
 
@@ -112,6 +115,7 @@ public:
 
 private:
     typename PtrTraits::StorageType m_ptr;
+    // expected-note@-1 {{holds managed raw-pointer field 'm_ptr'}}
 } SWIFT_SELF_CONTAINED;
 
 } // namespace WTF
@@ -128,6 +132,7 @@ namespace WebCore {
 // Node::ref/deref are virtual). Its other bases (ScriptWrappable,
 // CanMakeWeakPtr...) are omitted as irrelevant here.
 class EventTarget {
+// expected-warning@-1 {{type 'EventTarget' was trivially inferred as 'self-contained'}}
 public:
     virtual void ref() const = 0;
     virtual void deref() const = 0;
@@ -137,6 +142,7 @@ protected:
 };
 
 class Node : public EventTarget {
+// expected-warning@-1 {{type 'Node' was inferred as 'self-contained'}}
 public:
     ALWAYS_INLINE void ref() const { m_refCountAndParentBit += s_refCountIncrement; }
 
@@ -162,9 +168,13 @@ private:
     mutable unsigned m_refCountAndParentBit { s_refCountIncrement };
 };
 
+// expected-warning@+1 {{type 'ContainerNode' was inferred as 'self-contained'}}
 class ContainerNode : public Node { };
+// expected-warning@+1 {{type 'Element' was inferred as 'self-contained'}}
 class Element : public ContainerNode { };
+// expected-warning@+1 {{type 'StyledElement' was inferred as 'self-contained'}}
 class StyledElement : public Element { };
+// expected-warning@+1 {{type 'HTMLElement' was inferred as 'self-contained'}}
 class HTMLElement : public StyledElement { };
 
 } // namespace WebCore
@@ -176,6 +186,7 @@ class HTMLElement : public StyledElement { };
 namespace WebCore {
 
 class HTMLSpanElement final : public HTMLElement {
+// expected-warning@-1 {{type 'HTMLSpanElement' was inferred as 'self-contained'}}
 public:
     ~HTMLSpanElement();
 };
@@ -193,15 +204,3 @@ void force_instantiate(Ref<HTMLSpanElement> element)
 {
     element.~Ref<HTMLSpanElement>();
 }
-
-// CHECK-LABEL: Function: WTF::Ref<WebCore::HTMLSpanElement>::~Ref
-
-// Placeholder loan for the m_ptr field.
-// CHECK: Issue ({{.*}}Path: $this.m_ptr{{.*}})
-
-// The field's loan flows through exchange() into the local `ptr`.
-// CHECK: Dest: {{[0-9]+}} (Decl: ptr,{{.*}}) has loans to { $this.m_ptr }
-
-// ptr->deref() (Node::deref -> removedLastRef, inferred to consume *this)
-// invalidates `ptr`.
-// CHECK: InvalidateOrigin

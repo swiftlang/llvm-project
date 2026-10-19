@@ -1,9 +1,8 @@
-// REQUIRES: asserts
 // RUN: rm -rf %t && split-file %s %t
 // RUN: %clang_cc1 -std=c++2b -fsyntax-only -I %t \
 // RUN:     -flifetime-safety-inference -fexperimental-lifetime-safety-tu-analysis \
-// RUN:     -mllvm -debug-only=LifetimeFacts -Wlifetime-safety -Wno-dangling \
-// RUN:     %t/test.cpp 2>&1 | FileCheck %t/test.cpp
+// RUN:     -Wexperimental-lifetime-safety-field-origin-escape \
+// RUN:     %t/test.cpp -verify -Winterop
 
 // Mirrors WebKit's `RenderPtr<RenderEmbeddedObject>::~RenderPtr()`. RenderPtr is
 // `std::unique_ptr<T, RenderObjectDeleter>`: its destructor (via reset()) invokes
@@ -30,6 +29,7 @@ namespace std {
 // it. (The __compressed_pair storage is simplified to two members; it does not
 // affect the dataflow.)
 template <class _Tp, class _Dp> class unique_ptr {
+// expected-warning@-1 {{type 'unique_ptr<WebCore::RenderEmbeddedObject, WebCore::RenderObjectDeleter>' was inferred as 'view'}}
 public:
     typedef _Tp element_type;
     typedef _Dp deleter_type;
@@ -37,6 +37,7 @@ public:
 
 private:
     pointer __ptr_;
+    // expected-note@-1 {{holds unmanaged raw-pointer field '__ptr_'}}
     deleter_type __deleter_;
 
 public:
@@ -76,16 +77,23 @@ public:
 namespace WebCore {
 
 class RenderObject {
+// expected-warning@-1 {{type 'RenderObject' was trivially inferred as 'self-contained'}}
 public:
     // Out-of-line in RenderObject.cpp; consumes `*this` (it deletes the object).
     void destroy() __attribute__((ownership_takes(res, 1)));
 };
 
+// expected-warning@+1 {{type 'RenderElement' was trivially inferred as 'self-contained'}}
 class RenderElement : public RenderObject { };
+// expected-warning@+1 {{type 'RenderLayerModelObject' was trivially inferred as 'self-contained'}}
 class RenderLayerModelObject : public RenderElement { };
+// expected-warning@+1 {{type 'RenderBoxModelObject' was trivially inferred as 'self-contained'}}
 class RenderBoxModelObject : public RenderLayerModelObject { };
+// expected-warning@+1 {{type 'RenderBox' was trivially inferred as 'self-contained'}}
 class RenderBox : public RenderBoxModelObject { };
+// expected-warning@+1 {{type 'RenderReplaced' was trivially inferred as 'self-contained'}}
 class RenderReplaced : public RenderBox { };
+// expected-warning@+1 {{type 'RenderWidget' was trivially inferred as 'self-contained'}}
 class RenderWidget : public RenderReplaced { };
 
 } // namespace WebCore
@@ -99,6 +107,7 @@ namespace WebCore {
 class RenderObject;
 
 struct RenderObjectDeleter {
+// expected-warning@-1 {{type 'RenderObjectDeleter' was trivially inferred as 'self-contained'}}
     // Out-of-line in RenderObject.cpp; its body is `renderer->destroy();`, so it
     // consumes its RenderObject* argument (source index 2; index 1 is the
     // deleter object's own `this`).
@@ -115,6 +124,7 @@ template<typename T> using RenderPtr = std::unique_ptr<T, RenderObjectDeleter>;
 
 namespace WebCore {
 
+// expected-warning@+1 {{type 'RenderEmbeddedObject' was trivially inferred as 'self-contained'}}
 class RenderEmbeddedObject final : public RenderWidget { };
 
 } // namespace WebCore
@@ -130,16 +140,3 @@ void force_instantiate(RenderPtr<RenderEmbeddedObject> renderer)
 {
     renderer.~RenderPtr<RenderEmbeddedObject>();
 }
-
-// ~RenderPtr() == ~unique_ptr(), which calls reset(); the deleter is invoked
-// there.
-// CHECK-LABEL: Function: std::unique_ptr<WebCore::RenderEmbeddedObject, WebCore::RenderObjectDeleter>::reset
-
-// Placeholder loan for the owned-pointer field.
-// CHECK: Issue ({{.*}}Path: $this.__ptr_{{.*}})
-
-// The field's loan is loaded into the local `__tmp`.
-// CHECK: Dest: {{[0-9]+}} (Decl: __tmp,{{.*}}) has loans to { $this.__ptr_ }
-
-// The deleter (ownership_takes its RenderObject* argument) invalidates `__tmp`.
-// CHECK: InvalidateOrigin

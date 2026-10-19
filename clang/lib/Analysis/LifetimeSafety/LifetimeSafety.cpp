@@ -139,6 +139,10 @@ struct OpaqueUserDeclaredDestructor {
   const CXXDestructorDecl *Dtor;
 };
 
+struct NotInstantiatedDestructor {
+  const CXXDestructorDecl *Dtor;
+};
+
 struct UserDeclaredDestructor {
   const CXXDestructorDecl *Dtor;
 };
@@ -154,6 +158,7 @@ public:
   /*implicit*/ Reason(BadBase R) : Data{std::move(R)} {}
   /*implicit*/ Reason(BadField R) : Data{std::move(R)} {}
   /*implicit*/ Reason(OpaqueUserDeclaredDestructor R) : Data{std::move(R)} {}
+  /*implicit*/ Reason(NotInstantiatedDestructor R) : Data{std::move(R)} {}
   /*implicit*/ Reason(UserDeclaredDestructor R) : Data{std::move(R)} {}
   /*implicit*/ Reason(ManagedRawPtrField R) : Data{std::move(R)} {}
 
@@ -162,8 +167,8 @@ public:
 
 private:
   std::variant<ReferenceField, UnmanagedRawPtrField, BadBase, BadField,
-               OpaqueUserDeclaredDestructor, UserDeclaredDestructor,
-               ManagedRawPtrField>
+               OpaqueUserDeclaredDestructor, NotInstantiatedDestructor,
+               UserDeclaredDestructor, ManagedRawPtrField>
       Data;
 };
 
@@ -199,6 +204,10 @@ void Reason::dump(llvm::raw_ostream &OS) const {
       [&](const OpaqueUserDeclaredDestructor &Reason) {
         OS << "  - opaque user declared dtor '"
            << Reason.Dtor->getNameAsString() << "\n";
+      },
+      [&](const NotInstantiatedDestructor &Reason) {
+        OS << "  - not instantiated dtor '" << Reason.Dtor->getNameAsString()
+           << "\n";
       },
       [&](const UserDeclaredDestructor &Reason) {
         OS << "  - user declared dtor '" << Reason.Dtor->getNameAsString()
@@ -248,6 +257,11 @@ void Reason::emitNotes(DiagnosticsEngine &Diags) const {
       [&](const OpaqueUserDeclaredDestructor &Reason) {
         SourceLocation Loc = Reason.Dtor->getLocation();
         Diags.Report(Loc, diag::note_interop_declares_opaque_dtor)
+            << SourceRange(Loc);
+      },
+      [&](const NotInstantiatedDestructor &Reason) {
+        SourceLocation Loc = Reason.Dtor->getLocation();
+        Diags.Report(Loc, diag::note_interop_dtor_not_instantiated)
             << SourceRange(Loc);
       },
       [&](const UserDeclaredDestructor &Reason) {
@@ -311,10 +325,13 @@ public:
     Explanation InferenceResult = inferDefinitionOfClass(R);
 
     if (auto TrustedResult = hasSomeAttribute(R)) {
-      if (TrustedResult.value() != InferenceResult.Outcome) {
-        Diags.Report(diag::warn_interop_annotation_mismatch)
-            << R << asString(TrustedResult.value())
+      if (InferenceResult.Outcome != Result::Unknown &&
+          TrustedResult.value() != InferenceResult.Outcome) {
+        SourceLocation Loc = R->getLocation();
+        Diags.Report(Loc, diag::warn_interop_annotation_mismatch)
+            << R << SourceRange(Loc) << asString(TrustedResult.value())
             << asString(InferenceResult.Outcome);
+        emitNotes(Diags, InferenceResult.Reasons);
       }
     }
 
@@ -417,6 +434,14 @@ private:
           for (const FieldDecl *F : ManagedFields)
             Reasons.push_back(ManagedRawPtrField{F});
 
+        } else if (const FunctionDecl *Pattern =
+                       Dtor->getTemplateInstantiationPattern();
+                   Pattern && Pattern->hasBody()) {
+          // Template specialization whose inline destructor was never
+          // instantiated (its body was not materialized). Its effect on the
+          // fields is unknown, but it is NOT an opaque out-of-line destructor.
+          Res = Result::Unknown;
+          Reasons.push_back(NotInstantiatedDestructor{Dtor});
         } else {
           // user declared opaque dtor
           Res = Result::Unknown;

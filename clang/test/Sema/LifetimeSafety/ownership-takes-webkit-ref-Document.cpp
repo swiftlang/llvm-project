@@ -1,36 +1,32 @@
-// REQUIRES: asserts
 // RUN: rm -rf %t && split-file %s %t
 // RUN: %clang_cc1 -std=c++2b -fsyntax-only -I %t \
 // RUN:     -flifetime-safety-inference -fexperimental-lifetime-safety-tu-analysis \
-// RUN:     -Wlifetime-safety -Wno-dangling \
-// RUN:     -Winterop -Wexperimental-lifetime-safety-field-origin-escape \
-// RUN:     %t/test.cpp -verify
+// RUN:     -Wexperimental-lifetime-safety-field-origin-escape \
+// RUN:     %t/test.cpp -verify -Winterop
 
-// Mirrors WebKit's `WTF::Ref<EventSource>::~Ref()`. EventSource multiply-inherits
-// RefCounted<EventSource>, EventTarget (which declares virtual ref/deref) and
-// others, resolving the ambiguity with `final` ref()/deref() forwarders to
-// RefCounted::. The final `delete this` IS header-visible in
-// RefCounted<EventSource>::deref(), so no annotation is needed; inference carries
-// it through EventSource::deref -> derefIfNotNull -> ~Ref.
+// Mirrors WebKit's Node reference-counting for `WTF::Ref<Document>::~Ref()`.
+// Document is ContainerNode-derived and re-declares ref()/deref() as `final`
+// forwarders to ContainerNode:: (== Node::). As with every Node, the final
+// `delete this` is in the OUT-OF-LINE `removedLastRef()`, annotated
+// `ownership_takes(res, 1)`; the inference propagates it through
+// Node::deref -> Document::deref -> derefIfNotNull -> ~Ref.
 //
 // NOTE: `RawPtrTraits::exchange` is modeled as in the real tree (by-reference,
-// forwarding to `std::exchange`, with no explicit lifetime annotation (TU inference supplies it));
-// the ActiveDOMObject/ThreadableLoaderClient bases are reduced to empty stubs.
+// forwarding to `std::exchange`, with no explicit lifetime annotation (TU inference supplies it)).
+// Document's many non-Node mixin bases (TreeScope, ScriptExecutionContext, ...)
+// are omitted as irrelevant to the Ref<Document> destructor.
 
 //--- wtf/Compiler.h
 #pragma once
 #define ALWAYS_INLINE inline
 #define LIFETIME_BOUND [[clang::lifetimebound]]
-#define WTF_MAKE_NONCOPYABLE(Name) \
-    Name(const Name&) = delete; \
-    Name& operator=(const Name&) = delete;
 #define SWIFT_SELF_CONTAINED __attribute__((swift_attr("Escapable")))
 
 //--- utility
 #pragma once
 namespace std {
 template<typename T> struct remove_reference { using type = T; };
-//expected-warning@+1 {{type 'remove_reference<WebCore::EventSource *&>' was trivially inferred as 'self-contained'}}
+//expected-warning@+1 {{type 'remove_reference<WebCore::Document *&>' was trivially inferred as 'self-contained'}}
 template<typename T> struct remove_reference<T&> { using type = T; };
 template<typename T> struct remove_reference<T&&> { using type = T; };
 template<typename T>
@@ -62,7 +58,7 @@ namespace WTF {
 
 template<typename T>
 struct RawPtrTraits {
-// expected-warning@-1 {{type 'RawPtrTraits<WebCore::EventSource>' was trivially inferred as 'self-contained'}}
+// expected-warning@-1 {{type 'RawPtrTraits<WebCore::Document>' was trivially inferred as 'self-contained'}}
     using StorageType = T*;
     // Real WebKit form: by-reference, forwarding to std::exchange, with NO
     // explicit annotation. TU-wide inference marks this reference-to-pointer
@@ -77,53 +73,6 @@ struct RawPtrTraits {
 
 using WTF::RawPtrTraits;
 
-//--- wtf/RefCounted.h
-#pragma once
-#include <wtf/Compiler.h>
-
-namespace WTF {
-
-// expected-warning@+1 {{type 'RefCountedBase' was inferred as 'self-contained'}}
-class RefCountedBase {
-public:
-    void ref() const { ++m_refCount; }
-
-protected:
-    RefCountedBase() = default;
-    ~RefCountedBase() = default;
-
-    bool derefBase() const
-    {
-        auto tempRefCount = m_refCount - 1;
-        if (!tempRefCount)
-            return true;
-        m_refCount = tempRefCount;
-        return false;
-    }
-
-private:
-    mutable unsigned m_refCount { 1 };
-};
-
-// expected-warning@+1 {{type 'RefCounted<WebCore::EventSource>' was inferred as 'self-contained'}}
-template<typename T> class RefCounted : public RefCountedBase {
-    WTF_MAKE_NONCOPYABLE(RefCounted);
-public:
-    void deref() const
-    {
-        if (derefBase())
-            delete const_cast<T*>(static_cast<const T*>(this));
-    }
-
-protected:
-    RefCounted() = default;
-    ~RefCounted() = default;
-};
-
-} // namespace WTF
-
-using WTF::RefCounted;
-
 //--- wtf/Ref.h
 #pragma once
 #include <wtf/Compiler.h>
@@ -131,7 +80,7 @@ using WTF::RefCounted;
 
 namespace WTF {
 
-// expected-warning@+1 {{type 'DefaultRefDerefTraits<WebCore::EventSource>' was trivially inferred as 'self-contained'}}
+// expected-warning@+1 {{type 'DefaultRefDerefTraits<WebCore::Document>' was trivially inferred as 'self-contained'}}
 template<typename T> struct DefaultRefDerefTraits {
     static ALWAYS_INLINE T& ref(T& ref)
     {
@@ -147,7 +96,7 @@ template<typename T> struct DefaultRefDerefTraits {
 
 template<typename T, typename _PtrTraits = RawPtrTraits<T>, typename RefDerefTraits = DefaultRefDerefTraits<T>>
 class Ref {
-// expected-warning@-1 {{type 'Ref<WebCore::EventSource>' was inferred as 'self-contained'}}
+// expected-warning@-1 {{type 'Ref<WebCore::Document>' was inferred as 'self-contained'}}
 public:
     using PtrTraits = _PtrTraits;
 
@@ -172,13 +121,15 @@ private:
 
 using WTF::Ref;
 
-//--- WebCore/dom/EventTarget.h
+//--- WebCore/dom/Node.h
 #pragma once
+#include <wtf/Compiler.h>
 
 namespace WebCore {
 
-// EventTarget declares virtual ref()/deref(); derived refcounted types override
-// them `final` and forward to their actual refcounting base.
+// EventTarget declares pure-virtual ref()/deref(); Node overrides them (so
+// Node::ref/deref are virtual and Document can mark its forwarders `final`).
+// EventTarget's other bases are omitted as irrelevant here.
 class EventTarget {
 // expected-warning@-1 {{type 'EventTarget' was trivially inferred as 'self-contained'}}
 public:
@@ -189,39 +140,65 @@ protected:
     virtual ~EventTarget() = default;
 };
 
+class Node : public EventTarget {
+// expected-warning@-1 {{type 'Node' was inferred as 'self-contained'}}
+public:
+    ALWAYS_INLINE void ref() const { m_refCountAndParentBit += s_refCountIncrement; }
+
+    ALWAYS_INLINE void deref() const
+    {
+        auto updatedRefCount = m_refCountAndParentBit - s_refCountIncrement;
+        if (!updatedRefCount) {
+            const_cast<Node&>(*this).removedLastRef();
+            return;
+        }
+        m_refCountAndParentBit = updatedRefCount;
+    }
+
+    // Out-of-line in Node.cpp; where `delete this` actually happens.
+    void removedLastRef() __attribute__((ownership_takes(res, 1)));
+
+protected:
+    ~Node() = default;
+
+private:
+    static constexpr unsigned s_refCountIncrement = 2;
+    mutable unsigned m_refCountAndParentBit { s_refCountIncrement };
+};
+
+// expected-warning@+1 {{type 'ContainerNode' was inferred as 'self-contained'}}
+class ContainerNode : public Node { };
+
 } // namespace WebCore
 
-//--- WebCore/page/EventSource.h
+//--- WebCore/dom/Document.h
 #pragma once
-#include <WebCore/dom/EventTarget.h>
-#include <wtf/RefCounted.h>
+#include <WebCore/dom/Node.h>
 
 namespace WebCore {
 
-// expected-warning@+1 {{type 'ActiveDOMObject' was trivially inferred as 'self-contained'}}
-class ActiveDOMObject { };
-// expected-warning@+1 {{type 'ThreadableLoaderClient' was trivially inferred as 'self-contained'}}
-class ThreadableLoaderClient { };
-
-// expected-warning@+1 {{type 'EventSource' was inferred as 'self-contained'}}
-class EventSource final : public RefCounted<EventSource>, public EventTarget, private ThreadableLoaderClient, public ActiveDOMObject {
+class Document : public ContainerNode {
+// expected-warning@-1 {{type 'Document' was inferred as 'self-contained'}}
 public:
-    virtual ~EventSource();
+    void ref() const final { ContainerNode::ref(); }
+    void deref() const final { ContainerNode::deref(); }
 
-    void ref() const final { RefCounted::ref(); }
-    void deref() const final { RefCounted::deref(); }
+    virtual ~Document();
+
+    // Out-of-line in Document.cpp.
+    void removedLastRef() __attribute__((ownership_takes(res, 1)));
 };
 
 } // namespace WebCore
 
 //--- test.cpp
-#include <WebCore/page/EventSource.h>
+#include <WebCore/dom/Document.h>
 #include <wtf/Ref.h>
 
 using namespace WebCore;
 
-// Force instantiation of Ref<EventSource>::~Ref().
-void force_instantiate(Ref<EventSource> source)
+// Force instantiation of Ref<Document>::~Ref().
+void force_instantiate(Ref<Document> document)
 {
-    source.~Ref<EventSource>();
+    document.~Ref<Document>();
 }

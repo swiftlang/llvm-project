@@ -42,6 +42,7 @@
 #include "clang/Analysis/CallGraph.h"
 #include "clang/Analysis/FlowSensitive/DataflowWorklist.h"
 #include "clang/Basic/Diagnostic.h"
+#include "clang/Basic/DiagnosticInterop.h"
 #include "clang/Basic/DiagnosticSema.h"
 #include "clang/Basic/SourceLocation.h"
 #include "clang/Basic/SourceManager.h"
@@ -3028,6 +3029,20 @@ static bool shouldSkipAnalysisForDecl(Sema &S, const Decl *D) {
   return cast<DeclContext>(D)->isDependentContext();
 }
 
+static bool shouldRunInteropSelfContainmentCheck(const Sema &S) {
+  // The whole-TU self-containment inference only produces interop diagnostics,
+  // so skip it entirely unless at least one of those is enabled. Gate on the
+  // command-line/global state (SourceLocation()) since this is a TU-wide pass.
+  const DiagnosticsEngine &Diags = S.getDiagnostics();
+  SourceLocation Loc;
+  return !Diags.isIgnored(diag::warn_interop_suggest_trivially_self_contained,
+                          Loc) ||
+         !Diags.isIgnored(diag::warn_interop_suggest_self_contained, Loc) ||
+         !Diags.isIgnored(diag::warn_interop_suggest_view, Loc) ||
+         !Diags.isIgnored(diag::warn_interop_failed_to_infer, Loc) ||
+         !Diags.isIgnored(diag::warn_interop_annotation_mismatch, Loc);
+}
+
 static void
 LifetimeSafetyTUAnalysis(Sema &S, TranslationUnitDecl *TU,
                          clang::lifetimes::LifetimeSafetyStats &LSStats) {
@@ -3052,8 +3067,10 @@ LifetimeSafetyTUAnalysis(Sema &S, TranslationUnitDecl *TU,
   }
 
   // All per-function passes are done, so the destroyed-fields registry is now
-  // complete. Infer class-level self-containment exactly once over the whole TU.
-  lifetimes::inferClassSelfContainment(S.getASTContext());
+  // complete. Infer class-level self-containment exactly once over the whole TU,
+  // but only when some interop diagnostic is actually enabled.
+  if (shouldRunInteropSelfContainmentCheck(S))
+    lifetimes::inferClassSelfContainment(S.getASTContext());
 }
 
 static bool shouldRunUnsafeBufferUsageAnalysis(const Sema &S,

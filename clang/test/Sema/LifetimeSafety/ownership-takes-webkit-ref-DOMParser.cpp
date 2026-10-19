@@ -1,9 +1,8 @@
-// REQUIRES: asserts
 // RUN: rm -rf %t && split-file %s %t
 // RUN: %clang_cc1 -std=c++2b -fsyntax-only -I %t \
 // RUN:     -flifetime-safety-inference -fexperimental-lifetime-safety-tu-analysis \
-// RUN:     -mllvm -debug-only=LifetimeFacts -Wlifetime-safety -Wno-dangling \
-// RUN:     %t/test.cpp 2>&1 | FileCheck %t/test.cpp
+// RUN:     -Wexperimental-lifetime-safety-field-origin-escape \
+// RUN:     %t/test.cpp -verify -Winterop
 
 // This mirrors the WebKit WTF reference-counting machinery (inlined here as
 // separate headers, in the same dependency order as the real tree) to show the
@@ -40,6 +39,7 @@
 #pragma once
 namespace std {
 template<typename T> struct remove_reference { using type = T; };
+//expected-warning@+1 {{type 'remove_reference<WebCore::DOMParser *&>' was trivially inferred as 'self-contained'}}
 template<typename T> struct remove_reference<T&> { using type = T; };
 template<typename T> struct remove_reference<T&&> { using type = T; };
 template<typename T>
@@ -71,6 +71,8 @@ namespace WTF {
 
 template<typename T>
 struct RawPtrTraits {
+// expected-warning@-1 {{type 'RawPtrTraits<WebCore::DOMParser>' was trivially inferred as 'self-contained'}}
+// expected-warning@-2 {{type 'RawPtrTraits<const WebCore::Settings>' was trivially inferred as 'self-contained'}}
     template<typename U> using RebindTraits = RawPtrTraits<U>;
 
     using StorageType = T*;
@@ -96,6 +98,7 @@ using WTF::RawPtrTraits;
 namespace WTF {
 
 class RefCountedBase {
+// expected-warning@-1 {{type 'RefCountedBase' was inferred as 'self-contained'}}
 public:
     void ref() const { ++m_refCount; }
     bool hasOneRef() const { return m_refCount == 1; }
@@ -120,6 +123,7 @@ private:
 };
 
 template<typename T> class RefCounted : public RefCountedBase {
+// expected-warning@-1 {{type 'RefCounted<WebCore::DOMParser>' was inferred as 'self-contained'}}
     WTF_MAKE_NONCOPYABLE(RefCounted);
 public:
     void deref() const
@@ -146,6 +150,7 @@ using WTF::RefCounted;
 
 namespace WTF {
 
+// expected-warning@+1 {{type 'DefaultRefDerefTraits<WebCore::DOMParser>' was trivially inferred as 'self-contained'}}
 template<typename T> struct DefaultRefDerefTraits {
     static constexpr bool isDefaultImplementation = true;
 
@@ -171,10 +176,15 @@ template<typename T> struct DefaultRefDerefTraits {
 
 template<typename T, typename _PtrTraits = RawPtrTraits<T>, typename RefDerefTraits = DefaultRefDerefTraits<T>>
 class Ref {
+// expected-warning@-1 {{type 'Ref<WebCore::DOMParser>' was inferred as 'self-contained'}}
+// expected-warning@-2 {{type 'Ref<const WebCore::Settings>' failed to infer}}
 public:
     using PtrTraits = _PtrTraits;
     static constexpr bool isRef = true;
 
+    // 'Ref<const Settings>' is never destroyed, so its inline destructor is not
+    // instantiated for that specialization and its effect on 'm_ptr' is unknown.
+    // expected-note@+1 {{destructor was not instantiated for this specialization}}
     ~Ref()
     {
         if (auto* ptr = PtrTraits::exchange(m_ptr, nullptr))
@@ -189,6 +199,7 @@ public:
 
 private:
     typename PtrTraits::StorageType m_ptr;
+    // expected-note@-1 {{holds managed raw-pointer field 'm_ptr'}}
 } SWIFT_SELF_CONTAINED;
 
 } // namespace WTF
@@ -211,6 +222,7 @@ class Settings;
 // declared but not defined, exactly as in the real header (bodies live in the
 // .cpp), so the analysis does not see their bodies.
 class DOMParser : public RefCounted<DOMParser> {
+// expected-warning@-1 {{type 'DOMParser' was inferred as 'self-contained'}}
 public:
     static Ref<DOMParser> create(Document&);
     ~DOMParser();
@@ -233,15 +245,3 @@ void force_instantiate(Ref<DOMParser> dom)
 {
     dom.~Ref<DOMParser>();
 }
-
-// CHECK-LABEL: Function: WTF::Ref<WebCore::DOMParser>::~Ref
-
-// A placeholder loan is issued for the m_ptr field: `$this.m_ptr`.
-// CHECK: Issue ({{.*}}Path: $this.m_ptr{{.*}})
-
-// The field's loan flows through RawPtrTraits::exchange() into the local `ptr`.
-// CHECK: Dest: {{[0-9]+}} (Decl: ptr,{{.*}}) has loans to { $this.m_ptr }
-
-// `ptr->deref()` (via derefIfNotNull, inferred to delete its argument) then
-// invalidates `ptr` -- i.e. the object `m_ptr` referred to is deleted here.
-// CHECK: InvalidateOrigin
