@@ -63,6 +63,7 @@ LifetimeSafetyAnalysis::LifetimeSafetyAnalysis(
 
 namespace {
 enum class Result {
+  TriviallySelfContained,
   SelfContained,
   Unknown,
   NotSelfContained,
@@ -74,6 +75,8 @@ Result latticeJoinResult(Result L, Result R) {
 
 llvm::raw_ostream &operator<<(llvm::raw_ostream &OS, Result R) {
   switch (R) {
+  case Result::TriviallySelfContained:
+    return OS << "TriviallySelfContained";
   case Result::SelfContained:
     return OS << "SelfContained";
   case Result::Unknown:
@@ -254,7 +257,7 @@ private:
     if (auto It = Cache.find(R); It != Cache.end())
       return It->second;
 
-    Result Res = Result::SelfContained;
+    Result Res = Result::TriviallySelfContained;
     llvm::SmallVector<Reason> Reasons;
 
     // Fold the bases.
