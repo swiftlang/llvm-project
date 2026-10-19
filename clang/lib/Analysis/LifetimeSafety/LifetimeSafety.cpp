@@ -97,8 +97,6 @@ bool hasViewAttr(const RecordDecl *D) {
                       hasSwiftAttrAttr("~Escapable"));
 }
 
-enum class Via { ViewAttr, Inferred };
-
 struct ReferenceField {
   const FieldDecl *Field;
 };
