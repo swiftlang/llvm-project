@@ -84,6 +84,25 @@ void SARIFDiagnostic::emitDiagnosticMessage(
   if (!Diag)
     return;
 
+  // A note explains the diagnostic that precedes it. When a primary result is
+  // buffered, fold the note into its code flow as an ordered step instead of
+  // emitting a sibling result. A note with no primary to attach to falls
+  // through to the ordinary path, so nothing is lost.
+  if (Level == DiagnosticsEngine::Note && BufferedResult) {
+    if (Loc.isValid()) {
+      PendingSteps.push_back(
+          ThreadFlow::create()
+              .setRange(CharSourceRange::getCharRange(Loc, Loc))
+              .setMessage(Message)
+              .setImportance(ThreadFlowImportance::Important));
+    }
+    return;
+  }
+
+  // Any non-note diagnostic ends the previous primary's run of notes, so emit
+  // that primary before starting a new one.
+  flush();
+
   const auto &DiagnosticIDs = *(Diag->getDiags()->getDiagnosticIDs());
   std::string StableID = DiagnosticIDs.getStableID(Diag->getID());
   auto LegacyStableIDs = DiagnosticIDs.getLegacyStableIDs(Diag->getID());
@@ -104,6 +123,25 @@ void SARIFDiagnostic::emitDiagnosticMessage(
     Result = addRelatedLocationToResult(Result, RelLoc, RelPLoc);
   RelatedLocationsCache.clear();
 
+  // Start a fresh code flow for this primary. It consists solely of the notes
+  // that follow; whether to repeat the primary itself as a step is left to the
+  // API user.
+  PendingSteps.clear();
+
+  // Hold the result back so trailing notes can attach to it; flush() appends it
+  // once its run of notes has ended.
+  BufferedResult = std::move(Result);
+}
+
+void SARIFDiagnostic::flush() {
+  if (!BufferedResult)
+    return;
+  SarifResult Result = std::move(*BufferedResult);
+  BufferedResult.reset();
+  // Attach a code flow only when notes were folded into it.
+  if (!PendingSteps.empty())
+    Result = Result.setThreadFlows(PendingSteps);
+  PendingSteps.clear();
   Writer->appendResult(Result);
 }
 
