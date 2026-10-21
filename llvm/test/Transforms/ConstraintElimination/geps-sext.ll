@@ -17,9 +17,11 @@ define i1 @test_gep_sext_known_positive_part_1(i16* readonly %src, i16* readnone
 ; CHECK-NEXT:    br i1 [[CMP]], label [[CHECK_MAX:%.*]], label [[TRAP]]
 ; CHECK:       check.max:
 ; CHECK-NEXT:    [[GEP_IDX:%.*]] = getelementptr inbounds i16, ptr [[SRC]], i16 [[IDX_EXT]]
+; CHECK-NEXT:    [[C_MAX_0:%.*]] = icmp ult ptr [[GEP_IDX]], [[MAX]]
 ; CHECK-NEXT:    [[IDX_1:%.*]] = add nuw nsw i16 [[IDX_EXT]], 1
 ; CHECK-NEXT:    [[GEP_IDX_1:%.*]] = getelementptr inbounds i16, ptr [[SRC]], i16 [[IDX_1]]
-; CHECK-NEXT:    [[R_1:%.*]] = xor i1 true, true
+; CHECK-NEXT:    [[C_MAX_1:%.*]] = icmp ult ptr [[GEP_IDX_1]], [[MAX]]
+; CHECK-NEXT:    [[R_1:%.*]] = xor i1 [[C_MAX_0]], [[C_MAX_1]]
 ; CHECK-NEXT:    ret i1 [[R_1]]
 ;
 check.0.min:
@@ -66,9 +68,11 @@ define i1 @test_gep_sext_known_positive_part_2(i16* readonly %src, i16* readnone
 ; CHECK:       check.max:
 ; CHECK-NEXT:    [[IDX_5:%.*]] = add nuw nsw i16 [[IDX_EXT]], 5
 ; CHECK-NEXT:    [[GEP_IDX_5:%.*]] = getelementptr inbounds i16, ptr [[SRC]], i16 [[IDX_5]]
+; CHECK-NEXT:    [[C_MAX_5:%.*]] = icmp ult ptr [[GEP_IDX_5]], [[MAX]]
 ; CHECK-NEXT:    [[IDX_6:%.*]] = add nuw nsw i16 [[IDX_EXT]], 6
 ; CHECK-NEXT:    [[GEP_IDX_6:%.*]] = getelementptr inbounds i16, ptr [[SRC]], i16 [[IDX_6]]
-; CHECK-NEXT:    [[R_3:%.*]] = xor i1 true, true
+; CHECK-NEXT:    [[C_MAX_6:%.*]] = icmp ult ptr [[GEP_IDX_6]], [[MAX]]
+; CHECK-NEXT:    [[R_3:%.*]] = xor i1 [[C_MAX_5]], [[C_MAX_6]]
 ; CHECK-NEXT:    [[IDX_10:%.*]] = add nuw nsw i16 [[IDX_EXT]], 10
 ; CHECK-NEXT:    [[GEP_IDX_10:%.*]] = getelementptr inbounds i16, ptr [[SRC]], i16 [[IDX_10]]
 ; CHECK-NEXT:    [[C_MAX_10:%.*]] = icmp ult ptr [[GEP_IDX_10]], [[MAX]]
