@@ -192,7 +192,8 @@ define i1 @checked_index_from_invoke(ptr %src, i16 %n) personality ptr @__gxx_pe
 ; CHECK-NEXT:    [[SRC_IDX:%.*]] = getelementptr i32, ptr [[SRC]], i32 [[IDX]]
 ; CHECK-NEXT:    br i1 [[CMP_IDX]], label %[[THEN:.*]], label %[[ELSE:.*]]
 ; CHECK:       [[THEN]]:
-; CHECK-NEXT:    ret i1 true
+; CHECK-NEXT:    [[CMP_UPPER:%.*]] = icmp ule ptr [[SRC_IDX]], [[UPPER]]
+; CHECK-NEXT:    ret i1 [[CMP_UPPER]]
 ; CHECK:       [[ELSE]]:
 ; CHECK-NEXT:    ret i1 false
 ; CHECK:       [[LPAD]]:
@@ -289,7 +290,8 @@ define i1 @checked_index_from_callbr(ptr %src, i16 %n) {
 ; CHECK-NEXT:    [[SRC_IDX:%.*]] = getelementptr i32, ptr [[SRC]], i32 [[IDX]]
 ; CHECK-NEXT:    br i1 [[CMP_IDX]], label %[[THEN:.*]], label %[[ELSE:.*]]
 ; CHECK:       [[THEN]]:
-; CHECK-NEXT:    ret i1 true
+; CHECK-NEXT:    [[CMP_UPPER:%.*]] = icmp ule ptr [[SRC_IDX]], [[UPPER]]
+; CHECK-NEXT:    ret i1 [[CMP_UPPER]]
 ; CHECK:       [[ELSE]]:
 ; CHECK-NEXT:    ret i1 false
 ; CHECK:       [[INDIRECT]]:
