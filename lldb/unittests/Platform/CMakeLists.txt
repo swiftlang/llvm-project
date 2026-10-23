@@ -3,6 +3,7 @@ add_lldb_unittest(LLDBPlatformTests
   PlatformAppleSimulatorTest.cpp
   PlatformDarwinTest.cpp
   PlatformMacOSXTest.cpp
+  PlatformRemoteDarwinDeviceTest.cpp
   PlatformSiginfoTest.cpp
   PlatformTest.cpp
   PlatformWasmTest.cpp
