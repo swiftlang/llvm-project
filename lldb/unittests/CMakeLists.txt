@@ -55,6 +55,10 @@ function(add_lldb_unittest test_name)
   endif()
 # END Swift Mods
 
+  if (ARG_SBAPITEST)
+    lldb_prevent_liblldb_symbol_interposition(${test_name})
+  endif()
+
   if (MSVC)
     if (LLDB_UNITTEST_STRIP_DEBUG_INFO)
       target_link_options(${test_name} PRIVATE
