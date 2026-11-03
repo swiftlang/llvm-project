@@ -144,7 +144,7 @@ public:
     //  Annotation inference is currently guarded by a frontend flag. In the
     //  future, this might be replaced by a design that differentiates between
     //  explicit and inferred findings with separate warning groups.
-    if (AST.getLangOpts().EnableLifetimeSafetyInference)
+    if (LSOpts.InferAnnotations)
       inferAnnotations();
   }
 
@@ -381,7 +381,7 @@ public:
     // this function's own objects ($this or a $param), the function
     // deletes/consumes that object. Recorded here, emitted in
     // inferAnnotations().
-    if (AST.getLangOpts().EnableLifetimeSafetyInference)
+    if (LSOpts.InferAnnotations)
       inferOwnershipTakes(IOF);
 
     if (LSOpts.Observer)

@@ -11428,6 +11428,15 @@ def note_type_ownership_opaque_dtor : Note<
 def note_type_ownership_not_instantiated_dtor : Note<
   "destructor was not instantiated for this specialization">;
 
+def note_type_ownership_decomposed_template_argument : Note<
+  "decomposed into template argument %0 of type %1 that "
+  "%select{was inferred as '%3'|was annotated as '%3'|could not be inferred}2">;
+
+def err_type_ownership_escapable_if_not_template : Error<
+  "conditional self-containedness may only be declared on a class template">;
+def err_type_ownership_escapable_if_unknown_param : Error<
+  "'%0' does not name a type parameter of this template">;
+
 // For non-floating point, expressions of the form x == x or x != x
 // should result in a warning, since these always evaluate to a constant.
 // Array comparisons have similar warnings

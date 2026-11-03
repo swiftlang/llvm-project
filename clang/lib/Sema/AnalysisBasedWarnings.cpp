@@ -56,6 +56,7 @@
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/PostOrderIterator.h"
 #include "llvm/ADT/STLFunctionalExtras.h"
+#include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
@@ -3798,8 +3799,17 @@ static bool shouldSkipAnalysisForDecl(Sema &S, const Decl *D) {
 
 static void
 LifetimeSafetyTUAnalysis(Sema &S, TranslationUnitDecl *TU,
-                         clang::lifetimes::LifetimeSafetyStats &LSStats) {
+                         clang::lifetimes::LifetimeSafetyStats &LSStats,
+                         ownership::DestroyedFieldsCollector *DestroyedFields,
+                         bool OnlyForInference) {
   llvm::TimeTraceScope TimeProfile("LifetimeSafetyTUAnalysis");
+  // When run only for the findings of the analysis, none of the lifetime safety
+  // warnings were asked for, so don't report any.
+  DiagnosticsEngine &Diags = S.getDiagnostics();
+  const bool WereDiagsSuppressed = Diags.getSuppressAllDiagnostics();
+  Diags.setSuppressAllDiagnostics(WereDiagsSuppressed || OnlyForInference);
+  llvm::scope_exit RestoreDiags(
+      [&] { Diags.setSuppressAllDiagnostics(WereDiagsSuppressed); });
   CallGraph CG;
   CG.addToCallGraph(TU);
   lifetimes::LifetimeSafetySemaHelperImpl SemaHelper(S);
@@ -3813,10 +3823,24 @@ LifetimeSafetyTUAnalysis(Sema &S, TranslationUnitDecl *TU,
       continue;
     AnalysisDeclContext AC(nullptr, FD);
     setLifetimeSafetyCFGBuildOptions(AC);
-    if (AC.getCFG())
-      runLifetimeSafetyAnalysis(AC, &SemaHelper,
-                                lifetimes::GetLifetimeSafetyOpts(S, FD),
-                                LSStats, S.CollectStats);
+    if (AC.getCFG()) {
+      lifetimes::LifetimeSafetyOpts Opts;
+      if (OnlyForInference) {
+        // No checks. Just infer annotations, as the callees' effects are needed
+        // to see through the destructors.
+        Opts.MaxCFGBlocks = S.getLangOpts().LifetimeSafetyMaxCFGBlocks;
+        Opts.InferAnnotations = true;
+      } else {
+        Opts = lifetimes::GetLifetimeSafetyOpts(S, FD);
+      }
+      if (DestroyedFields) {
+        // The destroyed fields are found through the placeholder loans of the
+        // fields, but nothing is reported about them.
+        Opts.Observer = DestroyedFields;
+        Opts.IssueFieldPlaceholderLoans = true;
+      }
+      runLifetimeSafetyAnalysis(AC, &SemaHelper, Opts, LSStats, S.CollectStats);
+    }
   }
 }
 
@@ -3889,11 +3913,29 @@ void clang::sema::AnalysisBasedWarnings::IssueWarnings(
     }
   }
 
-  if (lifetimes::IsLifetimeSafetyEnabled(S, TU))
-    LifetimeSafetyTUAnalysis(S, TU, LSStats);
+  // The self-containment inference runs on its own, but it can learn which
+  // fields the destructors destroy from the lifetime safety analysis. Collect
+  // that only if the inference will consume it.
+  const bool InferSelfContainment =
+      ownership::shouldRunSelfContainmentInference(S.getDiagnostics());
+  ownership::DestroyedFieldsCollector DestroyedFields;
+  const bool LifetimeSafetyEnabled = lifetimes::IsLifetimeSafetyEnabled(S, TU);
+  // The destructor heuristic of the inference needs the analysis even if no
+  // lifetime safety warning is enabled. Then run it without any checks.
+  const bool OnlyForInference =
+      InferSelfContainment && !LifetimeSafetyEnabled &&
+      S.getLangOpts().CPlusPlus && !S.getLangOpts().ObjC;
+  const bool RanLifetimeSafety = LifetimeSafetyEnabled || OnlyForInference;
+  if (RanLifetimeSafety)
+    LifetimeSafetyTUAnalysis(S, TU, LSStats,
+                             InferSelfContainment ? &DestroyedFields : nullptr,
+                             OnlyForInference);
 
-  if (ownership::shouldRunSelfContainmentInference(S.getDiagnostics()))
-    ownership::inferClassSelfContainment(S.getASTContext());
+  // All per-function lifetime safety passes are done, so the collector is now
+  // complete.
+  if (InferSelfContainment)
+    ownership::inferClassSelfContainment(
+        S.getASTContext(), RanLifetimeSafety ? &DestroyedFields : nullptr);
 }
 
 void clang::sema::AnalysisBasedWarnings::IssueWarningsForImplicitFunction(

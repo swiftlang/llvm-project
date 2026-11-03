@@ -42,6 +42,18 @@ using namespace ownership;
 using llvm::DenseMap;
 using llvm::SpecificBumpPtrAllocator;
 
+void DestroyedFieldsCollector::onDestructorDestroysField(
+    const CXXRecordDecl *Class, const FieldDecl *Field) {
+  Map[Class].insert(Field);
+}
+
+const llvm::DenseSet<const FieldDecl *> &
+DestroyedFieldsCollector::getDestroyedFields(const CXXRecordDecl *Class) const {
+  static const llvm::DenseSet<const FieldDecl *> Empty;
+  auto It = Map.find(Class);
+  return It == Map.end() ? Empty : It->second;
+}
+
 namespace {
 /// The SelfContainment analysis lattice.
 enum class Result {
@@ -110,6 +122,52 @@ static std::optional<Result> getOwnershipAnnotation(const RecordDecl *R) {
   return std::nullopt;
 }
 
+/// `SELF_CONTAINED_IF(T1, T2, ...)` expands to
+/// `swift_attr("escapable_if:T1, T2, ...")`.
+/// Returns the named parameters as written, comma-split and trimmed.
+/// Empty when \p D makes no conditional claim.
+static SmallVector<StringRef>
+conditionalSelfContainedParams(const RecordDecl *D) {
+  SmallVector<StringRef> Names;
+  for (const auto *A : D->specific_attrs<SwiftAttrAttr>()) {
+    StringRef Text = A->getAttribute();
+    if (!Text.consume_front("escapable_if:"))
+      continue;
+    SmallVector<StringRef> Parts;
+    Text.split(Parts, ',');
+    for (StringRef Part : Parts)
+      if (StringRef Name = Part.trim(); !Name.empty())
+        Names.push_back(Name);
+  }
+  return Names;
+}
+
+/// The type arguments that a conditional claim resolves to, each paired with
+/// the parameter that named it.
+/// Only a specialization has arguments to resolve.
+/// Names that match no type parameter, or one bound to a non-type argument, are
+/// dropped. Malformed claims are reported by ConditionalClaimValidator.
+static SmallVector<std::pair<const TemplateTypeParmDecl *, QualType>, 2>
+resolveConditionArgs(const RecordDecl *RD, ArrayRef<StringRef> Names) {
+  SmallVector<std::pair<const TemplateTypeParmDecl *, QualType>, 2> Args;
+  const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(RD);
+  if (!Spec)
+    return Args;
+  const TemplateParameterList *Params =
+      Spec->getSpecializedTemplate()->getTemplateParameters();
+  const TemplateArgumentList &TArgs = Spec->getTemplateArgs();
+  for (StringRef Name : Names)
+    for (unsigned I = 0, N = Params->size(); I != N; ++I) {
+      const auto *P = dyn_cast<TemplateTypeParmDecl>(Params->getParam(I));
+      if (!P || !P->getIdentifier() || P->getName() != Name)
+        continue;
+      if (I < TArgs.size() && TArgs[I].getKind() == TemplateArgument::Type)
+        Args.push_back({P, TArgs[I].getAsType()});
+      break;
+    }
+  return Args;
+}
+
 // Return the natural spelling of the field unless it's a lambda, in which case
 // use the name of the capture.
 static StringRef fieldDisplayName(const FieldDecl *F) {
@@ -120,6 +178,26 @@ static StringRef fieldDisplayName(const FieldDecl *F) {
   }
 
   return F->getName();
+}
+
+static QualType getElementOrValueTypeSingleStep(QualType T) {
+  if (const auto *AT = T->getAsCanonical<ArrayType>())
+    return AT->getElementType();
+  if (const auto *CT = T->getAsCanonical<ComplexType>())
+    return CT->getElementType();
+  if (const auto *VT = T->getAsCanonical<VectorType>())
+    return VT->getElementType();
+  if (const auto *AT = T->getAsCanonical<AtomicType>())
+    return AT->getValueType();
+  return T->getCanonicalTypeUnqualified();
+}
+static QualType getTransitiveElementOrValueType(QualType Ty) {
+  while (true) {
+    QualType Curr = getElementOrValueTypeSingleStep(Ty);
+    if (Curr == Ty)
+      return Ty;
+    Ty = Curr;
+  }
 }
 
 namespace {
@@ -177,6 +255,16 @@ struct NotInstantiatedDestructor {
   void report(DiagnosticsEngine &Diags) const;
 };
 
+/// A SELF_CONTAINED_IF claim decomposed the record into this template argument,
+/// which the template parameter \p Param is bound to.
+struct DecomposedTemplateArgument {
+  const TemplateTypeParmDecl *Param;
+  QualType Arg;
+  Result Outcome;
+
+  void report(DiagnosticsEngine &Diags) const;
+};
+
 struct OpaqueUserDeclaredDestructor {
   const CXXDestructorDecl *Dtor;
   void report(DiagnosticsEngine &Diags) const;
@@ -198,11 +286,13 @@ void HoldsUnmanagedRawPtrField::report(DiagnosticsEngine &Diags) const {
       << SourceRange(Loc);
 }
 
-// How a note spells the outcome of a base or a field type.
+// How a note spells the outcome of a base, a field, a pointee or a template
+// argument type.
 // The order matches the selectors of the notes.
+// \p R is null if the outcome is not about a record, e.g. a pointer type.
 static unsigned spellOutcome(const RecordDecl *R, Result Outcome) {
   enum { Inferred, Annotated, FailedToInfer };
-  if (getOwnershipAnnotation(R))
+  if (R && getOwnershipAnnotation(R))
     return Annotated;
   return Outcome == Result::Unknown ? FailedToInfer : Inferred;
 }
@@ -245,6 +335,17 @@ void PointsToOpaque::report(DiagnosticsEngine &Diags) const {
       << fieldDisplayName(Field) << Pointee << K << SourceRange(Loc);
 }
 
+// decomposed into template argument % of type % that {was inferred as %|was
+// annotated as %|could not be inferred}
+void DecomposedTemplateArgument::report(DiagnosticsEngine &Diags) const {
+  SourceLocation Loc = Param->getLocation();
+  const RecordDecl *ArgRecord =
+      getTransitiveElementOrValueType(Arg)->getAsRecordDecl();
+  Diags.Report(Loc, diag::note_type_ownership_decomposed_template_argument)
+      << Param << Arg << spellOutcome(ArgRecord, Outcome) << asString(Outcome)
+      << SourceRange(Loc);
+}
+
 // destructor was not instantiated for this specialization
 void NotInstantiatedDestructor::report(DiagnosticsEngine &Diags) const {
   SourceLocation Loc = Dtor->getLocation();
@@ -267,6 +368,7 @@ public:
   /*implicit*/ Note(HoldsField R) : Data{std::move(R)} {}
   /*implicit*/ Note(PointsTo R) : Data{std::move(R)} {}
   /*implicit*/ Note(PointsToOpaque R) : Data{std::move(R)} {}
+  /*implicit*/ Note(DecomposedTemplateArgument R) : Data{std::move(R)} {}
   /*implicit*/ Note(NotInstantiatedDestructor R) : Data{std::move(R)} {}
   /*implicit*/ Note(OpaqueUserDeclaredDestructor R) : Data{std::move(R)} {}
 
@@ -276,8 +378,8 @@ public:
 
 private:
   std::variant<HoldsReferenceField, HoldsUnmanagedRawPtrField, DerivesFrom,
-               HoldsField, PointsTo, PointsToOpaque, NotInstantiatedDestructor,
-               OpaqueUserDeclaredDestructor>
+               HoldsField, PointsTo, PointsToOpaque, DecomposedTemplateArgument,
+               NotInstantiatedDestructor, OpaqueUserDeclaredDestructor>
       Data;
 };
 } // namespace
@@ -318,26 +420,6 @@ struct State {
 };
 } // namespace
 
-static QualType getElementOrValueTypeSingleStep(QualType T) {
-  if (const auto *AT = T->getAsCanonical<ArrayType>())
-    return AT->getElementType();
-  if (const auto *CT = T->getAsCanonical<ComplexType>())
-    return CT->getElementType();
-  if (const auto *VT = T->getAsCanonical<VectorType>())
-    return VT->getElementType();
-  if (const auto *AT = T->getAsCanonical<AtomicType>())
-    return AT->getValueType();
-  return T->getCanonicalTypeUnqualified();
-}
-static QualType getTransitiveElementOrValueType(QualType Ty) {
-  while (true) {
-    QualType Curr = getElementOrValueTypeSingleStep(Ty);
-    if (Curr == Ty)
-      return Ty;
-    Ty = Curr;
-  }
-}
-
 /// Look through every level of pointers and of element or value types.
 /// E.g. for `T *const (*)[4]` this yields `T`.
 static QualType getTransitivePointeeType(QualType Ty) {
@@ -369,8 +451,12 @@ struct Edge {
   struct ViaPointee {
     const FieldDecl *Field;
   };
+  struct ViaTemplateArgument {
+    const TemplateTypeParmDecl *Param;
+    QualType Arg;
+  };
 
-  std::variant<ViaBase, ViaField, ViaPointee> Via;
+  std::variant<ViaBase, ViaField, ViaPointee, ViaTemplateArgument> Via;
   const RecordDecl *Target; ///< The definition we depend on.
 
   Note makeNote(Result Outcome) const {
@@ -382,6 +468,9 @@ struct Edge {
             },
             [&](ViaPointee P) -> Note {
               return PointsTo{P.Field, Target, Outcome};
+            },
+            [&](ViaTemplateArgument A) -> Note {
+              return DecomposedTemplateArgument{A.Param, A.Arg, Outcome};
             }),
         Via);
   }
@@ -392,7 +481,8 @@ struct Edge {
 using Item = std::variant<State, Edge>;
 } // namespace
 
-static SmallVector<Item> decompose(const RecordDecl *Def);
+static SmallVector<Item> decompose(const RecordDecl *Def,
+                                   const DestroyedFieldsCollector *Collector);
 
 namespace {
 /// The records that a record transitively depends on, for finding their
@@ -409,8 +499,9 @@ public:
   };
 
   DependencyGraph(const RecordDecl *Root,
+                  const DestroyedFieldsCollector *Collector,
                   const DenseMap<const RecordDecl *, State> &Finished)
-      : Finished{Finished}, Root{getOrCreate(Root)} {}
+      : Collector{Collector}, Finished{Finished}, Root{getOrCreate(Root)} {}
 
   RecordNode *getRoot() const { return Root; }
 
@@ -433,11 +524,12 @@ private:
     auto [It, Inserted] = Nodes.try_emplace(Def);
     if (Inserted) {
       It->second = new (Allocator.Allocate())
-          RecordNode{*this, Def, decompose(Def), std::nullopt};
+          RecordNode{*this, Def, decompose(Def, Collector), std::nullopt};
     }
     return It->second;
   }
 
+  const DestroyedFieldsCollector *Collector;
   const DenseMap<const RecordDecl *, State> &Finished;
   SpecificBumpPtrAllocator<RecordNode> Allocator;
   DenseMap<const RecordDecl *, RecordNode *> Nodes;
@@ -459,9 +551,70 @@ template <> struct llvm::GraphTraits<DependencyGraph *> {
 };
 
 namespace {
+/// Reports the hard errors of a malformed SELF_CONTAINED_IF claim.
+/// It doesn't visit template instantiations, so it sees only the written
+/// declarations, and each error is reported once at the definition.
+class ConditionalClaimValidator final : public DynamicRecursiveASTVisitor {
+public:
+  explicit ConditionalClaimValidator(DiagnosticsEngine &Diags) : Diags(Diags) {
+    ShouldVisitTemplateInstantiations = false;
+  }
+
+  bool VisitCXXRecordDecl(CXXRecordDecl *R) final;
+
+private:
+  DiagnosticsEngine &Diags;
+};
+} // namespace
+
+bool ConditionalClaimValidator::VisitCXXRecordDecl(CXXRecordDecl *R) {
+  if (!R->isThisDeclarationADefinition())
+    return true;
+
+  // A specialization only inherits the claim of its template, which is
+  // validated on its own.
+  if (isa<ClassTemplateSpecializationDecl>(R) &&
+      !isa<ClassTemplatePartialSpecializationDecl>(R))
+    return true;
+
+  SmallVector<StringRef> Names = conditionalSelfContainedParams(R);
+  if (Names.empty())
+    return true;
+
+  // The names refer to template parameters, so the claim needs a template.
+  // A partial specialization is a template with parameters of its own, but it
+  // has no described class template.
+  const TemplateParameterList *Params = nullptr;
+  if (const ClassTemplateDecl *CTD = R->getDescribedClassTemplate())
+    Params = CTD->getTemplateParameters();
+  else if (const auto *PS = dyn_cast<ClassTemplatePartialSpecializationDecl>(R))
+    Params = PS->getTemplateParameters();
+
+  if (!Params) {
+    Diags.Report(R->getLocation(),
+                 diag::err_type_ownership_escapable_if_not_template);
+    return true;
+  }
+
+  for (StringRef Name : Names) {
+    bool Found = llvm::any_of(*Params, [&](const NamedDecl *P) {
+      return isa<TemplateTypeParmDecl>(P) && P->getIdentifier() &&
+             P->getName() == Name;
+    });
+    if (!Found)
+      Diags.Report(R->getLocation(),
+                   diag::err_type_ownership_escapable_if_unknown_param)
+          << Name;
+  }
+  return true;
+}
+
+namespace {
 class SelfContainmentAnalysis final : public DynamicRecursiveASTVisitor {
 public:
-  explicit SelfContainmentAnalysis(DiagnosticsEngine &Diags) : Diags(Diags) {
+  SelfContainmentAnalysis(DiagnosticsEngine &Diags,
+                          const DestroyedFieldsCollector *Collector)
+      : Diags(Diags), Collector(Collector) {
     ShouldVisitTemplateInstantiations = true;
     ShouldWalkTypesOfTypeLocs = false;
     ShouldVisitImplicitCode = true;
@@ -495,6 +648,10 @@ private:
   const State &inferDefinition(const RecordDecl *Def);
 
   DiagnosticsEngine &Diags;
+
+  /// The fields each destructor was seen to destroy, or null if the lifetime
+  /// safety analysis did not run.
+  const DestroyedFieldsCollector *Collector;
 
   /// The final inference result of each record definition we have seen.
   DenseMap<const RecordDecl *, State> Cache;
@@ -659,9 +816,12 @@ static bool hasDefaultedDestructor(const CXXDestructorDecl *Dtor) {
 
 /// Check each raw-pointer field and decide if any of them are left unmanaged
 /// by the destructor.
+/// A managed field doesn't contribute anything on its own: what it points to is
+/// decomposed separately.
 static State
 handleRawPointerFields(const RecordDecl *Def,
-                       ArrayRef<const FieldDecl *> RawPointerFields) {
+                       ArrayRef<const FieldDecl *> RawPointerFields,
+                       const DestroyedFieldsCollector *Collector) {
   assert(Def->isThisDeclarationADefinition());
 
   // If we don't have any fields to manage, then preserve the current outcome.
@@ -697,10 +857,20 @@ handleRawPointerFields(const RecordDecl *Def,
   }
 
   // If the dtor body is present, check if it destroys the raw-pointer fields.
-  // TODO: Implement this using LifetimeSafetyAnalysis and ownership_takes.
   if (Dtor->getBody()) {
-    // For now, just return Unknown as this is not implemented.
-    return WithUnmanagedFields(Result::Unknown);
+    // Without the lifetime safety analysis, we can't tell what the body does.
+    if (!Collector)
+      return WithUnmanagedFields(Result::Unknown);
+
+    const llvm::DenseSet<const FieldDecl *> &Destroyed =
+        Collector->getDestroyedFields(CXXDef);
+    State Res;
+    for (const FieldDecl *F : RawPointerFields) {
+      if (Destroyed.contains(F))
+        continue;
+      Res.join(State{Result::View, {HoldsUnmanagedRawPtrField{F}}});
+    }
+    return Res;
   }
 
   // Limitation: Template classes may not instantiate the dtor of the class when
@@ -718,12 +888,69 @@ handleRawPointerFields(const RecordDecl *Def,
                              OpaqueUserDeclaredDestructor{Dtor});
 }
 
+/// Decompose a SELF_CONTAINED_IF claim of \p Def into the template arguments it
+/// names, instead of its bases and fields.
+/// The author takes responsibility for the storage of the container, so only
+/// the element types are left to classify: a reference or raw pointer is a view
+/// (a container of borrowed pointers), a record is inferred, and anything else
+/// is trivially self-contained.
+/// Returns false if there is no claim, or it names no type argument.
+/// Malformed claims are reported by ConditionalClaimValidator.
+static bool decomposeConditionalClaim(const RecordDecl *Def,
+                                      SmallVectorImpl<Item> &Items) {
+  SmallVector<StringRef> Names = conditionalSelfContainedParams(Def);
+  if (Names.empty())
+    return false;
+
+  auto Args = resolveConditionArgs(Def, Names);
+  if (Args.empty())
+    return false;
+
+  // A container is not an empty POD.
+  Items.emplace_back(State{Result::SelfContained, {}});
+
+  for (const auto &ParamAndArg : Args) {
+    const TemplateTypeParmDecl *Param = ParamAndArg.first;
+    QualType Arg = ParamAndArg.second;
+    QualType Ty = getTransitiveElementOrValueType(Arg);
+    auto Constant = [&](Result Outcome) {
+      Items.emplace_back(
+          State{Outcome, {DecomposedTemplateArgument{Param, Arg, Outcome}}});
+    };
+
+    if ((Ty->isReferenceType() && !Ty->isFunctionReferenceType()) ||
+        (Ty->isPointerType() && !Ty->isFunctionPointerType())) {
+      Constant(Result::View);
+      continue;
+    }
+
+    const RecordDecl *RD = Ty->getAsRecordDecl();
+    if (!RD) {
+      Constant(Result::TriviallySelfContained);
+      continue;
+    }
+
+    // The argument may be incomplete, unlike a base or a field.
+    if (const RecordDecl *ArgDef = RD->getDefinition()) {
+      addEdge(Items, Edge{Edge::ViaTemplateArgument{Param, Arg}, ArgDef});
+      continue;
+    }
+    Constant(getOwnershipAnnotation(RD->getMostRecentDecl())
+                 .value_or(Result::Unknown));
+  }
+  return true;
+}
+
 /// Decompose the definition \p Def into its contributions, in the order of
 /// bases, fields, the raw-pointer verdict, then the pointees.
 /// This doesn't infer other records.
-static SmallVector<Item> decompose(const RecordDecl *Def) {
+static SmallVector<Item> decompose(const RecordDecl *Def,
+                                   const DestroyedFieldsCollector *Collector) {
   assert(Def->isThisDeclarationADefinition());
   SmallVector<Item> Items;
+
+  if (decomposeConditionalClaim(Def, Items))
+    return Items;
 
   // Decompose into the base classes.
   if (const auto *Class = dyn_cast<CXXRecordDecl>(Def)) {
@@ -743,7 +970,7 @@ static SmallVector<Item> decompose(const RecordDecl *Def) {
   decomposeFields(Def, Items, RawPointerFields);
 
   // Check each raw-pointer field if they are managed by the destructor.
-  Items.emplace_back(handleRawPointerFields(Def, RawPointerFields));
+  Items.emplace_back(handleRawPointerFields(Def, RawPointerFields, Collector));
 
   // Either way, our outcome is at least as bad as the pointees'.
   for (const FieldDecl *F : RawPointerFields)
@@ -857,7 +1084,7 @@ const State &SelfContainmentAnalysis::inferDefinition(const RecordDecl *Def) {
   if (auto It = Cache.find(Def); It != Cache.end())
     return It->second;
 
-  DependencyGraph Graph{Def, Cache};
+  DependencyGraph Graph{Def, Collector, Cache};
 
   // The components come in post-order, so every dependency outside of a
   // component is finished by the time we get to it.
@@ -867,8 +1094,10 @@ const State &SelfContainmentAnalysis::inferDefinition(const RecordDecl *Def) {
   return Cache.at(Def);
 }
 
-void ownership::inferClassSelfContainment(ASTContext &Ctx) {
-  SelfContainmentAnalysis{Ctx.getDiagnostics()}.TraverseAST(Ctx);
+void ownership::inferClassSelfContainment(
+    ASTContext &Ctx, const DestroyedFieldsCollector *Collector) {
+  ConditionalClaimValidator{Ctx.getDiagnostics()}.TraverseAST(Ctx);
+  SelfContainmentAnalysis{Ctx.getDiagnostics(), Collector}.TraverseAST(Ctx);
 }
 
 bool ownership::shouldRunSelfContainmentInference(
