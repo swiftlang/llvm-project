@@ -169,6 +169,7 @@ inline LifetimeSafetyOpts GetLifetimeSafetyOpts(Sema &S, const Decl *D) {
   LSOpts.CheckFieldOriginEscape = ShouldCheckFieldOriginEscape(S, D);
   LSOpts.CheckDestructorUses = ShouldCheckDestructorUses(S, D);
   LSOpts.CheckCaptureByViolations = ShouldCheckCaptureByViolations(S, D);
+  LSOpts.InferAnnotations = S.getLangOpts().EnableLifetimeSafetyInference;
   return LSOpts;
 }
 
