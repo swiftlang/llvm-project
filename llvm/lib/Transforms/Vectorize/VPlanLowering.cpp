@@ -116,12 +116,11 @@ void VPlanTransforms::replaceWideCanonicalIVWithWideIV(
 }
 
 // Add a VPActiveLaneMaskPHIRecipe and related recipes to \p Plan and replace
-// the loop terminator with a branch-on-cond recipe with the negated
-// active-lane-mask as operand. Note that this turns the loop into an
-// uncountable one. Only the existing terminator is replaced, all other existing
-// recipes/users remain unchanged, except for poison-generating flags being
-// dropped from the canonical IV increment. Return the created
-// VPActiveLaneMaskPHIRecipe.
+// the latch exit check with the negated active-lane-mask. Note that this turns
+// the loop into an uncountable one. Other exit conditions combined with the
+// latch exit check are kept, all other existing recipes/users remain unchanged,
+// except for poison-generating flags being dropped from the canonical IV
+// increment. Return the created VPActiveLaneMaskPHIRecipe.
 //
 // The function adds the following recipes:
 //
@@ -175,10 +174,27 @@ addVPLaneMaskPhiAndUpdateExitBranch(VPlan &Plan) {
   auto *HeaderVPBB = TopRegion->getEntryBasicBlock();
   LaneMaskPhi->insertBefore(*HeaderVPBB, HeaderVPBB->begin());
 
+  // The latch exit check is either the terminator or a compare combined with
+  // other exit conditions, e.g. by handleMaxMinNumReductions.
+  auto *LatchExit = cast<VPInstruction>(EB->getTerminator());
+  bool IsBranchOnCount = match(LatchExit, m_BranchOnCount());
+  if (!IsBranchOnCount) {
+    LatchExit = find_singleton<VPInstruction>(
+        CanonicalIVIncrement->users(),
+        [&Plan, CanonicalIVIncrement](VPUser *U, bool) -> VPInstruction * {
+          return match(U,
+                       m_SpecificICmp(CmpInst::ICMP_EQ,
+                                      m_Specific(CanonicalIVIncrement),
+                                      m_Specific(&Plan.getVectorTripCount())))
+                     ? cast<VPInstruction>(U)
+                     : nullptr;
+        });
+    assert(LatchExit && "expected latch exit compare");
+  }
+
   // Create the active lane mask for the next iteration of the loop before the
-  // original terminator.
-  VPRecipeBase *OriginalTerminator = EB->getTerminator();
-  Builder.setInsertPoint(OriginalTerminator);
+  // latch exit check.
+  Builder.setInsertPoint(LatchExit);
   auto *InLoopIncrement = Builder.createOverflowingOp(
       VPInstruction::CanonicalIVIncrementForPart,
       {CanonicalIVIncrement, &Plan.getVF()}, {}, DL);
@@ -187,11 +203,17 @@ addVPLaneMaskPhiAndUpdateExitBranch(VPlan &Plan) {
                                    "active.lane.mask.next");
   LaneMaskPhi->addBackedgeValue(ALM);
 
-  // Replace the original terminator with BranchOnCond. We have to invert the
+  // Replace the latch exit check with the negated mask. We have to invert the
   // mask here because a true condition means jumping to the exit block.
   auto *NotMask = Builder.createNot(ALM, DL);
-  Builder.createNaryOp(VPInstruction::BranchOnCond, {NotMask}, DL);
-  OriginalTerminator->eraseFromParent();
+  if (IsBranchOnCount)
+    Builder.createNaryOp(VPInstruction::BranchOnCond, {NotMask}, DL);
+  else {
+    assert(LatchExit->getSingleUser()->usesFirstLaneOnly(LatchExit) &&
+           "Single user of latch exit compare must only use the first lane");
+    LatchExit->replaceAllUsesWith(NotMask);
+  }
+  LatchExit->eraseFromParent();
   return LaneMaskPhi;
 }
 
