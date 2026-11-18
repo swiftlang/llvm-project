@@ -19,6 +19,7 @@
 #include "Plugins/ExpressionParser/Swift/SwiftPersistentExpressionState.h"
 #include "Plugins/Language/Swift/LogChannelSwift.h"
 #include "Plugins/LanguageRuntime/Swift/SwiftTask.h"
+#include "Plugins/ObjectFile/wasm/WasmAddress.h"
 #include "Plugins/Process/Utility/RegisterContext_x86.h"
 #include "Plugins/TypeSystem/Clang/TypeSystemClang.h"
 #include "Plugins/TypeSystem/Swift/SwiftDemangle.h"
@@ -3979,6 +3980,11 @@ static llvm::Expected<bool> IsReachableParent(lldb::addr_t source,
 }
 
 static bool IsCFAAsyncContext(const StackID &stack_id, Process &process) {
+  // UnwindWasm gives engine frames CFAs outside of linear memory, and
+  // WebAssembly memory regions do not say which memory is stack.
+  if (process.GetTarget().GetArchitecture().GetTriple().isWasm())
+    return wasm::wasm_addr_t(stack_id.GetCallFrameAddressWithoutMetadata())
+               .GetType() == wasm::WasmAddressType::Memory;
   return !stack_id.IsCFAOnStack(process);
 }
 
