@@ -35,6 +35,7 @@
 
 #include "LogChannelSwift.h"
 #include "ObjCRuntimeSyntheticProvider.h"
+#include "SwiftExpressionOptions.h"
 #include "SwiftFormatters.h"
 
 #include <cassert>
@@ -1596,6 +1597,11 @@ bool SwiftLanguage::IsCategoryApplicable(
   return valobj_language == eLanguageTypeSwift ||
          valobj_language == eLanguageTypeObjC ||
          valobj_language == eLanguageTypeObjC_plus_plus;
+}
+
+std::unique_ptr<OptionGroupLanguageExpression>
+SwiftLanguage::CreateExpressionOptions() {
+  return std::make_unique<SwiftExpressionOptions>();
 }
 
 static void SplitDottedName(llvm::StringRef name,
