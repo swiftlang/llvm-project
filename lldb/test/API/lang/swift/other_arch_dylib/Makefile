@@ -1,6 +1,7 @@
 export SWIFT_ENABLE_EXPLICIT_MODULES := NO
 SWIFT_SOURCES := main.swift
-SWIFTFLAGS_EXTRAS = -F$(BUILDDIR) -Xlinker -rpath -Xlinker $(BUILDDIR)
+SWIFTFLAGS_EXTRAS = -F$(BUILDDIR)
+LD_RPATH = $(BUILDDIR)
 
 # OtherArch.framework below is built for macOS 15, and a module cannot be
 # imported by code with a lower deployment target.

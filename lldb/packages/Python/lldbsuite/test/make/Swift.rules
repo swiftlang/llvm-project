@@ -59,6 +59,9 @@ SWIFTFLAGS ?= $(SWIFT_DEBUG_INFO_FLAG) -Onone -Xfrontend -serialize-debugging-op
 
 ifeq "$(MAKE_PDB)" "YES"
 SWIFT_LINK_FLAGS = $(SWIFTFLAGS) -Xlinker /debug
+# link.exe names the import library of a.out a.lib, which is also the import
+# library of a module named A, and refuses to overwrite an input.
+SWIFT_EXE_LINK_FLAGS = -Xlinker /IMPLIB:$(EXE).lib
 else
 # On Darwin, debug-info flags (`-g`, `-gdwarf-types`) automatically run
 # `dsymutil` at link time. Removed so it can be enabled explicitly as needed.
@@ -79,6 +82,10 @@ ifneq "$(findstring -apple-,$(TARGET_SWIFTFLAGS))" ""
   SWIFT_DEPLOYMENT_TRIPLE := $(shell echo '$(TARGET_SWIFTFLAGS)' | sed -E 's/.*-target ([^ ]+).*/\1/; s/^([^-]*-[^-]*-[a-zA-Z]+)[0-9.]*/\1$(SWIFT_DEPLOYMENT_TARGET)/')
   SWIFTFLAGS += -target $(SWIFT_DEPLOYMENT_TRIPLE)
 endif
+endif
+
+ifneq "$(OS)" "Windows_NT"
+SWIFT_RPATH_FLAGS = $(foreach dir,$(LD_RPATH),-Xlinker -rpath -Xlinker $(dir))
 endif
 
 ifeq "$(OS)" "Windows_NT"
@@ -378,7 +385,7 @@ LD_SWIFTFLAGS =
 endif
 $(EXE): $(OBJECTS) $(call tool_prereq,$(SWIFTC_PATH))
 	@echo "### Linking" $(EXE)
-	$(SWIFTC) $(LD_EXTRAS) $(SWIFT_EMBEDDED_LD_EXTRAS) $(LD_SWIFTFLAGS) $(OBJECTS) $(SWIFT_LINK_FLAGS) -o "$(EXE)"
+	$(SWIFTC) $(LD_EXTRAS) $(SWIFT_RPATH_FLAGS) $(SWIFT_EMBEDDED_LD_EXTRAS) $(LD_SWIFTFLAGS) $(OBJECTS) $(SWIFT_LINK_FLAGS) $(SWIFT_EXE_LINK_FLAGS) -o "$(EXE)"
 ifneq "$(CODESIGN)" ""
 	$(CODESIGN) -s - "$(EXE)"
 endif
@@ -392,7 +399,7 @@ endif
 
 $(EXE): $(OBJECTS) $(call tool_prereq,$(SWIFTC_PATH))
 	@echo "### Linking" $(EXE)
-	$(SWIFTC) $(LD_EXTRAS) $(SWIFT_EMBEDDED_LD_EXTRAS) $(LD_SWIFTFLAGS) $(WRAPPED_SWIFTMODULE) $(OBJECTS) $(SWIFT_LINK_FLAGS) -o "$(EXE)"
+	$(SWIFTC) $(LD_EXTRAS) $(SWIFT_RPATH_FLAGS) $(SWIFT_EMBEDDED_LD_EXTRAS) $(LD_SWIFTFLAGS) $(WRAPPED_SWIFTMODULE) $(OBJECTS) $(SWIFT_LINK_FLAGS) $(SWIFT_EXE_LINK_FLAGS) -o "$(EXE)"
 ifneq "$(HIDE_SWIFTMODULE)" ""
 	rm -f $(MODULENAME).swiftmodule
 endif
@@ -403,14 +410,14 @@ ifeq "$(OS)" "Darwin"
 DYLIB_SWIFT_FLAGS=  \
         -Xlinker -dylib \
         -Xlinker -install_name -Xlinker "$(DYLIB_INSTALL_NAME)" \
-        $(LD_EXTRAS) $(SWIFT_EMBEDDED_LD_EXTRAS)
+        $(LD_EXTRAS) $(SWIFT_RPATH_FLAGS) $(SWIFT_EMBEDDED_LD_EXTRAS)
 ifeq "$(DYLIB_HIDE_SWIFTMODULE)" ""
 DYLIB_SWIFT_FLAGS+= -Xlinker -add_ast_path -Xlinker $(MODULENAME).swiftmodule
 endif
 
 else # !Darwin
 
-DYLIB_SWIFT_FLAGS=$(LD_EXTRAS) $(SWIFT_EMBEDDED_LD_EXTRAS)
+DYLIB_SWIFT_FLAGS=$(LD_EXTRAS) $(SWIFT_RPATH_FLAGS) $(SWIFT_EMBEDDED_LD_EXTRAS)
 ifeq "$(DYLIB_HIDE_SWIFTMODULE)" ""
 DYLIB_OBJECTS += $(BUILDDIR)/$(MODULENAME).o
 endif

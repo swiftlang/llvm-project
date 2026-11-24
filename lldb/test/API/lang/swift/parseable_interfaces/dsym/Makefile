@@ -1,6 +1,7 @@
 EXE := a.out
 SWIFT_SOURCES := main.swift
-LD_EXTRAS = -L$(BUILDDIR) -lAA -Xlinker -rpath -Xlinker $(BUILDDIR)
+LD_EXTRAS = -L$(BUILDDIR) -lAA
+LD_RPATH = $(BUILDDIR)
 SWIFTFLAGS_EXTRAS = -I$(BUILDDIR)
 SWIFT_MODULE_CACHE_FLAGS = -module-cache-path cache
 DYLIB_DSYM ?= NO

@@ -1,7 +1,8 @@
 export SWIFT_ENABLE_EXPLICIT_MODULES := NO
 SWIFT_SOURCES := main.swift
 
-SWIFTFLAGS_EXTRAS = -F $(BUILDDIR) -framework Direct -Xlinker -rpath -Xlinker $(BUILDDIR) -Fother_secret_path
+SWIFTFLAGS_EXTRAS = -F $(BUILDDIR) -framework Direct -Fother_secret_path
+LD_RPATH = $(BUILDDIR)
 
 all: Direct.framework $(EXE)
 
