@@ -60,7 +60,7 @@ class TestSwiftLibraryResilient(TestBase):
 
     @requireNotEmbeddedSwift
     @swiftTest
-    @expectedFailureAll(oslist=["windows"]) # Requires Remote Mirrors support
+    @expectedFailureAll(oslist=["windows"], debug_info=["pdb"]) # Invalid reflection record stride
     def test_implementation_only_import_library_no_library_module(self):
         """Test `@_implementationOnly import` in a resilient library used by the main executable, after removing the implementation-only library's swiftmodule
 

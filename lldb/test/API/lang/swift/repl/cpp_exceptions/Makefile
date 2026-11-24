@@ -1,6 +1,6 @@
 SWIFT_SOURCES := main.swift
 SWIFTFLAGS_EXTRAS = -L$(BUILDDIR) -I$(BUILDDIR) -I$(SRCDIR) -lWrapper
-LD_EXTRAS = -Xlinker -rpath -Xlinker $(BUILDDIR)
+LD_RPATH = $(BUILDDIR)
 
 all: sdkroot.txt libWrapper.dylib a.out
 
@@ -21,7 +21,7 @@ libWrapper.dylib: libCppLib.dylib \
                   $(call tool_prereq,$(SWIFTC_PATH)) $(call tool_prereq,$(SWIFT_FRONTEND_PATH))
 	"$(MAKE)" -f $(MAKEFILE_RULES) \
 		DYLIB_NAME=Wrapper DYLIB_SWIFT_SOURCES=wrapper.swift \
-		LD_EXTRAS="$(LD_EXTRAS)" \
+		LD_RPATH="$(LD_RPATH)" \
 		SWIFTFLAGS_EXTRAS="-I$(SRCDIR) -L. -lCppLib -module-link-name Wrapper"
 
 # Make sure Makefile and test agree on the SDK.

@@ -2,9 +2,7 @@ export SWIFT_ENABLE_EXPLICIT_MODULES := NO
 EXE := main
 SWIFT_SOURCES := main.swift
 LD_EXTRAS = -L$(BUILDDIR) -lAA -lBB -lCC
-ifneq "$(OS)" "Windows_NT"
-LD_EXTRAS += -Xlinker -rpath -Xlinker $(BUILDDIR)
-endif
+LD_RPATH = $(BUILDDIR)
 SWIFTFLAGS_EXTRAS = -I$(BUILDDIR)
 SWIFT_MODULE_CACHE_FLAGS = -module-cache-path MCP
 
