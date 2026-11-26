@@ -111,6 +111,7 @@ class ModuleListProperties : public Properties {
   lldb::OptionValuePropertiesSP m_index_cache_sp;
   /// The "symbols.lldb-index-cache.type" settings.
   lldb::OptionValuePropertiesSP m_index_cache_type_sp;
+  lldb::OptionValuePropertiesSP m_experimental_properties_sp;
 
   void UpdateSymlinkMappings();
 
@@ -161,6 +162,8 @@ public:
   bool SetClangModulesCachePath(const FileSpec &path);
   bool GetEnableExternalLookup() const;
   bool SetEnableExternalLookup(bool new_value);
+  bool GetEnableTypeSystemClike() const;
+  bool SetEnableTypeSystemClike(bool new_value);
   lldb::SymbolSharedCacheUse GetSharedCacheBinaryLoading() const;
   bool GetLLDBIndexCacheForceDisable() const;
   bool GetLLDBIndexCacheTypeSymtab() const;

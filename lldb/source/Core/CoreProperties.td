@@ -182,6 +182,13 @@ let Definition = "modulelist_index_cache_type", Path = "symbols.lldb-index-cache
     Desc<"Cache the header bytes (e.g. the Mach-O header and load commands) of modules read out of process memory, for improved performance in subsequent debug sessions.">;
 }
 
+let Definition = "modulelist_experimental", Path = "symbols.experimental" in {
+  def EnableTypeSystemClike: Property<"enable-typesystem-clike", "Boolean">,
+    Global,
+    DefaultFalse,
+    Desc<"Use TypeSystemClike to model C/C++/Objective-C types in LLDB.">;
+}
+
 let Definition = "diagnostics", Path = "diagnostics" in {
   def CollectBinaries: Property<"collect-binaries", "Boolean">,
     Global,

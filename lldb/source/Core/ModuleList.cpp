@@ -168,6 +168,14 @@ void ForwardDeprecatedSetting(const OptionValueProperties &deprecated,
   }
 }
 
+#define LLDB_PROPERTIES_modulelist_experimental
+#include "CoreProperties.inc"
+
+enum {
+#define LLDB_PROPERTIES_modulelist_experimental
+#include "CorePropertiesEnum.inc"
+};
+
 } // namespace
 
 ModuleListProperties::ModuleListProperties() {
@@ -194,6 +202,16 @@ ModuleListProperties::ModuleListProperties() {
                                    /*is_global=*/true, m_index_cache_type_sp);
 
   ForwardDeprecatedIndexCacheSettings();
+
+  m_experimental_properties_sp = std::make_shared<OptionValueProperties>(
+      Properties::GetExperimentalSettingsName());
+  m_experimental_properties_sp->Initialize(
+      g_modulelist_experimental_properties_def);
+  m_collection_sp->AppendProperty(
+      Properties::GetExperimentalSettingsName(),
+      "Experimental settings - setting these won't produce "
+      "errors if the setting is not present.",
+      true, m_experimental_properties_sp);
 
   // Make the platform's cache directory the default, so that clearing the
   // setting goes back to it.
@@ -272,6 +290,17 @@ bool ModuleListProperties::GetEnableExternalLookup() const {
 
 bool ModuleListProperties::SetEnableExternalLookup(bool new_value) {
   return SetPropertyAtIndex(ePropertyEnableExternalLookup, new_value);
+}
+
+bool ModuleListProperties::GetEnableTypeSystemClike() const {
+  const uint32_t idx = ePropertyEnableTypeSystemClike;
+  return m_experimental_properties_sp->GetPropertyAtIndexAs<bool>(idx).value_or(
+      g_modulelist_experimental_properties[idx].default_uint_value != 0);
+}
+
+bool ModuleListProperties::SetEnableTypeSystemClike(bool new_value) {
+  return m_experimental_properties_sp->SetPropertyAtIndex(
+      ePropertyEnableTypeSystemClike, new_value);
 }
 
 SymbolDownload ModuleListProperties::GetSymbolAutoDownload() const {
