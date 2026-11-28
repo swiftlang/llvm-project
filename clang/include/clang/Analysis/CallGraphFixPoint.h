@@ -89,6 +89,13 @@ public:
   /// The elements, dependencies first.
   llvm::ArrayRef<T> getOrder() const { return Order; }
 
+  /// \return the elements that depend on \p O
+  llvm::ArrayRef<T> getDependents(const T &O) const {
+    auto It = Dependents.find(O);
+
+    return It == Dependents.end() ? llvm::ArrayRef<T>() : It->second;
+  }
+
 private:
   // Sets Order to the reverse post-order of a DFS over the dependents edges.
   void sortDependenciesFirst(llvm::ArrayRef<T> Elements) {

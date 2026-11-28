@@ -6,7 +6,7 @@
 //--- main.cpp
 #include "std_span_string_view.h"
 
-class V { // expected-remark {{'V' is a direct view type}}
+class V { // expected-remark {{'V' is a direct view type to 'int'}}
   int *p;
 public:
   V(int *q) : p(q) {}
@@ -14,20 +14,20 @@ public:
 
 int *g;
 // Other parameters do not matter.
-class Escape { // expected-remark {{'Escape' is a direct view type}}
+class Escape { // expected-remark {{'Escape' is a direct view type to 'int'}}
   int *p;
 public:
   Escape(int *q, int *r) : p(q) { g = r; }
 };
 
-class Base { // expected-remark {{'Base' is a direct view type}}
+class Base { // expected-remark {{'Base' is a direct view type to 'int'}}
 protected:
   int *p;
 public:
   Base(int *q) : p(q) {}
 };
 // A direct view base is the borrow capturer.
-class Derived : Base { // expected-remark {{'Derived' is a direct view type}}
+class Derived : Base { // expected-remark {{'Derived' is a direct view type to 'int'}}
 public:
   Derived(int *q) : Base(q) {}
 };
@@ -48,7 +48,7 @@ public:
 // A unique pointer built on a direct view base: its destructor deletes what the
 // base holds, so it is not a direct view. get() is lifetimebound, so deleting
 // its result invalidates the base.
-class MyPtr { // expected-remark {{'MyPtr' is a direct view type}}
+class MyPtr { // expected-remark {{'MyPtr' is a direct view type to 'int'}}
   int *p;
 public:
   MyPtr(int *q) : p(q) {}
@@ -62,7 +62,7 @@ public:
 
 // Initializing a field of non-pointer-like type (MyUniquePtr is not a direct
 // view) from a pointer parameter is not a capture in a field.
-class UniquePtrField { // explain-remark {{'UniquePtrField' is not a direct view type}} explain-note {{no member function captures a direct pointer parameter in a field, and there is no single public non-const direct pointer field}}
+class UniquePtrField { // explain-remark {{'UniquePtrField' is not a direct view type}} explain-note {{no member function captures a pointer-like parameter in a field, and there is no single public non-const pointer-like field}}
   MyUniquePtr m_ptr;
 public:
   UniquePtrField(int *p) : m_ptr(p) {}
@@ -75,14 +75,14 @@ public:
   TwoFields(int *a) : p(a), q(a) {} // explain-note {{'p' is the borrow field established at 'TwoFields', and 'TwoFields' also borrows in 'q'}}
 };
 
-class NoCapture { // explain-remark {{'NoCapture' is not a direct view type}} explain-note {{no member function captures a direct pointer parameter in a field, and there is no single public non-const direct pointer field}}
+class NoCapture { // explain-remark {{'NoCapture' is not a direct view type}} explain-note {{no member function captures a pointer-like parameter in a field, and there is no single public non-const pointer-like field}}
   int *p;
 public:
   NoCapture(int *q) : p(nullptr) {}
 };
 
 // A member function that captures nothing does not matter.
-class OtherField { // expected-remark {{'OtherField' is a direct view type}}
+class OtherField { // expected-remark {{'OtherField' is a direct view type to 'int'}}
   int *p;
 public:
   OtherField(int *a) : p(a) {}
@@ -90,7 +90,7 @@ public:
 };
 
 // An ordinary method can capture, too.
-class Setter { // expected-remark {{'Setter' is a direct view type}}
+class Setter { // expected-remark {{'Setter' is a direct view type to 'int'}}
   int *p = nullptr;
 public:
   void set(int *a) { p = a; }
@@ -104,29 +104,30 @@ public:
 };
 
 // A pointer to a type that is explicitly Swift escapable is an owning pointer.
-struct __attribute__((swift_attr("Escapable"))) Esc { // explain-remark {{'Esc' is not a direct view type}} explain-note {{no member function captures a direct pointer parameter in a field, and there is no single public non-const direct pointer field}}
+struct __attribute__((swift_attr("Escapable"))) Esc { // explain-remark {{'Esc' is not a direct view type}} explain-note {{no member function captures a pointer-like parameter in a field, and there is no single public non-const pointer-like field}}
   int i;
 };
-struct Plain { // explain-remark {{'Plain' is not a direct view type}} explain-note {{no member function captures a direct pointer parameter in a field, and there is no single public non-const direct pointer field}}
+struct Plain { // explain-remark {{'Plain' is not a direct view type}} explain-note {{no member function captures a pointer-like parameter in a field, and there is no single public non-const pointer-like field}}
   int i;
 };
 
-class EscPtr { // expected-remark {{'EscPtr' is a direct view type}}
+class EscPtr { // expected-remark {{'EscPtr' is a direct view type to 'Esc'}}
   Esc *p;
 public:
   EscPtr(Esc *q) : p(q) {}
 };
 
-// Capturing a pointer to a non-self-contained type disqualifies at once.
-class PlainPtr { // explain-remark {{'PlainPtr' is not a direct view type}}
+// Capturing a pointer to a non-self-contained type makes a pointer-like type,
+// not a direct view.
+class PlainPtr { // expected-remark {{'PlainPtr' is a pointer-like type to 'Plain'}}
   Plain *p;
 public:
-  PlainPtr(Plain *q) : p(q) {} // explain-note {{member function captures a pointer to a non-self-contained type in a field}}
+  PlainPtr(Plain *q) : p(q) {}
 };
 
 // A gsl::Pointer parameter points to a self-contained type, so capturing it in
 // a field is a borrow.
-class ByValue { // expected-remark {{'ByValue' is a direct view type}}
+class ByValue { // expected-remark {{'ByValue' is a direct view type to 'const char'}}
   std::string_view sv;
 public:
   ByValue(std::string_view s) : sv(s) {}
@@ -135,7 +136,7 @@ public:
 // FIXME: std::span is a direct view, but the iterator is not: a gsl::Pointer
 // constructed from a pointer and a size (two arguments) is not modeled as a
 // capture.
-class SpanIterator { // explain-remark {{'SpanIterator' is not a direct view type}} explain-note {{no member function captures a direct pointer parameter in a field, and there is no single public non-const direct pointer field}}
+class SpanIterator { // explain-remark {{'SpanIterator' is not a direct view type}} explain-note {{no member function captures a pointer-like parameter in a field, and there is no single public non-const pointer-like field}}
   std::span<int> buffer;
 public:
   SpanIterator(int *p, std::size_t n) : buffer(p, n) {}
@@ -143,7 +144,7 @@ public:
 
 // A user-provided copy constructor is not a capture of a non-self-contained
 // pointer.
-class UserCopy { // expected-remark {{'UserCopy' is a direct view type}}
+class UserCopy { // expected-remark {{'UserCopy' is a direct view type to 'int'}}
   int *p;
 public:
   UserCopy(int *q) : p(q) {}
@@ -166,7 +167,7 @@ union PtrOrArray {
 template union PtrOrArray<int, 8>;
 
 // A store through a named union member is not a capture in a field.
-class Holder { // explain-remark {{'Holder' is not a direct view type}} explain-note {{no member function captures a direct pointer parameter in a field, and there is no single public non-const direct pointer field}}
+class Holder { // explain-remark {{'Holder' is not a direct view type}} explain-note {{no member function captures a pointer-like parameter in a field, and there is no single public non-const pointer-like field}}
   PtrOrArray<int, 8> u;
 public:
   Holder(int *q) { u.buffer = q; }
@@ -196,7 +197,7 @@ public:
   ~DeletesInCallee() { release(p); } // explain-note {{this member function may invalidate the borrow field 'p'}}
 };
 
-class DeletesOther { // expected-remark {{'DeletesOther' is a direct view type}}
+class DeletesOther { // expected-remark {{'DeletesOther' is a direct view type to 'int'}}
   int *p;
 public:
   DeletesOther(int *q) : p(q) {}
@@ -205,12 +206,12 @@ public:
 
 // X is analyzed first and becomes an implicit gsl::Pointer, so Y captures into
 // its field `x`.
-class X { // expected-remark {{'X' is a direct view type}}
+class X { // expected-remark {{'X' is a direct view type to 'int'}}
   int *p;
 public:
   X(int *q) : p(q) {}
 };
-class Y { // expected-remark {{'Y' is a direct view type}}
+class Y { // expected-remark {{'Y' is a direct view type to 'int'}}
   X x;
 public:
   Y(int *q) : x(q) {}
@@ -218,48 +219,48 @@ public:
 
 // A single public pointer-like field makes a direct view without a capturing
 // member function.
-struct [[gsl::Pointer]] PointerThinWrapper { // expected-remark {{'PointerThinWrapper' is a direct view type}}
+struct [[gsl::Pointer]] PointerThinWrapper { // expected-remark {{'PointerThinWrapper' is a direct view type to 'int'}}
   int *p;
 };
 
 // A type annotated gsl::Pointer that is not inferred to be a direct view.
-struct [[gsl::Pointer]] Annotated { // explain-remark {{'Annotated' is not a direct view type}} explain-note {{no member function captures a direct pointer parameter in a field, and there is no single public non-const direct pointer field}} attr-warning {{'Annotated' is annotated 'gsl::Pointer' but is not inferred to be a direct view type}}
+struct [[gsl::Pointer]] Annotated { // explain-remark {{'Annotated' is not a direct view type}} explain-note {{no member function captures a pointer-like parameter in a field, and there is no single public non-const pointer-like field}} attr-warning {{'Annotated' is annotated 'gsl::Pointer' but is not inferred to be a direct view type}}
   int *p, *q;
 };
 
 // A type annotated self-contained that is inferred to be a direct view.
-struct __attribute__((swift_attr("Escapable"))) EscView { // expected-remark {{'EscView' is a direct view type}} attr-warning {{'EscView' is annotated self-contained ('swift_attr("Escapable")') but is inferred to be a direct view type}}
+struct __attribute__((swift_attr("Escapable"))) EscView { // expected-remark {{'EscView' is a direct view type to 'int'}} attr-warning {{'EscView' is annotated self-contained ('swift_attr("Escapable")') but is inferred to be a direct view type}}
   int *p;
 };
 
 // A function pointer is not a pointer-like field.
-struct FnPtr { // explain-remark {{'FnPtr' is not a direct view type}} explain-note {{no member function captures a direct pointer parameter in a field, and there is no single public non-const direct pointer field}}
+struct FnPtr { // explain-remark {{'FnPtr' is not a direct view type}} explain-note {{no member function captures a pointer-like parameter in a field, and there is no single public non-const pointer-like field}}
   void (*fp)(int);
 };
 
 // A function pointer does not count against the single data pointer.
-struct DataAndFnPtr { // expected-remark {{'DataAndFnPtr' is a direct view type}}
+struct DataAndFnPtr { // expected-remark {{'DataAndFnPtr' is a direct view type to 'int'}}
   int *p;
   void (*fp)(int);
 };
 
-// The pointee of the single public pointer must be self-contained.
-struct PlainPtrField { // explain-remark {{'PlainPtrField' is not a direct view type}} explain-note {{no member function captures a direct pointer parameter in a field, and there is no single public non-const direct pointer field}}
+// A single public pointer to a non-self-contained type is only pointer-like.
+struct PlainPtrField { // expected-remark {{'PlainPtrField' is a pointer-like type to 'Plain'}}
   Plain *p;
 };
-struct EscPtrField { // expected-remark {{'EscPtrField' is a direct view type}}
+struct EscPtrField { // expected-remark {{'EscPtrField' is a direct view type to 'Esc'}}
   Esc *p;
 };
 
 // A reference to a self-contained type cannot be invalidated, so the
 // invalidation check is skipped, for a capturer and for a public field alike.
-class RefCapturer { // expected-remark {{'RefCapturer' is a direct view type}}
+class RefCapturer { // expected-remark {{'RefCapturer' is a direct view type to 'int'}}
   int &r;
 public:
   RefCapturer(int &q) : r(q) {}
   void reset() { delete &r; }
 };
-struct PubRef { // expected-remark {{'PubRef' is a direct view type}}
+struct PubRef { // expected-remark {{'PubRef' is a direct view type to 'int'}}
   int &r;
 };
 
@@ -276,7 +277,7 @@ template <class T> struct Lazy {
 };
 void useLazy(Lazy<int> l) {}
 
-template <class T> struct Eager { // expected-remark {{'Eager<int>' is a direct view type}}
+template <class T> struct Eager { // expected-remark {{'Eager<int>' is a direct view type to 'int'}}
   T *p;
   void used() {}
 };
@@ -318,7 +319,7 @@ public:
 namespace Other {
 void fastFree(int *p);
 }
-class OtherFastFree { // expected-remark {{'OtherFastFree' is a direct view type}}
+class OtherFastFree { // expected-remark {{'OtherFastFree' is a direct view type to 'int'}}
   int *p;
 public:
   OtherFastFree(int *q) : p(q) {}
@@ -329,7 +330,7 @@ public:
 namespace D {
 void free(int *p) {}
 }
-class Defined { // expected-remark {{'Defined' is a direct view type}}
+class Defined { // expected-remark {{'Defined' is a direct view type to 'int'}}
   int *p;
 public:
   Defined(int *q) : p(q) {}
@@ -341,13 +342,13 @@ namespace S {
 void free(int *p, int n);
 void free(int n);
 }
-class TwoParams { // expected-remark {{'TwoParams' is a direct view type}}
+class TwoParams { // expected-remark {{'TwoParams' is a direct view type to 'int'}}
   int *p;
 public:
   TwoParams(int *q) : p(q) {}
   ~TwoParams() { S::free(p, 1); }
 };
-class NotPointer { // expected-remark {{'NotPointer' is a direct view type}}
+class NotPointer { // expected-remark {{'NotPointer' is a direct view type to 'int'}}
   int *p;
 public:
   NotPointer(int *q) : p(q) {}
@@ -356,7 +357,7 @@ public:
 
 // A different name is not known.
 void dispose(int *p);
-class Dispose { // expected-remark {{'Dispose' is a direct view type}}
+class Dispose { // expected-remark {{'Dispose' is a direct view type to 'int'}}
   int *p;
 public:
   Dispose(int *q) : p(q) {}
@@ -398,7 +399,7 @@ namespace std {
 using size_t = decltype(sizeof(0));
 
 template <class CharT> struct char_traits;
-template <> struct char_traits<char> { // explain-remark {{'char_traits<char>' is not a direct view type}} explain-note {{no member function captures a direct pointer parameter in a field, and there is no single public non-const direct pointer field}}
+template <> struct char_traits<char> { // explain-remark {{'char_traits<char>' is not a direct view type}} explain-note {{no member function captures a pointer-like parameter in a field, and there is no single public non-const pointer-like field}}
   static constexpr size_t length(const char *s) {
     size_t n = 0;
     while (s[n]) ++n;
@@ -407,7 +408,7 @@ template <> struct char_traits<char> { // explain-remark {{'char_traits<char>' i
 };
 
 template <class T>
-struct [[gsl::Pointer()]] span { // expected-remark {{'span<int>' is a direct view type}}
+struct [[gsl::Pointer()]] span { // expected-remark {{'span<int>' is a direct view type to 'int'}}
   T *ptr = nullptr;
   size_t len = 0;
 
@@ -424,7 +425,7 @@ struct [[gsl::Pointer()]] span { // expected-remark {{'span<int>' is a direct vi
 };
 
 template <class CharT>
-struct [[gsl::Pointer()]] basic_string_view { // expected-remark {{'basic_string_view<char>' is a direct view type}}
+struct [[gsl::Pointer()]] basic_string_view { // expected-remark {{'basic_string_view<char>' is a direct view type to 'const char'}}
   const CharT *ptr = nullptr;
   size_t len = 0;
 

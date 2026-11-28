@@ -137,6 +137,9 @@ bool shouldTrackSecondArgument(const FunctionDecl *FD);
 
 // Tells whether the type is annotated with [[gsl::Pointer]].
 bool isGslPointerType(QualType QT);
+// Returns the pointee type if the type is a [[gsl::Pointer]] whose attribute
+// has pointee information; nullopt otherwise.
+std::optional<QualType> getGslPointerPointeeType(QualType QT);
 // Tells whether the type is annotated with [[gsl::Owner]].
 bool isGslOwnerType(QualType QT);
 bool isGslOwnerType(const CXXRecordDecl *RD);

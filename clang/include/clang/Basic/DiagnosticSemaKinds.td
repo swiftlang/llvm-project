@@ -11383,7 +11383,7 @@ def note_interop_lifetime_inference_missed_oracle
     : Note<"lifetime attribute %0 was not inferred in the test mode">;
 
 def remark_interop_direct_view
-    : Remark<"%0 is a direct view type">,
+    : Remark<"%0 is a %select{pointer-like|direct view}1 type to %2">,
       InGroup<InteropTypeInferenceDirectView>,
       DefaultIgnore;
 
@@ -11391,6 +11391,12 @@ def warn_interop_gsl_pointer_not_direct_view
     : Warning<"%0 is annotated 'gsl::Pointer' but is not inferred to be a "
               "direct view type">,
       InGroup<InteropTypeInferenceContradictsExistingAttributes>,
+      DefaultIgnore;
+
+def warn_interop_direct_view_no_fixpoint
+    : Warning<"direct view inference did not converge after %0 rounds; "
+              "results may be incomplete">,
+      InGroup<InteropTypeInferenceDirectView>,
       DefaultIgnore;
 
 def warn_interop_self_contained_direct_view
@@ -11404,15 +11410,14 @@ def remark_interop_not_direct_view
       InGroup<InteropTypeInferenceDirectViewExplain>,
       DefaultIgnore;
 def note_interop_not_direct_view_reason
-    : Note<"%select{no member function captures a direct pointer parameter in "
-           "a field, and there is no single public non-const direct pointer "
+    : Note<"%select{no member function captures a pointer-like parameter in "
+           "a field, and there is no single public non-const pointer-like "
            "field|%1 is the %select{borrow field established at|direct view "
            "base of}4 %2, and %5 also borrows in %3|member function captures a "
-           "pointer to a non-self-contained type in a field; a direct view "
-           "must borrow from a self-contained object|the borrow field %1 of a "
-           "direct view must be pointer-like, i.e., a pointer, a reference or "
-           "a gsl::Pointer|this member function may invalidate the borrow "
-           "field %1}0">;
+           "parameter that is not pointer-like in a field|the borrow field %1 "
+           "of a direct view must be pointer-like, i.e., a pointer, a "
+           "reference or a gsl::Pointer|this member function may invalidate "
+           "the borrow field %1}0">;
 
 def note_lifetime_safety_owned_field_suggestion
     : Note<"if %0 is owned by the class, mark the method [[clang::lifetimebound]]">;

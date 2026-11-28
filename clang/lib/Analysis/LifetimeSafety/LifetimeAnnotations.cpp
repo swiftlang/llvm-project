@@ -15,10 +15,14 @@
 #include "clang/AST/ExprCXX.h"
 #include "clang/AST/IgnoreExpr.h"
 #include "clang/AST/Type.h"
+#include "clang/AST/TypeBase.h"
 #include "clang/AST/TypeLoc.h"
 #include "clang/Analysis/AnyCall.h"
 #include "clang/Basic/OperatorKinds.h"
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringSet.h"
+#include <optional>
 
 namespace clang::lifetimes {
 
@@ -418,6 +422,48 @@ template <typename T> static bool isRecordWithAttr(QualType Type) {
 }
 
 bool isGslPointerType(QualType QT) { return isRecordWithAttr<PointerAttr>(QT); }
+
+/// \return the pointee type if \p QT is a [[gsl::Pointer]] and the attribute
+/// has pointee information; a nullopt otherwise.
+std::optional<QualType> getGslPointerPointeeType(QualType QT) {
+  auto *RD = QT->getAsCXXRecordDecl();
+
+  if (!RD)
+    return std::nullopt;
+
+  llvm::SmallVector<QualType, 1> Result;
+  auto GatherResult = [&Result](const auto &Attrs) {
+    for (const auto *Attr : Attrs) {
+      if (const auto *PA = dyn_cast<PointerAttr>(Attr);
+          PA && PA->getDerefTypeLoc())
+        Result.push_back(PA->getDerefType());
+    }
+  };
+
+  GatherResult(RD->attrs());
+  if (auto *CTSD = dyn_cast<ClassTemplateSpecializationDecl>(RD))
+    GatherResult(CTSD->getSpecializedTemplate()->getTemplatedDecl()->attrs());
+  if (Result.empty())
+    return std::nullopt;
+
+  // Merge all pointee types: keep the base of a derived/base pair; unrelated
+  // types are ambiguous.
+  QualType Pte = Result.front();
+  for (QualType T : llvm::drop_begin(Result)) {
+    if (Pte.getCanonicalType() == T.getCanonicalType())
+      continue;
+    const auto *RDA = Pte->getAsCXXRecordDecl();
+    const auto *RDB = T->getAsCXXRecordDecl();
+    if (!RDA || !RDB || !RDA->hasDefinition() || !RDB->hasDefinition())
+      return std::nullopt;
+    if (RDA->isDerivedFrom(RDB))
+      Pte = T;
+    else if (!RDB->isDerivedFrom(RDA))
+      return std::nullopt;
+  }
+  return Pte;
+}
+
 bool isGslOwnerType(QualType QT) { return isRecordWithAttr<OwnerAttr>(QT); }
 bool isGslOwnerType(const CXXRecordDecl *RD) {
   return isRecordWithAttr<OwnerAttr>(RD);

@@ -22,6 +22,7 @@
 #include "clang/AST/Decl.h"
 #include "clang/AST/DeclCXX.h"
 #include "clang/AST/DeclTemplate.h"
+#include "clang/AST/TypeBase.h"
 #include "clang/Analysis/Analyses/LifetimeSafety/LifetimeAnnotations.h"
 #include "clang/Analysis/Analyses/LifetimeSafety/LifetimeSafety.h"
 #include "clang/Analysis/Analyses/LifetimeSafety/LifetimeSummary.h"
@@ -30,7 +31,9 @@
 #include "clang/Basic/DiagnosticSema.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/ADT/iterator_range.h"
 #include <optional>
 #include <variant>
 
@@ -46,18 +49,20 @@ namespace {
 //   RefOrPointerLike type:  a pointer, a reference, or a gsl::Pointer type.
 //   Self-contained type:    an arithmetic type, a Swift "Escapable" type, a
 //                           gsl::Owner type, or an array of such.
-//   Direct pointer:         a pointer or reference to a self-contained type,
-//                           or a gsl::Pointer type.
+//   Pointer-like type:      a pointer or reference to a non-function type, or
+//                           a gsl::Pointer type with a known pointee.
+//   Direct view:            a pointer-like record whose pointee type is
+//                           self-contained.
 //
 // Rules:
 // 1. One borrow field. Exactly one of the following holds:
-//    a) The member functions, except the destructor, capture direct pointer
+//    a) The member functions, except the destructor, capture pointer-like
 //       parameters in exactly one field, P.
-//    b) The type has a single public non-const direct pointer field, P.
-// 2. No sub-borrow: no member function captures a parameter that is not a
-//    direct pointer.
+//    b) The type has a single public non-const pointer-like field, P.
+// 2. No sub-borrow: no member function captures a parameter that is not
+//    pointer-like.
 // 3. No stealing: the borrow field P is RefOrPointerLike. For example,
-//    capturing a direct pointer parameter in a gsl::Owner field borrows and
+//    capturing a pointer-like parameter in a gsl::Owner field borrows and
 //    then owns.
 // 4. No invalidation of the borrow field: no member function invalidates P.
 // 5. A wrapper of a direct view is a direct view: P can be a base class that is
@@ -67,7 +72,7 @@ namespace {
 struct EstablishedBorrowField {
   FieldT const F = nullptr;
   // Where F is established: the member function capturing in it, the field
-  // itself for a public direct pointer field, or the record for a base.
+  // itself for a public pointer-like field, or the record for a base.
   const NamedDecl *const At = nullptr;
 };
 
@@ -132,8 +137,12 @@ void streamField(const StreamingDiagnostic &DB, FieldT F) {
 /// records are analyzed.
 class Reports {
 public:
-  /// \p RD is a direct view type.
-  void isDirectView(const CXXRecordDecl *RD) { set(RD, ReportItem{}); }
+  /// \p RD is pointer-like to \p Pointee; it is a direct view type iff
+  /// \p IsDirectView.
+  void isPointerLike(const CXXRecordDecl *RD, QualType Pointee,
+                     bool IsDirectView) {
+    set(RD, ReportItem{nullptr, {}, IsDirectView, Pointee});
+  }
 
   /// Explains why \p RD is not a direct view type: \p At is the declaration at
   /// fault.
@@ -150,7 +159,8 @@ public:
           Diags.Report(RD->getLocation(),
                        diag::warn_interop_self_contained_direct_view)
               << RD;
-        Diags.Report(RD->getLocation(), diag::remark_interop_direct_view) << RD;
+        Diags.Report(RD->getLocation(), diag::remark_interop_direct_view)
+            << RD << I.SelfContainedPointee << I.Pointee;
         continue;
       }
       if (RD->hasAttr<PointerAttr>())
@@ -194,6 +204,11 @@ private:
     const NamedDecl *At = nullptr;
     /// Why the record is not a direct view. Only meaningful if \p At is set.
     NotDirectViewReason Why;
+    /// Whether the borrow field points to a self-contained type. Only
+    /// meaningful if the record is a direct view.
+    bool SelfContainedPointee = false;
+    /// The pointee type of the borrow field. Same condition.
+    QualType Pointee = QualType();
   };
 
   // A reason may be immutable, so is ReportItem: replace instead of assigning.
@@ -223,7 +238,6 @@ memberFunctions(const CXXRecordDecl *R) {
 bool isSelfContainedType(QualType T) {
   if (T.isNull())
     return false;
-  return true;
   if (const ArrayType *AT = T->getAsArrayTypeUnsafe())
     return isSelfContainedType(AT->getElementType());
   if (T->isArithmeticType())
@@ -233,13 +247,23 @@ bool isSelfContainedType(QualType T) {
   return RD && hasSelfContainedAttr(RD);
 }
 
-bool isDirectPointerType(const QualType T) {
+/// \return the pointee QualType if \p T is a pointer-like type (not to a
+/// function), otherwise std::nullopt
+std::optional<QualType> getPointeeIfPointerLike(const QualType &T) {
   if (T.isNull())
-    return false;
-  if (isGslPointerType(T))
-    return true;
-  return isReferenceOrPointerLikeType(T) &&
-         isSelfContainedType(T->getPointeeType());
+    return std::nullopt;
+
+  std::optional<QualType> PteTy;
+
+  if (auto Pte = getGslPointerPointeeType(T))
+    PteTy = Pte;
+  if (auto *RT = T->getAs<ReferenceType>())
+    PteTy = RT->getPointeeType();
+  if (auto *PT = T->getAs<PointerType>())
+    PteTy = PT->getPointeeType();
+  if (!PteTy || PteTy->getTypePtr()->isFunctionType())
+    return std::nullopt;
+  return PteTy;
 }
 
 /// \return the fields that parameter \p ParamIdx of \p M is captured in.
@@ -302,11 +326,11 @@ bool checkCapturesInOneField(const MethodInfo &I,
 }
 
 /// Check that a member function does not sub-borrow, i.e., capturing a
-/// parameter that is not a direct pointer.
+/// parameter that is not pointer-like.
 /// \return true if check passes
 bool checkNoSubBorrowCapture(const MethodInfo &I, Reports &Out) {
   auto *SubBorrowParm = llvm::find_if(I.CapturedParams, [&I](unsigned Idx) {
-    return !isDirectPointerType(I.Def->getParamDecl(Idx)->getType());
+    return !getPointeeIfPointerLike(I.Def->getParamDecl(Idx)->getType());
   });
 
   if (SubBorrowParm != I.CapturedParams.end()) {
@@ -374,7 +398,7 @@ bool checkCapturesInPointerLikeField(const CXXRecordDecl *RD, const FieldT &P,
                                      Reports &Out) {
   assert(P);
   const auto *FD = dyn_cast<const FieldDecl *>(P);
-  if (!FD || isReferenceOrPointerLikeType(FD->getType()))
+  if (!FD || getPointeeIfPointerLike(FD->getType()))
     return true;
   // Base cannot capture if it is not a gsl::Pointer, so no need to check.
   Out.whyNotDirectView(RD, FD, reason::BorrowFieldMaySteal{P});
@@ -415,23 +439,46 @@ bool checkNoBorrowInvalidation(const CXXRecordDecl *R,
   return true;
 }
 
-// Marks the direct view \p R, unless it is already a gsl::Owner or Pointer.
-void addImplicitGslPointerAttr(const CXXRecordDecl *R) {
-  if (R->hasAttr<OwnerAttr>() || R->hasAttr<PointerAttr>())
-    return;
-  ASTContext &Ctx = R->getASTContext();
-  for (Decl *Redecl : const_cast<CXXRecordDecl *>(R)->redecls())
-    Redecl->addAttr(PointerAttr::CreateImplicit(Ctx, /*DerefType=*/nullptr));
+/// \return the pointee type of the borrow field \p P, which is pointer-like.
+QualType getBorrowFieldPointee(EstablishedBorrowField P) {
+  QualType Ty;
+
+  if (const auto *FD = dyn_cast<const FieldDecl *>(P.F))
+    Ty = FD->getType();
+  else
+    Ty = cast<const CXXBaseSpecifier *>(P.F)->getType();
+
+  std::optional<QualType> Pointee = getPointeeIfPointerLike(Ty);
+
+  assert(Pointee);
+  return *Pointee;
 }
 
-/// \return true iff there is exactly one public non-const direct pointer field
+/// Marks the direct view \p R, unless it is already a gsl::Owner or Pointer.
+/// \return true iff \p R has a new PointerAttr
+bool addImplicitGslPointerAttr(const CXXRecordDecl *R, QualType DerefType) {
+  if (R->hasAttr<OwnerAttr>())
+    return false;
+  if (llvm::any_of(R->specific_attrs<PointerAttr>(),
+                   [](const PointerAttr *PA) { return PA->getDerefTypeLoc(); }))
+    return false;
+
+  ASTContext &Ctx = R->getASTContext();
+
+  for (Decl *Redecl : const_cast<CXXRecordDecl *>(R)->redecls())
+    Redecl->addAttr(PointerAttr::CreateImplicit(
+        Ctx, Ctx.getTrivialTypeSourceInfo(DerefType)));
+  return true;
+}
+
+/// \return true iff there is exactly one public non-const pointer-like field
 /// of \p R. Populates \p P with the found one.
 bool getUniquePublicPointerField(const CXXRecordDecl *R,
                                  std::optional<EstablishedBorrowField> &P) {
   for (const FieldDecl *F : R->fields()) {
     QualType T = F->getType();
 
-    if (F->getAccess() != AS_public || !isDirectPointerType(T) ||
+    if (F->getAccess() != AS_public || !getPointeeIfPointerLike(T) ||
         T.isConstQualified())
       continue;
     if (P)
@@ -452,9 +499,10 @@ bool checkRecord(const CXXRecordDecl *R, const LifetimeInference &LI,
 
   std::optional<EstablishedBorrowField> P; // The sole borrow field.
 
-  // Rule 5: a direct view base is the borrow field.
+  // Rule 5: a direct view base is the borrow field. It must have pointee
+  // information.
   auto *Base = llvm::find_if(R->bases(), [](const CXXBaseSpecifier &B) {
-    return isGslPointerType(B.getType());
+    return getGslPointerPointeeType(B.getType()).has_value();
   });
 
   if (Base != R->bases().end())
@@ -463,7 +511,7 @@ bool checkRecord(const CXXRecordDecl *R, const LifetimeInference &LI,
     if (!checkMethod(R, M, LI, P, Out))
       return false;
   // If no member function captures in a field, the unique public non-const
-  // direct pointer field is P:
+  // pointer-like field is P:
   if (!P && !getUniquePublicPointerField(R, P)) {
     Out.whyNotDirectView(R, R, reason::NoUniqueBorrowField{});
     return false;
@@ -474,9 +522,11 @@ bool checkRecord(const CXXRecordDecl *R, const LifetimeInference &LI,
   if (!isReferenceTypedField(P->F) &&
       !checkNoBorrowInvalidation(R, LI, P->F, Out))
     return false;
-  Out.isDirectView(R);
-  addImplicitGslPointerAttr(R);
-  return true;
+
+  QualType Pointee = getBorrowFieldPointee(*P);
+
+  Out.isPointerLike(R, Pointee, isSelfContainedType(Pointee));
+  return addImplicitGslPointerAttr(R, Pointee);
 }
 
 // Calls \p Use on each record that type \p T mentions: through pointers,
@@ -551,15 +601,12 @@ void DirectViewInference::run(TranslationUnitDecl *TU,
         return cast<DeclContext>(FD)->isDependentContext();
       },
       setLifetimeSafetyCFGBuildOptions);
-  CallGraphFixPoint(TU).run(AnalyzeF);
-
-  // TODO: the status of a record is not monotonic yet, so no fix-point: each
-  // record is checked once, dependencies first.
   Reports Out;
   // A record with an undefined member function, including a specialization of a
   // member function template, cannot be judged. Implicit, defaulted, deleted
   // and pure virtual ones have no body to wait for.
   llvm::SmallVector<const CXXRecordDecl *> Analyzable;
+
   llvm::copy_if(
       Records, std::back_inserter(Analyzable), [](const CXXRecordDecl *R) {
         return llvm::all_of(memberFunctions(R), [](const CXXMethodDecl *M) {
@@ -568,8 +615,31 @@ void DirectViewInference::run(TranslationUnitDecl *TU,
         });
       });
   auto Graph = buildRecordDependencyGraph(Analyzable);
-  for (const CXXRecordDecl *R : Graph.getOrder())
-    checkRecord(R, LI, Out);
+  // The most rounds of re-checking records whose dependencies changed.
+  constexpr unsigned MaxInferenceRounds = 5;
+  llvm::SetVector<const CXXRecordDecl *> Cur;
+  llvm::SetVector<const CXXRecordDecl *> Next;
+  auto Ordered = Graph.getOrder();
+
+  Cur.insert(Ordered.begin(), Ordered.end());
+  for (unsigned Round = 0; !Cur.empty(); ++Round) {
+    if (Round == MaxInferenceRounds) {
+      Diags.Report(TU->getLocation(),
+                   diag::warn_interop_direct_view_no_fixpoint)
+          << MaxInferenceRounds;
+      break;
+    }
+    CallGraphFixPoint(TU).run(AnalyzeF);
+    for (const CXXRecordDecl *R : Cur)
+      if (checkRecord(R, LI, Out)) {
+        auto Dependents = Graph.getDependents(R);
+        // TODO: disable fixed-point as it requires sub-object semantics to be
+        // right:
+        // Next.insert(Dependents.begin(), Dependents.end());
+      }
+    Cur.clear();
+    std::swap(Cur, Next);
+  }
   Out.flush(Diags);
 }
 
