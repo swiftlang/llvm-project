@@ -632,9 +632,9 @@ void DirectViewInference::run(TranslationUnitDecl *TU,
     CallGraphFixPoint(TU).run(AnalyzeF);
     for (const CXXRecordDecl *R : Cur)
       if (checkRecord(R, LI, Out)) {
-        auto Dependents = Graph.getDependents(R);
         // TODO: disable fixed-point as it requires sub-object semantics to be
         // right:
+        // auto Dependents = Graph.getDependents(R);
         // Next.insert(Dependents.begin(), Dependents.end());
       }
     Cur.clear();

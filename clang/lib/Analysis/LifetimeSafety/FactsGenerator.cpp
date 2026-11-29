@@ -1386,7 +1386,7 @@ void FactsGenerator::handleFunctionCall(const Expr *Call,
         ArgList = readValue(Args[I]);
       }
       if (isGslOwnerType(Args[I]->getType()) &&
-          (Args.size() == 1 || ShouldTrackArg)) {
+          (Args.size() == 1 || TrackValue || TrackReferent)) {
         // The constructed gsl::Pointer borrows from the Owner's storage, not
         // from what the Owner itself borrows, so only the outermost origin is
         // needed.

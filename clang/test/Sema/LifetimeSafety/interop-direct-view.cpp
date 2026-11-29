@@ -133,10 +133,7 @@ public:
   ByValue(std::string_view s) : sv(s) {}
 };
 
-// FIXME: std::span is a direct view, but the iterator is not: a gsl::Pointer
-// constructed from a pointer and a size (two arguments) is not modeled as a
-// capture.
-class SpanIterator { // explain-remark {{'SpanIterator' is not a direct view type}} explain-note {{no member function captures a pointer-like parameter in a field, and there is no single public non-const pointer-like field}}
+class SpanIterator { // expected-remark {{'SpanIterator' is a direct view type to 'int'}}
   std::span<int> buffer;
 public:
   SpanIterator(int *p, std::size_t n) : buffer(p, n) {}
