@@ -3922,6 +3922,8 @@ void clang::sema::AnalysisBasedWarnings::IssueWarnings(
 
   if (ownership::shouldRunSelfContainmentInference(S.getDiagnostics()))
     ownership::inferClassSelfContainment(S.getASTContext());
+  if (S.getLangOpts().InteropLifetimeInferenceTestMode)
+    getLifetimeInference().reportOracleSummary(Diags);
 }
 
 void clang::sema::AnalysisBasedWarnings::IssueWarningsForImplicitFunction(
