@@ -454,9 +454,12 @@ public:
 
 class FactManager {
 public:
+  /// \p Summaries provides the summaries of the callees, for the origins.
   FactManager(const AnalysisDeclContext &AC, const CFG &Cfg,
-              llvm::BumpPtrAllocator &Alloc)
-      : LoanMgr(Alloc), OriginMgr(AC, Alloc), FactAllocator(Alloc) {
+              llvm::BumpPtrAllocator &Alloc,
+              FunctionSummariesRef Summaries = {})
+      : LoanMgr(Alloc), OriginMgr(AC, Alloc, std::move(Summaries)),
+        FactAllocator(Alloc) {
     BlockToFacts.resize(Cfg.getNumBlockIDs());
   }
 

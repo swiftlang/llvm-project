@@ -41,11 +41,16 @@ void LifetimeInference::analyzeFunction(AnalysisDeclContext &AC,
   if (!FD)
     return;
   const CFG &Cfg = *AC.getCFG();
+
   if (Opts.MaxCFGBlocks > 0 && Cfg.getNumBlockIDs() > Opts.MaxCFGBlocks)
     return;
-  FactManager FactMgr(AC, Cfg);
-  FactsGenerator(FactMgr, AC, Opts).run();
-  LifetimeFactory Factory;
+
+  FunctionSummariesRef SummariesRef(
+      [this](const FunctionDecl *Callee) { return getSummary(Callee); });
+  llvm::BumpPtrAllocator Allocator;
+  FactManager FactMgr(AC, Cfg, Allocator, SummariesRef);
+  FactsGenerator(FactMgr, AC, Opts, SummariesRef).run();
+  LifetimeFactory Factory(Allocator);
   LoanPropagationAnalysis LoanPropagation(
       Cfg, AC, FactMgr, Factory.OriginMapFactory, Factory.LoanSetFactory);
   LiveOriginsAnalysis LiveOrigins(Cfg, AC, FactMgr, Factory.LivenessMapFactory);
