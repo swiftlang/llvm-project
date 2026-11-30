@@ -1309,14 +1309,12 @@ void ConstraintInfo::transferToOtherSystem(
 static std::pair<Value *, bool> getValueOrConstant(const SCEV *Exp, Loop *L,
                                                    ScalarEvolution &SE) {
   bool NeedZExt = false;
-  if (auto *Add = dyn_cast<SCEVAddExpr>(Exp)) {
-    auto *C = dyn_cast<SCEVConstant>(Add->getOperand(0));
-    auto *AddWithGuardInfo = SE.applyLoopGuards(Add->getOperand(1), L);
-    if (C && C->getValue()->getSExtValue() == -1 &&
-        SE.isKnownPositive(AddWithGuardInfo)) {
-      Exp = Add->getOperand(1);
-    }
-  }
+  // For Exp = -1 + X with X > 0, X is a slightly weaker bound. Only look
+  // through binary adds; for -1 + X + Y, X alone is not a bound.
+  const SCEV *X;
+  if (match(Exp, m_scev_Add(m_scev_AllOnes(), m_SCEV(X))) &&
+      SE.isKnownPositive(SE.applyLoopGuards(X, L)))
+    Exp = X;
 
   if (isa<SCEVZeroExtendExpr>(Exp)) {
     Exp = cast<SCEVZeroExtendExpr>(Exp)->getOperand(0);
