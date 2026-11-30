@@ -66,7 +66,8 @@ define i1 @btc_three_operand_add(i64 range(i64 1, 41) %m, i64 %n) {
 ; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[ADD]]
 ; CHECK-NEXT:    br i1 [[EC]], label [[EXIT:%.*]], label [[LOOP]]
 ; CHECK:       exit:
-; CHECK-NEXT:    ret i1 false
+; CHECK-NEXT:    [[C:%.*]] = icmp ult i64 1, [[N]]
+; CHECK-NEXT:    ret i1 [[C]]
 ;
 entry:
   br label %loop
