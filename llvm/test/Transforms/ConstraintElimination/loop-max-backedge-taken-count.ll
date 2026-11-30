@@ -51,3 +51,34 @@ ret.1:
 ret.2:
   ret i1 false
 }
+
+; The backedge-taken count of %loop is (-1 + %n + %m). %m alone is not an
+; upper bound for %iv; using %iv u<= %m would imply %n u<= 1 at the exit.
+define i1 @btc_three_operand_add(i64 range(i64 1, 41) %m, i64 %n) {
+; CHECK-LABEL: define i1 @btc_three_operand_add(
+; CHECK-SAME: i64 range(i64 1, 41) [[M:%.*]], i64 [[N:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; CHECK-NEXT:    [[ADD:%.*]] = add nuw i64 [[N]], [[M]]
+; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[ADD]]
+; CHECK-NEXT:    br i1 [[EC]], label [[EXIT:%.*]], label [[LOOP]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret i1 false
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %iv.next = add nsw i64 %iv, 1
+  %add = add nuw i64 %n, %m
+  %ec = icmp eq i64 %iv.next, %add
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  %c = icmp ult i64 1, %n
+  ret i1 %c
+}
