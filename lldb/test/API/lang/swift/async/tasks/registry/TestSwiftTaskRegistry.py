@@ -7,8 +7,9 @@ import lldbsuite.test.lldbutil as lldbutil
 class TestCase(TestBase):
 
     @requireNotEmbeddedSwift
-    @skipUnlessPlatform(["macosx", "linux"])
+    @skipUnlessPlatform(["macosx", "linux", "windows"])
     @swiftTest
+    @expectedFailureAll(debug_info=["pdb"])
     def test_task_tree_finds_unstructured_tasks(self):
         """An unstructured Task has no parent, child, or waiter edge to any
         running task, so only the task registry can discover it."""

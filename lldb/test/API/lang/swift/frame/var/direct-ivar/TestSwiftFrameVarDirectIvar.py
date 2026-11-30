@@ -7,7 +7,8 @@ from lldbsuite.test import lldbutil
 class TestCase(TestBase):
     @requireNotEmbeddedSwift
     @swiftTest
-    @skipUnlessDarwin
+    @skipIfLinux
+    @expectedFailureAll(debug_info=["pdb"])
     def test_objc_self(self):
         self.build()
         lldbutil.run_to_source_breakpoint(self, "check self", lldb.SBFileSpec("main.swift"))
@@ -15,7 +16,7 @@ class TestCase(TestBase):
 
     @requireNotEmbeddedSwift
     @swiftTest
-    @skipUnlessDarwin
+    @skipIfLinux
     def test_objc_self_capture_idiom(self):
         self.build()
         lldbutil.run_to_source_breakpoint(self, "check idiomatic self", lldb.SBFileSpec("main.swift"))
