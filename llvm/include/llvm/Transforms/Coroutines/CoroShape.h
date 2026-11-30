@@ -132,7 +132,6 @@ struct Shape {
     Function *Dealloc;
     Function *DeallocFrame;
     Value *Allocator;
-    BasicBlock *ReturnBlock;
     bool IsFrameInlineInStorage;
     ConstantInt* TypeId;
     GlobalVariable *CoroFuncPointer;
@@ -146,7 +145,6 @@ struct Shape {
   };
 
   struct AsyncLoweringStorage {
-    Value *Context;
     CallingConv::ID AsyncCC;
     unsigned ContextArgNo;
     uint64_t ContextHeaderSize;
