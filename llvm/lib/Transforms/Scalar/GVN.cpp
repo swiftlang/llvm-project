@@ -3988,7 +3988,6 @@ bool GVNPassImpl::performScalarPREInsertion(Instruction *Instr,
 
   Instr->insertBefore(Pred->getTerminator()->getIterator());
   Instr->setName(Instr->getName() + ".pre");
-  Instr->setDebugLoc(Instr->getDebugLoc());
 
   ICF->insertInstructionTo(Instr, Pred);
 
