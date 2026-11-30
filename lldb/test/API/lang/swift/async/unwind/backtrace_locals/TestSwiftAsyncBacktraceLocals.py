@@ -14,9 +14,9 @@ class TestSwiftAsyncBacktraceLocals(lldbtest.TestBase):
         self.fibo_naumbers = [0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55]
 
     @swiftTest
-    @skipIfWindows
     @skipIf(archs=no_match(["arm64", "arm64e", "arm64_32", "x86_64"]))
     @skipEmbeddedSwiftOnLinux
+    @expectedFailureAll(debug_info=["pdb"])
     def test(self):
         """Test async unwind"""
         self.build()
@@ -26,9 +26,9 @@ class TestSwiftAsyncBacktraceLocals(lldbtest.TestBase):
         self.run_fibo_tests(target, process)
 
     @swiftTest
-    @skipIfWindows
     @skipIf(archs=no_match(["arm64", "arm64e", "arm64_32", "x86_64"]))
     @skipEmbeddedSwiftOnLinux
+    @expectedFailureAll(debug_info=["pdb"])
     def test_actor(self):
         """Test async unwind"""
         self.build()
