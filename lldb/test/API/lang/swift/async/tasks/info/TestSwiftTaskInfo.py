@@ -29,7 +29,7 @@ class TestCase(TestBase):
         self.assertEqual(_tail(task_info_output), _tail(frame_variable_output))
 
     @skipEmbeddedSwiftOnLinux
-    @skipUnlessPlatform(["macosx", "linux"])
+    @skipUnlessPlatform(["macosx", "linux", "windows"])
     @swiftTest
     def test_compare_printed_task_variable_to_task_info_with_address(self):
         """Compare the output of a printed Task to the output of `task info <address>`."""

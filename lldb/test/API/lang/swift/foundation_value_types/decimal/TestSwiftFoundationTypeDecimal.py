@@ -7,7 +7,8 @@ from lldbsuite.test import lldbutil
 class TestCase(TestBase):
     @requireNotEmbeddedSwift
     @swiftClangImporterTest
-    @skipIf(oslist=["linux", "windows"])
+    @skipIf(oslist=["linux"])
+    @expectedFailureAll(debug_info=["pdb"])
     def test_decimal(self):
         self.build()
         _, _, thread, _ = lldbutil.run_to_source_breakpoint(

@@ -7,7 +7,7 @@ class TestSwiftOptionalClangTyoe(lldbtest.TestBase):
 
     @swiftClangImporterTest
     # This enum cannot be projected.
-    @skipIf(bugnumber='rdar://148275422')
+    @skipIf(oslist=no_match(["windows"]), bugnumber='rdar://148275422')
     def test(self):
         self.build()
         target, process, thread, bkpt = lldbutil.run_to_source_breakpoint(
