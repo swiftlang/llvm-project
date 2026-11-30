@@ -628,6 +628,7 @@ ComplexPairTy ComplexExprEmitter::EmitCast(CastKind CK, Expr *Op,
   case CK_FixedPointToIntegral:
   case CK_IntegralToFixedPoint:
   case CK_MatrixCast:
+  case CK_CoopMatrixCast:
   // TO_UPSTREAM(BoundsSafety)
   case CK_BoundsSafetyPointerCast:
   case CK_HLSLVectorTruncation:
