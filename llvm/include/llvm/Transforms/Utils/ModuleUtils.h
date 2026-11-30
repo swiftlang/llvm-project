@@ -33,7 +33,6 @@ class GlobalIFunc;
 class GlobalValue;
 class GlobalVariable;
 class Constant;
-class ConstantStruct;
 class Value;
 class Type;
 
