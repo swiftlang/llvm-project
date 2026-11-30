@@ -10,7 +10,7 @@ class TestCase(lldbtest.TestBase):
 
     @skipEmbeddedSwiftOnLinux
     @swiftTest
-    @skipIf(oslist=['windows'])
+    @expectedFailureAll(debug_info=["pdb"])
     def test(self):
         """Test step-in to async functions"""
         self.build()

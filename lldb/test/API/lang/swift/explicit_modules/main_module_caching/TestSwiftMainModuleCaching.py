@@ -34,7 +34,7 @@ class TestSwiftMainModuleCaching(TestBase):
         return log
 
     @requireNotEmbeddedSwift
-    @skipUnlessDarwin
+    @skipIfLinux
     @swiftTest
     def test_main_module_from_cas(self):
         self.build()
