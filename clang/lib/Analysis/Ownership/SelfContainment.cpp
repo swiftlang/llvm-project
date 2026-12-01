@@ -21,7 +21,12 @@
 #include "clang/Basic/LLVM.h"
 #include "clang/Basic/SourceLocation.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/GraphTraits.h"
+#include "llvm/ADT/SCCIterator.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/iterator_range.h"
+#include "llvm/Support/Allocator.h"
 #include "llvm/Support/ErrorHandling.h"
 #include <algorithm>
 #include <cassert>
@@ -32,6 +37,7 @@
 using namespace clang;
 using namespace ownership;
 using llvm::DenseMap;
+using llvm::SpecificBumpPtrAllocator;
 
 namespace {
 /// The SelfContainment analysis lattice.
@@ -252,8 +258,6 @@ struct State {
   }
 
   void addNote(Note &&N) & { Notes.emplace_back(std::move(N)); }
-
-  void cantBeTriviallySelfContained() & { join(Result::SelfContained); }
 };
 } // namespace
 
@@ -278,6 +282,102 @@ static QualType getTransitiveElementOrValueType(QualType Ty) {
 }
 
 namespace {
+/// A dependency of a record on the outcome of another, unannotated record.
+struct Edge {
+  /// How the dependency is expressed.
+  struct ViaBase {
+    const CXXBaseSpecifier *Spec;
+  };
+  struct ViaField {
+    const FieldDecl *Field;
+  };
+
+  std::variant<ViaBase, ViaField> Via;
+  const RecordDecl *Target; ///< The definition we depend on.
+
+  Note makeNote(Result Outcome) const {
+    return std::visit(
+        llvm::makeVisitor(
+            [&](ViaBase B) -> Note { return DerivesFrom{*B.Spec, Outcome}; },
+            [&](ViaField F) -> Note {
+              return HoldsField{F.Field, Target, Outcome};
+            }),
+        Via);
+  }
+};
+
+/// A record decomposes into an ordered list of contributions:
+/// either a constant one, or one that depends on the outcome of another record.
+using Item = std::variant<State, Edge>;
+} // namespace
+
+static SmallVector<Item> decompose(const RecordDecl *Def);
+
+namespace {
+/// The records that a record transitively depends on, for finding their
+/// strongly connected components with llvm::scc_iterator. Records are only
+/// decomposed when first reached, and finished records are left out.
+class DependencyGraph {
+public:
+  struct RecordNode {
+    DependencyGraph &Graph;
+    const RecordDecl *Def;
+    SmallVector<Item> Items;
+    /// The unfinished records this one depends on, computed when first asked.
+    std::optional<SmallVector<RecordNode *>> Deps;
+  };
+
+  DependencyGraph(const RecordDecl *Root,
+                  const DenseMap<const RecordDecl *, State> &Finished)
+      : Finished{Finished}, Root{getOrCreate(Root)} {}
+
+  RecordNode *getRoot() const { return Root; }
+
+  ArrayRef<RecordNode *> getDeps(RecordNode *N) {
+    if (!N->Deps) {
+      SmallVector<RecordNode *> Deps;
+      for (const Item &I : N->Items) {
+        const auto *E = std::get_if<Edge>(&I);
+        if (E && !Finished.contains(E->Target)) {
+          Deps.push_back(getOrCreate(E->Target));
+        }
+      }
+      N->Deps = std::move(Deps);
+    }
+    return *N->Deps;
+  }
+
+private:
+  RecordNode *getOrCreate(const RecordDecl *Def) {
+    auto [It, Inserted] = Nodes.try_emplace(Def);
+    if (Inserted) {
+      It->second = new (Allocator.Allocate())
+          RecordNode{*this, Def, decompose(Def), std::nullopt};
+    }
+    return It->second;
+  }
+
+  const DenseMap<const RecordDecl *, State> &Finished;
+  SpecificBumpPtrAllocator<RecordNode> Allocator;
+  DenseMap<const RecordDecl *, RecordNode *> Nodes;
+  RecordNode *Root;
+};
+} // namespace
+
+template <> struct llvm::GraphTraits<DependencyGraph *> {
+  using NodeRef = DependencyGraph::RecordNode *;
+  using ChildIteratorType = ArrayRef<NodeRef>::iterator;
+
+  static NodeRef getEntryNode(DependencyGraph *G) { return G->getRoot(); }
+  static ChildIteratorType child_begin(NodeRef N) {
+    return N->Graph.getDeps(N).begin();
+  }
+  static ChildIteratorType child_end(NodeRef N) {
+    return N->Graph.getDeps(N).end();
+  }
+};
+
+namespace {
 class SelfContainmentAnalysis final : public DynamicRecursiveASTVisitor {
 public:
   explicit SelfContainmentAnalysis(DiagnosticsEngine &Diags) : Diags(Diags) {
@@ -292,34 +392,30 @@ public:
   bool VisitRecordDecl(RecordDecl *R) final;
 
 private:
-  /// The outcome of using the class \p Def as a base or a field.
-  /// Uses take the annotation of the class if there is one, or infer it.
-  /// Definitions are always inferred, to check against their annotation.
-  Result useOfClass(const RecordDecl *Def);
+  using RecordNode = DependencyGraph::RecordNode;
 
   /// Report the inference outcome as a warning or a warning about failed
   /// inference.
   void reportSuggestionOrFailure(const RecordDecl *Def, const State &Res);
 
-  /// Infer from the fields of \p Def, including those of anonymous records.
-  /// Raw-pointer fields are only gathered into \p RawPointerFields.
-  /// Whether they are managed is decided by handleRawPointerFields().
-  State inferFields(const RecordDecl *Def,
-                    SmallVector<const FieldDecl *> &RawPointerFields);
-  State inferBaseClasses(const CXXRecordDecl *Def);
+  /// The contribution of \p I, whose dependency must be final already.
+  /// Constant contributions are only used once, so they are moved out.
+  State resolve(Item &I) const;
+
+  /// Report the final outcome of \p Def and cache it.
+  void finalize(const RecordDecl *Def, State &&Final);
+
+  /// Assign the final outcome to the members of a strongly connected
+  /// component, then cache and report them.
+  void finalizeSCC(ArrayRef<RecordNode *> Members);
 
   /// Infer from the definition \p Def and report the outcome.
   /// The result is cached, so each record is inferred and reported only once.
-  State inferDefinition(const RecordDecl *Def);
-
-  /// Check each raw-pointer field and decide if any of them are left unmanaged
-  /// by the destructor.
-  State handleRawPointerFields(const RecordDecl *Def,
-                               ArrayRef<const FieldDecl *> RawPointerFields);
+  const State &inferDefinition(const RecordDecl *Def);
 
   DiagnosticsEngine &Diags;
 
-  /// The inference result of each record definition we have seen.
+  /// The final inference result of each record definition we have seen.
   DenseMap<const RecordDecl *, State> Cache;
 };
 } // namespace
@@ -337,7 +433,7 @@ bool SelfContainmentAnalysis::VisitRecordDecl(RecordDecl *R) {
     return true;
 
   // Always infer (even if the record has an attribute) to look for mismatches.
-  State InferenceResult = inferDefinition(R);
+  const State &InferenceResult = inferDefinition(R);
 
   // The inference was inconclusive.
   if (InferenceResult.Outcome == Result::Unknown)
@@ -363,17 +459,6 @@ bool SelfContainmentAnalysis::VisitRecordDecl(RecordDecl *R) {
       << asString(InferenceResult.Outcome);
   emitNotes(Diags, InferenceResult.Notes);
   return true;
-}
-
-Result SelfContainmentAnalysis::useOfClass(const RecordDecl *Def) {
-  assert(Def->isThisDeclarationADefinition());
-
-  // If has explicit annotation, trust that for the current use.
-  if (auto TrustedResult = getOwnershipAnnotation(Def))
-    return TrustedResult.value();
-
-  // Infer if it didn't have one.
-  return inferDefinition(Def).Outcome;
 }
 
 void SelfContainmentAnalysis::reportSuggestionOrFailure(const RecordDecl *Def,
@@ -402,33 +487,31 @@ void SelfContainmentAnalysis::reportSuggestionOrFailure(const RecordDecl *Def,
   emitNotes(Diags, Res.Notes);
 }
 
-State SelfContainmentAnalysis::inferBaseClasses(const CXXRecordDecl *Def) {
-  assert(Def->isThisDeclarationADefinition());
-  State BasesRes;
+/// Add the dependency \p E on a use of its target.
+/// Uses take the annotation of the target as a constant if there is one.
+/// Definitions are always inferred, to check against their annotation.
+static void addEdge(SmallVectorImpl<Item> &Items, Edge E) {
+  assert(E.Target->isThisDeclarationADefinition());
 
-  for (const CXXBaseSpecifier &BaseSpec : Def->bases()) {
-    CXXRecordDecl *Base = BaseSpec.getType()->getAsCXXRecordDecl();
-    Result BaseRes = useOfClass(Base);
-    BasesRes.join(State{BaseRes, {DerivesFrom{BaseSpec, BaseRes}}});
+  // If the target is annotated, trust that for the current use.
+  if (std::optional<Result> Trusted = getOwnershipAnnotation(E.Target)) {
+    Items.push_back(State{*Trusted, {E.makeNote(*Trusted)}});
+    return;
   }
-
-  return BasesRes;
+  Items.push_back(E);
 }
 
-State SelfContainmentAnalysis::inferFields(
-    const RecordDecl *Def, SmallVector<const FieldDecl *> &RawPointerFields) {
-  assert(Def->isThisDeclarationADefinition());
-  State FieldsRes;
-
-  // We only want to mark a class trivially self-contained if it has no fields.
-  if (!Def->field_empty())
-    FieldsRes.cantBeTriviallySelfContained();
-
+/// Decompose the fields of \p Def, including those of anonymous records.
+/// Raw-pointer fields are only gathered into \p RawPointerFields.
+/// Whether they are managed is decided by handleRawPointerFields().
+static void
+decomposeFields(const RecordDecl *Def, SmallVectorImpl<Item> &Items,
+                SmallVectorImpl<const FieldDecl *> &RawPointerFields) {
   for (const auto *F : Def->fields()) {
     // The members of anonymous records are managed by this record.
     if (F->isAnonymousStructOrUnion()) {
       const RecordDecl *Anon = F->getType()->getAsRecordDecl()->getDefinition();
-      FieldsRes.join(inferFields(Anon, RawPointerFields));
+      decomposeFields(Anon, Items, RawPointerFields);
       continue;
     }
 
@@ -436,22 +519,21 @@ State SelfContainmentAnalysis::inferFields(
 
     // Reference fields are not self-contained.
     if (Ty->isReferenceType() && !Ty->isFunctionReferenceType()) {
-      FieldsRes.join(State{Result::View, {HoldsReferenceField{F}}});
+      Items.push_back(State{Result::View, {HoldsReferenceField{F}}});
       continue;
     }
 
     // Pointer fields might or might not be self-contained.
     // It depends on whether they are properly managed, so check them later.
-    if (Ty->isPointerType() && !Ty->isFunctionPointerType())
+    if (Ty->isPointerType() && !Ty->isFunctionPointerType()) {
       RawPointerFields.push_back(F);
+      continue;
+    }
 
     // Handle record fields.
-    if (const auto *FieldRec = Ty->getAsRecordDecl()) {
-      Result FieldRes = useOfClass(FieldRec);
-      FieldsRes.join(State{FieldRes, {HoldsField{F, FieldRec, FieldRes}}});
-    }
+    if (const auto *FieldRec = Ty->getAsRecordDecl())
+      addEdge(Items, Edge{Edge::ViaField{F}, FieldRec->getDefinition()});
   }
-  return FieldsRes;
 }
 
 static bool hasDefaultedDestructor(const CXXDestructorDecl *Dtor) {
@@ -459,21 +541,26 @@ static bool hasDefaultedDestructor(const CXXDestructorDecl *Dtor) {
   return Def && Def->isDefaulted();
 }
 
-State SelfContainmentAnalysis::handleRawPointerFields(
-    const RecordDecl *Def, ArrayRef<const FieldDecl *> RawPointerFields) {
+/// Check each raw-pointer field and decide if any of them are left unmanaged
+/// by the destructor.
+static State
+handleRawPointerFields(const RecordDecl *Def,
+                       ArrayRef<const FieldDecl *> RawPointerFields) {
   assert(Def->isThisDeclarationADefinition());
-  State RawPointerFieldResult;
 
   // If we don't have any fields to manage, then preserve the current outcome.
   if (RawPointerFields.empty())
-    return RawPointerFieldResult;
+    return State{};
 
-  auto WithUnmanagedFields = [&RawPointerFieldResult,
-                              RawPointerFields](Result Outcome) -> State && {
-    RawPointerFieldResult.join(Outcome);
+  // Note why they are left unmanaged first, if it's not evident, then the
+  // fields.
+  auto WithUnmanagedFields = [&](Result Outcome, std::optional<Note> Why = {}) {
+    State Res{Outcome, /*Notes=*/{}};
+    if (Why)
+      Res.addNote(std::move(*Why));
     for (const FieldDecl *F : RawPointerFields)
-      RawPointerFieldResult.addNote(HoldsUnmanagedRawPtrField{F});
-    return std::move(RawPointerFieldResult);
+      Res.addNote(HoldsUnmanagedRawPtrField{F});
+    return Res;
   };
 
   // Plain classes can't manage memory, thus their fields are left unmanaged.
@@ -505,49 +592,89 @@ State SelfContainmentAnalysis::handleRawPointerFields(
   if (const FunctionDecl *Pattern = Dtor->getTemplateInstantiationPattern();
       Pattern && Pattern->hasBody()) {
     // For now, let's track these instances with NotInstantiatedDestructor.
-    RawPointerFieldResult.addNote(NotInstantiatedDestructor{Dtor});
-    return WithUnmanagedFields(Result::Unknown);
+    return WithUnmanagedFields(Result::Unknown,
+                               NotInstantiatedDestructor{Dtor});
   }
 
   // Limitation: We can't check if the user-declared opaque dtor destroys the
   // raw-pointer fields.
-  RawPointerFieldResult.addNote(OpaqueUserDeclaredDestructor{Dtor});
-  return WithUnmanagedFields(Result::Unknown);
+  return WithUnmanagedFields(Result::Unknown,
+                             OpaqueUserDeclaredDestructor{Dtor});
 }
 
-State SelfContainmentAnalysis::inferDefinition(const RecordDecl *Def) {
+/// Decompose the definition \p Def into its contributions, in the order of
+/// bases, fields, then the raw-pointer verdict.
+/// This doesn't infer other records.
+static SmallVector<Item> decompose(const RecordDecl *Def) {
   assert(Def->isThisDeclarationADefinition());
-  assert(!Def->isAnonymousStructOrUnion() &&
-         "anonymous records are inferred as part of the enclosing record");
-  if (auto It = Cache.find(Def); It != Cache.end())
-    return It->second;
-
-  State ClassRes;
+  SmallVector<Item> Items;
 
   // Decompose into the base classes.
-  if (const auto *Class = dyn_cast<CXXRecordDecl>(Def))
-    ClassRes.join(inferBaseClasses(Class));
+  if (const auto *Class = dyn_cast<CXXRecordDecl>(Def)) {
+    for (const CXXBaseSpecifier &BaseSpec : Class->bases()) {
+      const CXXRecordDecl *Base =
+          BaseSpec.getType()->getAsCXXRecordDecl()->getDefinition();
+      addEdge(Items, Edge{Edge::ViaBase{&BaseSpec}, Base});
+    }
+  }
+
+  // We only want to mark a class trivially self-contained if it has no fields.
+  if (!Def->field_empty())
+    Items.push_back(State{Result::SelfContained, {}});
 
   // Decompose into the fields.
   SmallVector<const FieldDecl *> RawPointerFields;
-  ClassRes.join(inferFields(Def, RawPointerFields));
-
-  // TODO: Also check the type of the pointee. Even if the pointer is managed in
-  // the dtor, the pointee type must be self-contained to conclude that our
-  // class is self-contained.
+  decomposeFields(Def, Items, RawPointerFields);
 
   // Check each raw-pointer field if they are managed by the destructor.
-  ClassRes.join(handleRawPointerFields(Def, RawPointerFields));
+  Items.push_back(handleRawPointerFields(Def, RawPointerFields));
+  return Items;
+}
 
-  // Whatever our outcome, surface that as a warning.
-  // Caching makes sure we only report these once per record.
-  reportSuggestionOrFailure(Def, ClassRes);
+State SelfContainmentAnalysis::resolve(Item &I) const {
+  if (auto *S = std::get_if<State>(&I))
+    return std::move(*S);
+  const Edge &E = std::get<Edge>(I);
+  Result Outcome = Cache.at(E.Target).Outcome;
+  // Self-contained outcomes keep no notes, so don't make any.
+  if (Outcome < Result::Unknown)
+    return State{Outcome, {}};
+  return State{Outcome, {E.makeNote(Outcome)}};
+}
 
-  // We didn't hold references into the cache across recursive inference,
-  // because that can grow the map, thus we need a lookup here again.
-  auto [Place, Inserted] = Cache.try_emplace(Def, std::move(ClassRes));
+void SelfContainmentAnalysis::finalize(const RecordDecl *Def, State &&Final) {
+  reportSuggestionOrFailure(Def, Final);
+  [[maybe_unused]] bool Inserted =
+      Cache.try_emplace(Def, std::move(Final)).second;
   assert(Inserted);
-  return Place->second;
+}
+
+void SelfContainmentAnalysis::finalizeSCC(ArrayRef<RecordNode *> Members) {
+  // Bases and fields held by value can't form a cycle.
+  assert(Members.size() == 1 && "dependency cycle");
+  RecordNode *N = Members.front();
+  State Final;
+  for (Item &I : N->Items)
+    Final.join(resolve(I));
+  finalize(N->Def, std::move(Final));
+}
+
+const State &SelfContainmentAnalysis::inferDefinition(const RecordDecl *Def) {
+  assert(Def->isThisDeclarationADefinition());
+  assert(!Def->isAnonymousStructOrUnion() &&
+         "anonymous records are inferred as part of the enclosing record");
+
+  if (auto It = Cache.find(Def); It != Cache.end())
+    return It->second;
+
+  DependencyGraph Graph{Def, Cache};
+
+  // The components come in post-order, so every dependency outside of a
+  // component is finished by the time we get to it.
+  for (auto SCC : make_range(llvm::scc_begin(&Graph), llvm::scc_end(&Graph)))
+    finalizeSCC(SCC);
+
+  return Cache.at(Def);
 }
 
 void ownership::inferClassSelfContainment(ASTContext &Ctx) {
