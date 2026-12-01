@@ -16,3 +16,4 @@ struct Conforming { int x; } SWIFT_CONFORMS_TO_PROTOCOL(SwiftModule.ProtocolName
 
 int getX(void) SWIFT_COMPUTED_PROPERTY;
 void doThing(void *p) SWIFT_NAME(doThing(_:)) SWIFT_UNSAFE;
+void takesPointer(int *p SWIFT_NOESCAPE);
