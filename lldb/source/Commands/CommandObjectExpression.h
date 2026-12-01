@@ -67,7 +67,7 @@ public:
 // END SWIFT
 
   private:
-    std::vector<std::shared_ptr<OptionGroupLanguageExpression>>
+    std::vector<std::unique_ptr<OptionGroupLanguageExpression>>
         m_language_options;
   };
 
