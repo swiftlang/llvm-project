@@ -14,6 +14,7 @@
 #include "clang/Analysis/Analyses/Ownership/SelfContainment.h"
 #include "clang/AST/Decl.h"
 #include "clang/AST/DeclCXX.h"
+#include "clang/AST/DeclTemplate.h"
 #include "clang/AST/DynamicRecursiveASTVisitor.h"
 #include "clang/AST/Type.h"
 #include "clang/Basic/DiagnosticSema.h"
@@ -85,7 +86,23 @@ static bool hasViewAttr(const RecordDecl *D) {
                       hasSwiftAttrAttrEqualTo("~Escapable"));
 }
 
+/// The pattern that an implicit specialization of a class template is
+/// instantiated from, or null if \p RD is not such a specialization.
+static const CXXRecordDecl *
+getImplicitSpecializationPattern(const RecordDecl *RD) {
+  const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(RD);
+  if (!Spec || Spec->getSpecializationKind() == TSK_ExplicitSpecialization)
+    return nullptr;
+  return Spec->getSpecializedTemplate()->getTemplatedDecl();
+}
+
 static std::optional<Result> getOwnershipAnnotation(const RecordDecl *R) {
+  // An implicit specialization only gets the attributes of its template once
+  // it's instantiated, but they are already known before that.
+  if (const CXXRecordDecl *Pattern = getImplicitSpecializationPattern(R);
+      Pattern && !R->getDefinition())
+    R = Pattern->getMostRecentDecl();
+
   if (hasSelfContainedAttr(R))
     return Result::SelfContained;
   if (hasViewAttr(R))
@@ -146,7 +163,7 @@ struct PointsTo {
 
 struct PointsToOpaque {
   // The order matches the selectors of the note.
-  enum Kind { Incomplete };
+  enum Kind { Incomplete, NotInstantiated };
 
   const FieldDecl *Field;
   QualType Pointee;
@@ -220,7 +237,8 @@ void PointsTo::report(DiagnosticsEngine &Diags) const {
       << asString(Outcome) << SourceRange(Loc);
 }
 
-// holds pointer field % to {incomplete type %}
+// holds pointer field % to {incomplete type %|
+// type % that is not instantiated in this translation unit}
 void PointsToOpaque::report(DiagnosticsEngine &Diags) const {
   SourceLocation Loc = Field->getLocation();
   Diags.Report(Loc, diag::note_type_ownership_points_to_opaque)
@@ -329,6 +347,13 @@ static QualType getTransitivePointeeType(QualType Ty) {
       return T;
     Ty = T->getPointeeType();
   }
+}
+
+/// Whether \p RD is an implicit specialization of a class template that has a
+/// definition, so it could have been instantiated, but wasn't.
+static bool isUninstantiatedSpecialization(const RecordDecl *RD) {
+  const CXXRecordDecl *Pattern = getImplicitSpecializationPattern(RD);
+  return Pattern && Pattern->hasDefinition();
 }
 
 namespace {
@@ -579,8 +604,10 @@ static void addPointee(SmallVectorImpl<Item> &Items, const FieldDecl *F) {
   }
 
   // An opaque pointee can't be assumed self-contained.
-  Items.push_back(State{Result::Unknown,
-                        {PointsToOpaque{F, Ty, PointsToOpaque::Incomplete}}});
+  PointsToOpaque::Kind K = isUninstantiatedSpecialization(RD)
+                               ? PointsToOpaque::NotInstantiated
+                               : PointsToOpaque::Incomplete;
+  Items.push_back(State{Result::Unknown, {PointsToOpaque{F, Ty, K}}});
 }
 
 /// Decompose the fields of \p Def, including those of anonymous records.

@@ -101,7 +101,20 @@ struct ReleasesImpl { // expected-warning {{could not infer the self-containment
   ~ReleasesImpl() { releaseImpl(impl); }
 };
 
+// Nor about a specialization that was never instantiated.
 template <typename T> struct Box { T value; };
+struct HoldsBox { // expected-warning {{could not infer the self-containment of type 'HoldsBox'}}
+  Box<int> *box;  // expected-note {{holds unmanaged raw-pointer field 'box'}}
+                  // expected-note@-1 {{holds pointer field 'box' to type 'Box<int>' that is not instantiated in this translation unit}}
+  ~HoldsBox();    // expected-note {{declares a destructor whose body is not visible}}
+};
+
+// The annotation of the template is trusted even without an instantiation.
+template <typename T> struct SWIFT_VIEW ViewBox { T value; };
+struct HoldsViewBox { // expected-warning {{type 'HoldsViewBox' was inferred as 'view'}}
+  ViewBox<int> *box;  // expected-note {{holds pointer field 'box' to type 'ViewBox<int>' that was annotated as 'view'}}
+  ~HoldsViewBox();
+};
 
 // An explicit specialization that is declared but not defined can't be
 // instantiated, so it is just incomplete.

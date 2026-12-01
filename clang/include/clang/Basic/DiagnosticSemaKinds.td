@@ -11419,7 +11419,8 @@ def note_type_ownership_points_to_inferred : Note<
   "%select{was inferred as '%3'|was annotated as '%3'|could not be inferred}2">;
 
 def note_type_ownership_points_to_opaque : Note<
-  "holds pointer field %quoted0 to %select{incomplete type %1}2">;
+  "holds pointer field %quoted0 to %select{incomplete type %1|"
+  "type %1 that is not instantiated in this translation unit}2">;
 
 def note_type_ownership_opaque_dtor : Note<
   "declares a destructor whose body is not visible">;
