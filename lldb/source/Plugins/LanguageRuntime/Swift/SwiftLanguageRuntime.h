@@ -752,6 +752,8 @@ protected:
                                       Address &address,
                                       Value::ValueType &value_type,
                                       llvm::ArrayRef<uint8_t> &local_buffer);
+  /// Whether \p in_value is a Builtin.BridgeObject whose tag bit is set.
+  bool IsTaggedBridgeObject(ValueObject &in_value, CompilerType type);
 #ifndef NDEBUG
   ConstString GetDynamicTypeName_ClassRemoteAST(ValueObject &in_value,
                                                 lldb::addr_t instance_ptr);
