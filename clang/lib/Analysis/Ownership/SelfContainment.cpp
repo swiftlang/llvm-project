@@ -144,6 +144,17 @@ struct PointsTo {
   void report(DiagnosticsEngine &Diags) const;
 };
 
+struct PointsToOpaque {
+  // The order matches the selectors of the note.
+  enum Kind { Incomplete };
+
+  const FieldDecl *Field;
+  QualType Pointee;
+  Kind K;
+
+  void report(DiagnosticsEngine &Diags) const;
+};
+
 struct NotInstantiatedDestructor {
   const CXXDestructorDecl *Dtor;
   void report(DiagnosticsEngine &Diags) const;
@@ -209,6 +220,13 @@ void PointsTo::report(DiagnosticsEngine &Diags) const {
       << asString(Outcome) << SourceRange(Loc);
 }
 
+// holds pointer field % to {incomplete type %}
+void PointsToOpaque::report(DiagnosticsEngine &Diags) const {
+  SourceLocation Loc = Field->getLocation();
+  Diags.Report(Loc, diag::note_type_ownership_points_to_opaque)
+      << fieldDisplayName(Field) << Pointee << K << SourceRange(Loc);
+}
+
 // destructor was not instantiated for this specialization
 void NotInstantiatedDestructor::report(DiagnosticsEngine &Diags) const {
   SourceLocation Loc = Dtor->getLocation();
@@ -230,6 +248,7 @@ public:
   /*implicit*/ Note(DerivesFrom R) : Data{std::move(R)} {}
   /*implicit*/ Note(HoldsField R) : Data{std::move(R)} {}
   /*implicit*/ Note(PointsTo R) : Data{std::move(R)} {}
+  /*implicit*/ Note(PointsToOpaque R) : Data{std::move(R)} {}
   /*implicit*/ Note(NotInstantiatedDestructor R) : Data{std::move(R)} {}
   /*implicit*/ Note(OpaqueUserDeclaredDestructor R) : Data{std::move(R)} {}
 
@@ -239,7 +258,7 @@ public:
 
 private:
   std::variant<HoldsReferenceField, HoldsUnmanagedRawPtrField, DerivesFrom,
-               HoldsField, PointsTo, NotInstantiatedDestructor,
+               HoldsField, PointsTo, PointsToOpaque, NotInstantiatedDestructor,
                OpaqueUserDeclaredDestructor>
       Data;
 };
@@ -552,7 +571,16 @@ static void addPointee(SmallVectorImpl<Item> &Items, const FieldDecl *F) {
     return;
   }
 
-  // Without a definition, there is nothing to look into.
+  // We can't look into the pointee, but we can still trust its annotation.
+  const RecordDecl *Latest = RD->getMostRecentDecl();
+  if (std::optional<Result> Trusted = getOwnershipAnnotation(Latest)) {
+    Items.push_back(State{*Trusted, {PointsTo{F, Latest, *Trusted}}});
+    return;
+  }
+
+  // An opaque pointee can't be assumed self-contained.
+  Items.push_back(State{Result::Unknown,
+                        {PointsToOpaque{F, Ty, PointsToOpaque::Incomplete}}});
 }
 
 /// Decompose the fields of \p Def, including those of anonymous records.

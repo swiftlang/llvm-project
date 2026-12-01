@@ -85,6 +85,41 @@ struct Tree { // expected-warning {{could not infer the self-containment of type
   int value;
 };
 
+// Nothing is known about an incomplete pointee.
+struct Impl;
+struct Pimpl {  // expected-warning {{could not infer the self-containment of type 'Pimpl'}}
+  Impl *impl;   // expected-note {{holds unmanaged raw-pointer field 'impl'}}
+                // expected-note@-1 {{holds pointer field 'impl' to incomplete type 'Impl'}}
+  ~Pimpl();     // expected-note {{declares a destructor whose body is not visible}}
+};
+
+// Not even if the destructor visibly releases it.
+void releaseImpl(Impl *) OWNERSHIP_TAKES(1);
+struct ReleasesImpl { // expected-warning {{could not infer the self-containment of type 'ReleasesImpl'}}
+  Impl *impl;         // expected-note {{holds unmanaged raw-pointer field 'impl'}}
+                      // expected-note@-1 {{holds pointer field 'impl' to incomplete type 'Impl'}}
+  ~ReleasesImpl() { releaseImpl(impl); }
+};
+
+template <typename T> struct Box { T value; };
+
+// An explicit specialization that is declared but not defined can't be
+// instantiated, so it is just incomplete.
+template <> struct Box<char>;
+struct HoldsExplicitBox { // expected-warning {{could not infer the self-containment of type 'HoldsExplicitBox'}}
+  Box<char> *box;         // expected-note {{holds unmanaged raw-pointer field 'box'}}
+                          // expected-note@-1 {{holds pointer field 'box' to incomplete type 'Box<char>'}}
+  ~HoldsExplicitBox();    // expected-note {{declares a destructor whose body is not visible}}
+};
+
+// So is a specialization of a template that is only forward-declared.
+template <typename T> struct Fwd;
+struct HoldsFwd { // expected-warning {{could not infer the self-containment of type 'HoldsFwd'}}
+  Fwd<int> *fwd;  // expected-note {{holds unmanaged raw-pointer field 'fwd'}}
+                  // expected-note@-1 {{holds pointer field 'fwd' to incomplete type 'Fwd<int>'}}
+  ~HoldsFwd();    // expected-note {{declares a destructor whose body is not visible}}
+};
+
 // Function pointees don't refer to an object, so they contribute nothing.
 struct Callbacks {        // expected-warning {{could not infer the self-containment of type 'Callbacks'}}
   void (**handlers)(int); // expected-note {{holds unmanaged raw-pointer field 'handlers'}}
@@ -134,3 +169,13 @@ template<typename T> struct Ref {
 
 // expected-warning@+1 {{type 'Ref<Parser>' was inferred as 'view'}}
 template struct Ref<Parser>;
+
+// The same holds for an annotated pointee whose definition is never seen.
+struct SWIFT_VIEW AnnotatedView;
+void derefView(AnnotatedView *) OWNERSHIP_TAKES(1);
+
+// expected-warning@+1 {{type 'OwnsAnnotatedView' was inferred as 'view'}}
+struct OwnsAnnotatedView {
+  ~OwnsAnnotatedView() { derefView(m_ptr); }
+  AnnotatedView *m_ptr; // expected-note {{holds pointer field 'm_ptr' to type 'AnnotatedView' that was annotated as 'view'}}
+};
