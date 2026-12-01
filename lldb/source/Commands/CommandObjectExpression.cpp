@@ -25,6 +25,7 @@
 #include "lldb/lldb-enumerations.h"
 #include "lldb/lldb-forward.h"
 #include "lldb/lldb-private-enumerations.h"
+#include "llvm/ADT/StringSet.h"
 
 // BEGIN SWIFT
 #include "lldb/Symbol/CompileUnit.h"
@@ -33,7 +34,17 @@
 using namespace lldb;
 using namespace lldb_private;
 
-CommandObjectExpression::CommandOptions::CommandOptions() = default;
+CommandObjectExpression::CommandOptions::CommandOptions() {
+  llvm::StringSet<> plugin_names;
+  Language::ForEach([&](Language *language) {
+    if (!plugin_names.insert(language->GetPluginName()).second)
+      return IterationAction::Continue;
+    if (std::unique_ptr<OptionGroupLanguageExpression> options =
+            language->CreateExpressionOptions())
+      m_language_options.push_back(std::move(options));
+    return IterationAction::Continue;
+  });
+}
 
 CommandObjectExpression::CommandOptions::~CommandOptions() = default;
 
@@ -48,9 +59,6 @@ Status CommandObjectExpression::CommandOptions::SetOptionValue(
   const int short_option = GetDefinitions()[option_idx].short_option;
 
   switch (short_option) {
-  case 'Q':
-    cpp_ignore_context_qualifiers = true;
-    break;
   case 'l':
     language = Language::GetLanguageTypeFromString(option_arg);
     if (language == eLanguageTypeUnknown) {
@@ -169,17 +177,6 @@ Status CommandObjectExpression::CommandOptions::SetOptionValue(
     break;
   }
 
-  // BEGIN SWIFT
-  case '\x31': {
-    int32_t result;
-    result = OptionArgParser::ToOptionEnum(option_arg, BindGenTypeParamValue(),
-                                           0, error);
-    if (error.Success())
-      bind_generic_types = (BindGenericTypes)result;
-    break;
-  }
-  // END SWIFT
-
   default:
     llvm_unreachable("Unimplemented option");
   }
@@ -209,11 +206,6 @@ void CommandObjectExpression::CommandOptions::OptionParsingStarting(
   top_level = false;
   allow_jit = true;
   suppress_persistent_result = eLazyBoolCalculate;
-  // BEGIN SWIFT
-  bind_generic_types = eBindAuto;
-  // END SWIFT
-
-  cpp_ignore_context_qualifiers = false;
 }
 
 llvm::ArrayRef<OptionDefinition>
@@ -236,7 +228,9 @@ CommandObjectExpression::CommandOptions::GetEvaluateExpressionOptions(
   options.SetExecutionPolicy(
       allow_jit ? EvaluateExpressionOptions::default_execution_policy
                 : lldb_private::eExecutionPolicyNever);
-  options.SetCppIgnoreContextQualifiers(cpp_ignore_context_qualifiers);
+  for (const std::unique_ptr<OptionGroupLanguageExpression> &language_options :
+       m_language_options)
+    language_options->Apply(options);
 
   bool auto_apply_fixits;
   if (this->auto_apply_fixits == eLazyBoolCalculate)
@@ -260,11 +254,6 @@ CommandObjectExpression::CommandOptions::GetEvaluateExpressionOptions(
   else
     options.SetTimeout(std::nullopt);
 
-  // BEGIN SWIFT
-  if (bind_generic_types != eBindAuto)
-    llvm::cantFail(options.SetBooleanLanguageOption(
-        "swift-bind-generic-types", bind_generic_types == eBind));
-  // END SWIFT
   return options;
 }
 
@@ -277,6 +266,13 @@ bool CommandObjectExpression::CommandOptions::ShouldSuppressResult(
 
   return display_opts.use_object_desc &&
          m_verbosity == eLanguageRuntimeDescriptionDisplayVerbosityCompact;
+}
+
+void CommandObjectExpression::CommandOptions::AppendLanguageOptions(
+    OptionGroupOptions &group) {
+  for (const std::unique_ptr<OptionGroupLanguageExpression> &language_options :
+       m_language_options)
+    group.Append(language_options.get());
 }
 
 CommandObjectExpression::CommandObjectExpression(
@@ -353,6 +349,7 @@ Examples:
                             OptionGroupFormat::OPTION_GROUP_GDB_FMT,
                         LLDB_OPT_SET_1);
   m_option_group.Append(&m_command_options);
+  m_command_options.AppendLanguageOptions(m_option_group);
   m_option_group.Append(&m_varobj_options, LLDB_OPT_SET_ALL,
                         LLDB_OPT_SET_1 | LLDB_OPT_SET_2);
   m_option_group.Append(&m_repl_option, LLDB_OPT_SET_ALL, LLDB_OPT_SET_3);
@@ -621,26 +618,13 @@ void CommandObjectExpression::GetMultilineExpression() {
   debugger.RunIOHandlerAsync(io_handler_sp);
 }
 
-static EvaluateExpressionOptions
-GetExprOptions(ExecutionContext &ctx,
-               CommandObjectExpression::CommandOptions command_options) {
-  command_options.OptionParsingStarting(&ctx);
-
+static EvaluateExpressionOptions GetExprOptions() {
   // Default certain settings for REPL regardless of the global settings.
-  command_options.unwind_on_error = false;
-  command_options.ignore_breakpoints = false;
-  command_options.debug = false;
-
   EvaluateExpressionOptions expr_options;
-  expr_options.SetUnwindOnError(command_options.unwind_on_error);
-  expr_options.SetIgnoreBreakpoints(command_options.ignore_breakpoints);
-  expr_options.SetTryAllThreads(command_options.try_all_threads);
-
-  if (command_options.timeout > 0)
-    expr_options.SetTimeout(std::chrono::microseconds(command_options.timeout));
-  else
-    expr_options.SetTimeout(std::nullopt);
-
+  expr_options.SetUnwindOnError(false);
+  expr_options.SetIgnoreBreakpoints(false);
+  expr_options.SetTryAllThreads(true);
+  expr_options.SetTimeout(std::nullopt);
   return expr_options;
 }
 
@@ -701,8 +685,7 @@ void CommandObjectExpression::DoExecute(llvm::StringRef command,
 
         if (repl_sp) {
           if (initialize) {
-            repl_sp->SetEvaluateOptions(
-                GetExprOptions(exe_ctx, m_command_options));
+            repl_sp->SetEvaluateOptions(GetExprOptions());
             repl_sp->SetFormatOptions(m_format_options);
             repl_sp->SetValueObjectDisplayOptions(m_varobj_options);
           }
