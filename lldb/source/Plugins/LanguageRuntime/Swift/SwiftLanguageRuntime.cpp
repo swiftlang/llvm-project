@@ -19,6 +19,7 @@
 #include "Plugins/ExpressionParser/Swift/SwiftPersistentExpressionState.h"
 #include "Plugins/Language/Swift/LogChannelSwift.h"
 #include "Plugins/LanguageRuntime/Swift/SwiftTask.h"
+#include "Plugins/ObjectFile/wasm/WasmAddress.h"
 #include "Plugins/Process/Utility/RegisterContext_x86.h"
 #include "Plugins/TypeSystem/Clang/TypeSystemClang.h"
 #include "Plugins/TypeSystem/Swift/SwiftDemangle.h"
@@ -3978,21 +3979,30 @@ static llvm::Expected<bool> IsReachableParent(lldb::addr_t source,
   return false;
 }
 
+static bool IsCFAAsyncContext(const StackID &stack_id, Process &process) {
+  // UnwindWasm gives engine frames CFAs outside of linear memory, and
+  // WebAssembly memory regions do not say which memory is stack.
+  if (process.GetTarget().GetArchitecture().GetTriple().isWasm())
+    return wasm::wasm_addr_t(stack_id.GetCallFrameAddressWithoutMetadata())
+               .GetType() == wasm::WasmAddressType::Memory;
+  return !stack_id.IsCFAOnStack(process);
+}
+
 CFAComparison SwiftLanguageRuntime::CompareHeapCFAs(const StackID &lhs,
                                                     const StackID &rhs,
                                                     Process &process) {
-  const bool lhs_cfa_on_stack = lhs.IsCFAOnStack(process);
-  const bool rhs_cfa_on_stack = rhs.IsCFAOnStack(process);
-  if (lhs_cfa_on_stack && rhs_cfa_on_stack)
+  const bool lhs_cfa_is_async_ctx = IsCFAAsyncContext(lhs, process);
+  const bool rhs_cfa_is_async_ctx = IsCFAAsyncContext(rhs, process);
+  if (!lhs_cfa_is_async_ctx && !rhs_cfa_is_async_ctx)
     return CFAComparison::NoOpinion;
 
-  // If one of the frames has a CFA on the stack and the other doesn't, we are
-  // at the boundary between an asynchronous and a synchronous function.
+  // If only one of the CFAs is an async context, the frames are at the
+  // boundary between an asynchronous and a synchronous function.
   // Synchronous functions cannot call asynchronous functions, therefore the
   // synchronous frame is always younger.
-  if (lhs_cfa_on_stack && !rhs_cfa_on_stack)
+  if (!lhs_cfa_is_async_ctx && rhs_cfa_is_async_ctx)
     return CFAComparison::Younger;
-  if (!lhs_cfa_on_stack && rhs_cfa_on_stack)
+  if (lhs_cfa_is_async_ctx && !rhs_cfa_is_async_ctx)
     return CFAComparison::Older;
 
   const lldb::addr_t lhs_cfa = lhs.GetCallFrameAddressWithoutMetadata();
@@ -4739,8 +4749,10 @@ llvm::Expected<uint64_t> FindPrologueSize(Process &process,
     return llvm::createStringError(llvm::formatv(
         "Failed to find a symbol context for address {0:x}", load_address));
 
-  uint64_t prologue_size = sc.symbol ? sc.symbol->GetPrologueByteSize()
-                                     : sc.function->GetPrologueByteSize();
+  // A symbol takes its prologue from its function, except on WebAssembly,
+  // where ObjectFileWasm sets it to the local declarations.
+  uint64_t prologue_size = sc.function ? sc.function->GetPrologueByteSize()
+                                       : sc.symbol->GetPrologueByteSize();
 
   if (prologue_size == 0)
     return llvm::createStringError(llvm::formatv(
