@@ -4291,8 +4291,14 @@ void Preprocessor::HandleEmbedDirective(SourceLocation HashLoc,
   if (Filename.empty())
     return;
 
-  OptionalFileEntryRef MaybeFileRef =
-      this->LookupEmbedFile(Filename, isAngled, /*OpenFile=*/true);
+  // The embed parameters were lexed through the end of the directive, so the
+  // lexer is just after the directive.
+  OptionalFileEntryRef MaybeFileRef;
+  if (auto *CActions = getPPCachedActions())
+    MaybeFileRef =
+        CActions->handleEmbedDirective(*this, CurLexer->getSourceLocation());
+  else
+    MaybeFileRef = this->LookupEmbedFile(Filename, isAngled, /*OpenFile=*/true);
   if (!MaybeFileRef) {
     // could not find file
     if (Callbacks && Callbacks->EmbedFileNotFound(Filename))

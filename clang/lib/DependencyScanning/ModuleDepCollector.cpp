@@ -667,7 +667,8 @@ public:
   }
 
   void HasEmbed(SourceLocation Loc, StringRef FileName, bool IsAngled,
-                OptionalFileEntryRef File) override {
+                OptionalFileEntryRef File,
+                const LexEmbedParametersResult &Params) override {
     if (File)
       MDC.addFileDep(File->getName());
   }

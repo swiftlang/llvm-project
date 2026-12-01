@@ -1327,12 +1327,16 @@ EmbedResult Preprocessor::EvaluateHasEmbed(Token &Tok, IdentifierInfo *II) {
 
   bool isAngled =
       this->GetIncludeFilenameSpelling(FilenameTok.getLocation(), Filename);
+
+  if (auto *CActions = getPPCachedActions())
+    return CActions->evaluateHasEmbed(*this);
+
   // If GetIncludeFilenameSpelling set the start ptr to null, there was an
   // error.
   OptionalFileEntryRef MaybeFileEntry =
       this->LookupEmbedFile(Filename, isAngled, false);
   if (Callbacks) {
-    Callbacks->HasEmbed(LParenLoc, Filename, isAngled, MaybeFileEntry);
+    Callbacks->HasEmbed(LParenLoc, Filename, isAngled, MaybeFileEntry, *Params);
   }
   if (!MaybeFileEntry)
     return EmbedResult::NotFound;
