@@ -183,13 +183,23 @@ inline constexpr size_t dynamic_extent = -1;
 template <typename _Tp, size_t _Extent = dynamic_extent>
 class span;
 // CHECK: CXXRecordDecl {{.*}} span
-// CHECK: PointerAttr {{.*}}
+// CHECK: PointerAttr {{.*}} Implicit _Tp
 
 
 template <typename _Tp>
 struct span<_Tp, dynamic_extent> {};
 // CHECK: ClassTemplatePartialSpecializationDecl {{.*}} span
-// CHECK: PointerAttr {{.*}}
+// CHECK: PointerAttr {{.*}} Implicit type-parameter-0-0
+
+// The pointee of basic_string_view is its first template argument.
+template <typename _CharT>
+class basic_string_view {};
+// CHECK: ClassTemplateDecl {{.*}} basic_string_view
+// CHECK: PointerAttr {{.*}} Implicit _CharT
+// CHECK: ClassTemplateSpecializationDecl {{.*}} basic_string_view
+// CHECK: TemplateArgument type 'char'
+// CHECK: PointerAttr {{.*}} Implicit char
+static_assert(sizeof(basic_string_view<char>), ""); // Force instantiation.
 } // namespace std
 
 namespace user {

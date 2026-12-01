@@ -100,13 +100,34 @@ void Sema::AddMsStructLayoutForRecord(RecordDecl *RD) {
 }
 
 template <typename Attribute>
-static void addGslOwnerPointerAttributeIfNotExisting(ASTContext &Context,
-                                                     CXXRecordDecl *Record) {
+static void
+addGslOwnerPointerAttributeIfNotExisting(ASTContext &Context,
+                                         CXXRecordDecl *Record,
+                                         TypeSourceInfo *DerefType = nullptr) {
   if (Record->hasAttr<OwnerAttr>() || Record->hasAttr<PointerAttr>())
     return;
 
   for (Decl *Redecl : Record->redecls())
-    Redecl->addAttr(Attribute::CreateImplicit(Context, /*DerefType=*/nullptr));
+    Redecl->addAttr(Attribute::CreateImplicit(Context, DerefType));
+}
+
+// Returns the first template type parameter (of a class template) or argument
+// (of a specialization) of `Record`, or null if there is none.
+static TypeSourceInfo *getFirstTemplateType(ASTContext &Context,
+                                            const CXXRecordDecl *Record) {
+  QualType T;
+  if (const auto *CTD = Record->getDescribedClassTemplate()) {
+    if (auto *TTP = dyn_cast<TemplateTypeParmDecl>(
+            CTD->getTemplateParameters()->getParam(0)))
+      T = Context.getTemplateTypeParmType(TTP->getDepth(), TTP->getIndex(),
+                                          TTP->isParameterPack(), TTP);
+  } else if (const auto *Spec =
+                 dyn_cast<ClassTemplateSpecializationDecl>(Record)) {
+    const TemplateArgumentList &Args = Spec->getTemplateArgs();
+    if (Args.size() && Args[0].getKind() == TemplateArgument::Type)
+      T = Args[0].getAsType();
+  }
+  return T.isNull() ? nullptr : Context.getTrivialTypeSourceInfo(T);
 }
 
 void Sema::inferGslPointerAttribute(NamedDecl *ND,
@@ -211,8 +232,15 @@ void Sema::inferGslOwnerPointerAttribute(CXXRecordDecl *Record) {
 
     if (StdOwners.count(Record->getName()))
       addGslOwnerPointerAttributeIfNotExisting<OwnerAttr>(Context, Record);
-    else if (StdPointers.count(Record->getName()))
-      addGslOwnerPointerAttributeIfNotExisting<PointerAttr>(Context, Record);
+    else if (StdPointers.count(Record->getName())) {
+      // The pointee of these is their first template argument.
+      StringRef Name = Record->getName();
+      TypeSourceInfo *Pointee = Name == "span" || Name == "basic_string_view"
+                                    ? getFirstTemplateType(Context, Record)
+                                    : nullptr;
+      addGslOwnerPointerAttributeIfNotExisting<PointerAttr>(Context, Record,
+                                                            Pointee);
+    }
 
     return;
   }
