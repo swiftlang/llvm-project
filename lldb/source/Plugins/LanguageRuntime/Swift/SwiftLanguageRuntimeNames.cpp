@@ -32,6 +32,7 @@
 #include "Plugins/Language/Swift/SwiftMangled.h"
 #include "Plugins/Process/Utility/RegisterContext_x86.h"
 #include "Utility/ARM64_DWARF_Registers.h"
+#include "Utility/WasmVirtualRegisters.h"
 #include "swift/Demangling/ManglingFlavor.h"
 #include "llvm/ADT/SmallSet.h"
 
@@ -392,6 +393,17 @@ static ThunkAction GetThunkAction(ThunkKind kind) {
   }
 }
 
+static unsigned GetResumeFunctionRegNo(Thread &thread, RegisterContext &reg_ctx,
+                                       unsigned resume_fn_generic_regnum) {
+  // WebAssembly has no registers, and passes the async context in local 0, so
+  // argument N is in local N.
+  if (thread.CalculateTarget()->GetArchitecture().GetTriple().isWasm())
+    return GetWasmRegister(eWasmTagLocal, resume_fn_generic_regnum -
+                                              LLDB_REGNUM_GENERIC_ARG1 + 1);
+  return reg_ctx.ConvertRegisterKindToRegisterNumber(
+      RegisterKind::eRegisterKindGeneric, resume_fn_generic_regnum);
+}
+
 /// Given a thread that is stopped at the start of swift_task_switch, create a
 /// thread plan that runs to the address of the resume function.
 static ThreadPlanSP
@@ -399,8 +411,8 @@ CreateRunThroughTaskSwitchThreadPlan(Thread &thread,
                                      unsigned resume_fn_generic_regnum) {
   RegisterContextSP reg_ctx =
       thread.GetStackFrameAtIndex(0)->GetRegisterContext();
-  unsigned resume_fn_reg = reg_ctx->ConvertRegisterKindToRegisterNumber(
-      RegisterKind::eRegisterKindGeneric, resume_fn_generic_regnum);
+  unsigned resume_fn_reg =
+      GetResumeFunctionRegNo(thread, *reg_ctx, resume_fn_generic_regnum);
   uint64_t resume_fn_ptr = reg_ctx->ReadRegisterAsUnsigned(resume_fn_reg, 0);
   if (!resume_fn_ptr)
     return {};
@@ -517,6 +529,15 @@ static ThreadPlanSP CreateRunToAddressPlan(StringRef target_func,
   return CreateThreadPlanRunToSCInList(thread, sc_list, stop_others);
 }
 
+static lldb::addr_t GetSymbolStart(Thread &thread, Symbol &symbol) {
+  Address symbol_start = symbol.GetAddress();
+  // ObjectFileWasm records the local declarations, which are not instructions,
+  // as the prologue.
+  if (thread.CalculateTarget()->GetArchitecture().GetTriple().isWasm())
+    symbol_start.Slide(symbol.GetPrologueByteSize());
+  return symbol_start.GetLoadAddress(&thread.GetProcess()->GetTarget());
+}
+
 static lldb::ThreadPlanSP GetStepThroughTrampolinePlan(Thread &thread,
                                                        bool stop_others) {
   // Here are the trampolines we have at present.
@@ -540,8 +561,7 @@ static lldb::ThreadPlanSP GetStepThroughTrampolinePlan(Thread &thread,
 
   // Only do this if you are at the beginning of the thunk function:
   lldb::addr_t cur_addr = thread.GetRegisterContext()->GetPC();
-  lldb::addr_t symbol_addr =
-      symbol->GetAddress().GetLoadAddress(&thread.GetProcess()->GetTarget());
+  lldb::addr_t symbol_addr = GetSymbolStart(thread, *symbol);
 
   if (symbol_addr != cur_addr)
     return nullptr;
