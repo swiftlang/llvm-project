@@ -1003,6 +1003,12 @@ public:
 
   LLVM_ABI_FOR_TEST FastMathFlags getFastMathFlagsOrNone() const;
 
+  /// Set the fast-math flags to \p FMFs.
+  void setFastMathFlags(FastMathFlags FMFs) {
+    assert(hasFastMathFlags() && "recipe doesn't have fast-math flags");
+    getFMFsRef() = FMFs;
+  }
+
   bool isNonNeg() const {
     assert(OpType == OperationType::NonNegOp &&
            "recipe doesn't have a NNEG flag");
@@ -1283,8 +1289,7 @@ public:
     // Returns a scalar boolean value, which is true if any lane of its
     // (boolean) vector operands is true. It produces the reduced value across
     // all unrolled iterations. Unrolling will add all copies of its original
-    // operand as additional operands. AnyOf is poison-safe as all operands
-    // will be frozen.
+    // operand as additional operands. Note does not block poison propagation.
     AnyOf,
     // Calculates the first active lane index of the vector predicate operands.
     // It produces the lane index across all unrolled iterations. Unrolling will

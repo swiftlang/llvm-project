@@ -3403,10 +3403,11 @@ static bool hasUnsupportedHeaderPhiRecipe(VPlan &Plan) {
           return !cast<VPWidenIntOrFpInductionRecipe>(&R)->getPHINode();
         case VPRecipeBase::VPReductionPHISC: {
           auto *RedPhi = cast<VPReductionPHIRecipe>(&R);
-          // TODO: Support FMinNum/FMaxNum, FindLast reductions, and reductions
-          // without underlying values.
+          // TODO: Support FMinNum/FMaxNum, FMinSelectNoFMF/FMaxSelectNoFMF,
+          // FindLast reductions, and reductions without underlying values.
           RecurKind Kind = RedPhi->getRecurrenceKind();
           if (RecurrenceDescriptor::isFPMinMaxNumRecurrenceKind(Kind) ||
+              RecurrenceDescriptor::isFPMinMaxSelectNoFMFRecurrenceKind(Kind) ||
               RecurrenceDescriptor::isFindLastRecurrenceKind(Kind) ||
               !RedPhi->getUnderlyingValue())
             return true;
@@ -6671,6 +6672,13 @@ VPlanPtr LoopVectorizationPlanner::tryToBuildVPlan(VPlanPtr Plan,
     return Plan;
   }
 
+  // Plans for the scalar VF only contain VF=1, as required by hasScalarVFOnly.
+  // Add it up front, so VPlan transforms can check for it.
+  if (Range.Start.isScalar()) {
+    Range.End = Range.Start * 2;
+    Plan->addVF(Range.Start);
+  }
+
   using namespace llvm::VPlanPatternMatch;
   SmallPtrSet<const InterleaveGroup<Instruction> *, 1> InterleaveGroups;
 
@@ -6842,8 +6850,8 @@ VPlanPtr LoopVectorizationPlanner::tryToBuildVPlan(VPlanPtr Plan,
   if (!RUN_VPLAN_PASS(VPlanTransforms::handleMultiUseReductions, *Plan, ORE,
                       OrigLoop))
     return nullptr;
-  // Apply mandatory transformation to handle FP maxnum/minnum reduction with
-  // NaNs if possible, bail out otherwise.
+  // Apply mandatory transformation to handle FP min/max reductions with NaNs or
+  // signed zeros if possible, bail out otherwise.
   if (!RUN_VPLAN_PASS(VPlanTransforms::handleMaxMinNumReductions, *Plan))
     return nullptr;
 
@@ -6875,10 +6883,6 @@ VPlanPtr LoopVectorizationPlanner::tryToBuildVPlan(VPlanPtr Plan,
   // legal and profitable.
   RUN_VPLAN_PASS(VPlanTransforms::convertToStridedAccesses, *Plan, PSE,
                  *OrigLoop, CostCtx, Range);
-
-  // Ensure scalar VF plans only contain VF=1, as required by hasScalarVFOnly.
-  if (Range.Start.isScalar())
-    Range.End = Range.Start * 2;
 
   for (ElementCount VF : Range)
     Plan->addVF(VF);
