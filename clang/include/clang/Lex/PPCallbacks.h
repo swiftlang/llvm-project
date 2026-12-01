@@ -384,7 +384,8 @@ public:
 
   /// Hook called when a '__has_embed' directive is read.
   virtual void HasEmbed(SourceLocation Loc, StringRef FileName, bool IsAngled,
-                        OptionalFileEntryRef File) {}
+                        OptionalFileEntryRef File,
+                        const LexEmbedParametersResult &Params) {}
 
   /// Hook called when a '__has_include' or '__has_include_next' directive is
   /// read.
@@ -661,9 +662,10 @@ public:
   }
 
   void HasEmbed(SourceLocation Loc, StringRef FileName, bool IsAngled,
-                OptionalFileEntryRef File) override {
-    First->HasEmbed(Loc, FileName, IsAngled, File);
-    Second->HasEmbed(Loc, FileName, IsAngled, File);
+                OptionalFileEntryRef File,
+                const LexEmbedParametersResult &Params) override {
+    First->HasEmbed(Loc, FileName, IsAngled, File, Params);
+    Second->HasEmbed(Loc, FileName, IsAngled, File, Params);
   }
 
   void HasInclude(SourceLocation Loc, StringRef FileName, bool IsAngled,

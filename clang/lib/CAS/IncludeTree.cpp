@@ -8,11 +8,13 @@
 
 #include "clang/CAS/IncludeTree.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallBitVector.h"
 #include "llvm/CAS/CASFileSystem.h"
 #include "llvm/CAS/ObjectStore.h"
 #include "llvm/Support/EndianStream.h"
 #include "llvm/Support/Error.h"
+#include "llvm/Support/MathExtras.h"
 #include <utility>
 
 using namespace clang;
@@ -118,11 +120,14 @@ static void writeBitSet(llvm::support::endian::Writer &Writer,
 Expected<IncludeTree> IncludeTree::create(
     ObjectStore &DB, SrcMgr::CharacteristicKind FileCharacteristic,
     ObjectRef BaseFile, ArrayRef<IncludeInfo> Includes,
-    std::optional<ObjectRef> SubmoduleName, llvm::SmallBitVector Checks) {
+    std::optional<ObjectRef> SubmoduleName, llvm::SmallBitVector Checks,
+    ArrayRef<uint8_t> HasEmbedResults) {
   // The data buffer is composed of
   // 1. 1 byte for `CharacteristicKind` and IsSubmodule
   // 2. `uint32_t` offset and `uint8_t` kind for each includes
-  // 3. variable number of bitset bytes for `Checks`.
+  // 3. `uint32_t` number of `Checks`
+  // 4. variable number of bitset bytes for `Checks`.
+  // 5. variable number of bitset bytes for `HasEmbedResults`, two bits each.
 
   char Kind = FileCharacteristic;
   assert(Kind == FileCharacteristic && (Kind & IsSubmoduleBit) == 0 &&
@@ -148,7 +153,8 @@ Expected<IncludeTree> IncludeTree::create(
            (Include.Kind == NodeKind::ModuleImport &&
             ModuleImport::isValid(DB, Include.Ref)) ||
            (Include.Kind == NodeKind::SpuriousImport &&
-            SpuriousImport::isValid(DB, Include.Ref)));
+            SpuriousImport::isValid(DB, Include.Ref)) ||
+           (Include.Kind == NodeKind::Embed && File::isValid(DB, Include.Ref)));
     Refs.push_back(Include.Ref);
     Writer.write(Include.Offset);
     static_assert(sizeof(uint8_t) == sizeof(Include.Kind));
@@ -158,7 +164,16 @@ Expected<IncludeTree> IncludeTree::create(
   if (SubmoduleName)
     Refs.push_back(*SubmoduleName);
 
+  Writer.write(static_cast<uint32_t>(Checks.size()));
   writeBitSet(Writer, Checks);
+
+  llvm::SmallBitVector EmbedBits(HasEmbedResults.size() * 2);
+  for (auto [I, Result] : llvm::enumerate(HasEmbedResults)) {
+    assert(Result <= 2 && "unexpected __has_embed result");
+    EmbedBits[2 * I] = Result & 1;
+    EmbedBits[2 * I + 1] = Result & 2;
+  }
+  writeBitSet(Writer, EmbedBits);
 
   return IncludeTreeBase::create(DB, Refs, Buffer);
 }
@@ -192,12 +207,31 @@ uint32_t IncludeTree::getIncludeOffset(size_t I) const {
 }
 
 bool IncludeTree::getCheckResult(size_t I) const {
-  // Skip include offsets and CharacteristicKind.
-  StringRef Data = dataSkippingIncludes();
+  // Skip include offsets, CharacteristicKind, and the number of checks.
+  StringRef Data = dataSkippingIncludes().drop_front(sizeof(uint32_t));
   unsigned ByteIndex = I / CHAR_BIT;
   size_t RemainingIndex = I % CHAR_BIT;
   uint8_t Bits = Data[ByteIndex];
   return Bits & (1 << RemainingIndex);
+}
+
+StringRef IncludeTree::dataSkippingHasIncludeChecks() const {
+  StringRef Data = dataSkippingIncludes();
+  uint32_t NumChecks =
+      llvm::support::endian::read<uint32_t, llvm::endianness::little>(
+          Data.data());
+  return Data.drop_front(sizeof(uint32_t) +
+                         llvm::divideCeil(NumChecks, CHAR_BIT));
+}
+
+uint8_t IncludeTree::getHasEmbedResult(size_t I) const {
+  StringRef Data = dataSkippingHasIncludeChecks();
+  // Each result is two bits, which are always within the same byte.
+  unsigned ByteIndex = (2 * I) / CHAR_BIT;
+  size_t RemainingIndex = (2 * I) % CHAR_BIT;
+  assert(ByteIndex < Data.size() && "__has_embed result out of range");
+  uint8_t Bits = Data[ByteIndex];
+  return (Bits >> RemainingIndex) & 0x3;
 }
 
 Expected<IncludeTree::Node> IncludeTree::getIncludeNode(size_t I) {
@@ -221,7 +255,8 @@ bool IncludeTree::isValid(const ObjectProxy &Node) {
   unsigned NumIncludes = Base.getNumReferences() - 1;
   if (Base.getData().front() & IsSubmoduleBit)
     NumIncludes -= 1;
-  return Base.getData().size() >= NumIncludes * (sizeof(uint32_t) + 1) + 1;
+  return Base.getData().size() >=
+         NumIncludes * (sizeof(uint32_t) + 1) + 1 + sizeof(uint32_t);
 }
 
 Expected<IncludeTree::ModuleImport>
@@ -819,6 +854,9 @@ llvm::Error IncludeTree::Node::print(llvm::raw_ostream &OS, unsigned Indent) {
     return getModuleImport().print(OS, Indent);
   case NodeKind::SpuriousImport:
     return getSpuriousImport().print(OS, Indent);
+  case NodeKind::Embed:
+    OS << "(Embed) ";
+    return getEmbedFile().print(OS);
   }
 }
 

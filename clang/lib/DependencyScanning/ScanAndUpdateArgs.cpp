@@ -111,6 +111,9 @@ void dependencies::configureInvocationForCaching(CowCompilerInvocation &CI,
     // We don't need this because we save the contents of the PCH file in the
     // include tree root.
     PPOpts.ImplicitPCHInclude.clear();
+    // We don't need these because the resources of #embed directives are
+    // resolved by the include tree.
+    PPOpts.EmbedEntries.clear();
     if (FrontendOpts.ProgramAction != frontend::GeneratePCH) {
       // We don't need these because we save the contents of the predefines
       // buffer in the include tree. But if we generate a PCH file we still need

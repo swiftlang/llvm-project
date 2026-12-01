@@ -106,8 +106,8 @@ struct DepCollectorPPCallbacks : public PPCallbacks {
     // Files that actually exist are handled by FileChanged.
   }
 
-  void HasEmbed(SourceLocation, StringRef, bool,
-                OptionalFileEntryRef File) override {
+  void HasEmbed(SourceLocation, StringRef, bool, OptionalFileEntryRef File,
+                const LexEmbedParametersResult &) override {
     if (!File)
       return;
     StringRef Filename =
