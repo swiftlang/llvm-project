@@ -163,7 +163,7 @@ struct PointsTo {
 
 struct PointsToOpaque {
   // The order matches the selectors of the note.
-  enum Kind { Incomplete, NotInstantiated };
+  enum Kind { Incomplete, Void, NotInstantiated };
 
   const FieldDecl *Field;
   QualType Pointee;
@@ -237,7 +237,7 @@ void PointsTo::report(DiagnosticsEngine &Diags) const {
       << asString(Outcome) << SourceRange(Loc);
 }
 
-// holds pointer field % to {incomplete type %|
+// holds pointer field % to {incomplete type %|opaque type %|
 // type % that is not instantiated in this translation unit}
 void PointsToOpaque::report(DiagnosticsEngine &Diags) const {
   SourceLocation Loc = Field->getLocation();
@@ -585,6 +585,13 @@ static void addEdge(SmallVectorImpl<Item> &Items, Edge E) {
 /// Add the contribution of what the raw-pointer field \p F points to.
 static void addPointee(SmallVectorImpl<Item> &Items, const FieldDecl *F) {
   QualType Ty = getTransitivePointeeType(F->getType());
+
+  // A type-erased pointee could be anything.
+  if (Ty->isVoidType()) {
+    Items.push_back(
+        State{Result::Unknown, {PointsToOpaque{F, Ty, PointsToOpaque::Void}}});
+    return;
+  }
 
   // Only records can contribute anything else.
   const RecordDecl *RD = Ty->getAsRecordDecl();

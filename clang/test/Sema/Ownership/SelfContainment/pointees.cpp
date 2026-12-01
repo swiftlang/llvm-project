@@ -101,6 +101,13 @@ struct ReleasesImpl { // expected-warning {{could not infer the self-containment
   ~ReleasesImpl() { releaseImpl(impl); }
 };
 
+// Nor about a type-erased one.
+struct Erased { // expected-warning {{could not infer the self-containment of type 'Erased'}}
+  void *data;   // expected-note {{holds unmanaged raw-pointer field 'data'}}
+                // expected-note@-1 {{holds pointer field 'data' to opaque type 'void'}}
+  ~Erased();    // expected-note {{declares a destructor whose body is not visible}}
+};
+
 // Nor about a specialization that was never instantiated.
 template <typename T> struct Box { T value; };
 struct HoldsBox { // expected-warning {{could not infer the self-containment of type 'HoldsBox'}}
