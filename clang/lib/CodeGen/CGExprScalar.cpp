@@ -5645,7 +5645,9 @@ llvm::Value *CodeGenFunction::EmitWithOriginalRHSBitfieldAssignment(
   if (auto *ICE = dyn_cast<ImplicitCastExpr>(E->getRHS())) {
     CastKind Kind = ICE->getCastKind();
     if (Kind == CK_IntegralCast || Kind == CK_LValueToRValue) {
-      *SrcType = ICE->getSubExpr()->getType();
+      // Drop qualifiers (e.g. from an lvalue-to-rvalue cast of a const
+      // object) so that equal types are not seen as a real conversion.
+      *SrcType = ICE->getSubExpr()->getType().getUnqualifiedType();
       *Previous = EmitScalarExpr(ICE->getSubExpr());
       // Pass default ScalarConversionOpts to avoid emitting
       // integer sanitizer checks as E refers to bitfield.
