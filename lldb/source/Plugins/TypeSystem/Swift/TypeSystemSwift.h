@@ -48,7 +48,8 @@ public:
   enum class Options : uint32_t {
     FixedValueBuffer = 1,
     IsMarkerProtocol = 1 << 1,
-    IsForeignReferenceType = 1 << 2
+    IsForeignReferenceType = 1 << 2,
+    IsCFType = 1 << 3
   };
   TypePayloadSwift() = default;
 
@@ -74,6 +75,11 @@ public:
   /// \return whether this is a Clang-imported type with reference semantics.
   bool IsForeignReferenceType() {
     return m_flags.Test(llvm::to_underlying(Options::IsForeignReferenceType));
+  }
+  /// \return whether this is an imported Core Foundation type, which is a
+  /// class in Swift but a pointer to a struct in the Clang debug info.
+  bool IsCFType() {
+    return m_flags.Test(llvm::to_underlying(Options::IsCFType));
   }
 
 private:
