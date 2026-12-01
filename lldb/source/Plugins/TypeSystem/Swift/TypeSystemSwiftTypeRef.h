@@ -407,6 +407,9 @@ public:
   /// module").
   static bool IsBuiltinType(CompilerType type);
 
+  /// Returns true if the compiler type is Builtin.BridgeObject.
+  static bool IsBridgeObject(CompilerType type);
+
   /// Creates a GenericTypeParamType with the desired depth and index.
   CompilerType
   CreateGenericTypeParamType(unsigned int depth, unsigned int index,
