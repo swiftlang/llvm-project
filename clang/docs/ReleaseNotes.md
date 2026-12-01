@@ -891,6 +891,7 @@ features cannot lower the translation-unit ABI level;
 - Fixed a use-after-free when a variable whose initializer folded to a different type was emitted
   twice through OpenMP or header units.
 - Fixed `#embed` of a missing file not being diagnosed if `-MD` is used. (#GH247359)
+- Fixed `__has_embed` return value with `limit` greater than the file size. (#GH247344)
 
 #### Bug Fixes to Compiler Builtins
 
