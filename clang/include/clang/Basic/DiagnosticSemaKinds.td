@@ -11414,6 +11414,10 @@ def note_type_ownership_holds_field : Note<
   "holds %select{reference|unmanaged raw-pointer}0 "
   "field %quoted1">;
 
+def note_type_ownership_points_to_inferred : Note<
+  "holds pointer field %quoted0 to type %q1 that "
+  "%select{was inferred as '%3'|was annotated as '%3'|could not be inferred}2">;
+
 def note_type_ownership_opaque_dtor : Note<
   "declares a destructor whose body is not visible">;
 

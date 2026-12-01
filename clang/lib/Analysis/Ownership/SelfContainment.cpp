@@ -30,7 +30,9 @@
 #include "llvm/Support/ErrorHandling.h"
 #include <algorithm>
 #include <cassert>
+#include <functional>
 #include <iterator>
+#include <limits>
 #include <optional>
 #include <variant>
 
@@ -134,6 +136,14 @@ struct HoldsField {
   void report(DiagnosticsEngine &Diags) const;
 };
 
+struct PointsTo {
+  const FieldDecl *Field;
+  const RecordDecl *Pointee;
+  Result Outcome;
+
+  void report(DiagnosticsEngine &Diags) const;
+};
+
 struct NotInstantiatedDestructor {
   const CXXDestructorDecl *Dtor;
   void report(DiagnosticsEngine &Diags) const;
@@ -190,6 +200,15 @@ void HoldsField::report(DiagnosticsEngine &Diags) const {
       << SourceRange(Loc);
 }
 
+// holds pointer field % to type % that {was inferred as %|was annotated as %|
+// could not be inferred}
+void PointsTo::report(DiagnosticsEngine &Diags) const {
+  SourceLocation Loc = Field->getLocation();
+  Diags.Report(Loc, diag::note_type_ownership_points_to_inferred)
+      << fieldDisplayName(Field) << Pointee << spellOutcome(Pointee, Outcome)
+      << asString(Outcome) << SourceRange(Loc);
+}
+
 // destructor was not instantiated for this specialization
 void NotInstantiatedDestructor::report(DiagnosticsEngine &Diags) const {
   SourceLocation Loc = Dtor->getLocation();
@@ -210,6 +229,7 @@ public:
   /*implicit*/ Note(HoldsUnmanagedRawPtrField R) : Data{std::move(R)} {}
   /*implicit*/ Note(DerivesFrom R) : Data{std::move(R)} {}
   /*implicit*/ Note(HoldsField R) : Data{std::move(R)} {}
+  /*implicit*/ Note(PointsTo R) : Data{std::move(R)} {}
   /*implicit*/ Note(NotInstantiatedDestructor R) : Data{std::move(R)} {}
   /*implicit*/ Note(OpaqueUserDeclaredDestructor R) : Data{std::move(R)} {}
 
@@ -219,7 +239,7 @@ public:
 
 private:
   std::variant<HoldsReferenceField, HoldsUnmanagedRawPtrField, DerivesFrom,
-               HoldsField, NotInstantiatedDestructor,
+               HoldsField, PointsTo, NotInstantiatedDestructor,
                OpaqueUserDeclaredDestructor>
       Data;
 };
@@ -281,6 +301,17 @@ static QualType getTransitiveElementOrValueType(QualType Ty) {
   }
 }
 
+/// Look through every level of pointers and of element or value types.
+/// E.g. for `T *const (*)[4]` this yields `T`.
+static QualType getTransitivePointeeType(QualType Ty) {
+  while (true) {
+    QualType T = getTransitiveElementOrValueType(Ty);
+    if (!T->isPointerType() || T->isFunctionPointerType())
+      return T;
+    Ty = T->getPointeeType();
+  }
+}
+
 namespace {
 /// A dependency of a record on the outcome of another, unannotated record.
 struct Edge {
@@ -291,8 +322,11 @@ struct Edge {
   struct ViaField {
     const FieldDecl *Field;
   };
+  struct ViaPointee {
+    const FieldDecl *Field;
+  };
 
-  std::variant<ViaBase, ViaField> Via;
+  std::variant<ViaBase, ViaField, ViaPointee> Via;
   const RecordDecl *Target; ///< The definition we depend on.
 
   Note makeNote(Result Outcome) const {
@@ -301,6 +335,9 @@ struct Edge {
             [&](ViaBase B) -> Note { return DerivesFrom{*B.Spec, Outcome}; },
             [&](ViaField F) -> Note {
               return HoldsField{F.Field, Target, Outcome};
+            },
+            [&](ViaPointee P) -> Note {
+              return PointsTo{P.Field, Target, Outcome};
             }),
         Via);
   }
@@ -501,6 +538,23 @@ static void addEdge(SmallVectorImpl<Item> &Items, Edge E) {
   Items.push_back(E);
 }
 
+/// Add the contribution of what the raw-pointer field \p F points to.
+static void addPointee(SmallVectorImpl<Item> &Items, const FieldDecl *F) {
+  QualType Ty = getTransitivePointeeType(F->getType());
+
+  // Only records can contribute anything else.
+  const RecordDecl *RD = Ty->getAsRecordDecl();
+  if (!RD)
+    return;
+
+  if (const RecordDecl *Def = RD->getDefinition()) {
+    addEdge(Items, Edge{Edge::ViaPointee{F}, Def});
+    return;
+  }
+
+  // Without a definition, there is nothing to look into.
+}
+
 /// Decompose the fields of \p Def, including those of anonymous records.
 /// Raw-pointer fields are only gathered into \p RawPointerFields.
 /// Whether they are managed is decided by handleRawPointerFields().
@@ -603,7 +657,7 @@ handleRawPointerFields(const RecordDecl *Def,
 }
 
 /// Decompose the definition \p Def into its contributions, in the order of
-/// bases, fields, then the raw-pointer verdict.
+/// bases, fields, the raw-pointer verdict, then the pointees.
 /// This doesn't infer other records.
 static SmallVector<Item> decompose(const RecordDecl *Def) {
   assert(Def->isThisDeclarationADefinition());
@@ -628,6 +682,10 @@ static SmallVector<Item> decompose(const RecordDecl *Def) {
 
   // Check each raw-pointer field if they are managed by the destructor.
   Items.push_back(handleRawPointerFields(Def, RawPointerFields));
+
+  // Either way, our outcome is at least as bad as the pointees'.
+  for (const FieldDecl *F : RawPointerFields)
+    addPointee(Items, F);
   return Items;
 }
 
@@ -650,13 +708,83 @@ void SelfContainmentAnalysis::finalize(const RecordDecl *Def, State &&Final) {
 }
 
 void SelfContainmentAnalysis::finalizeSCC(ArrayRef<RecordNode *> Members) {
-  // Bases and fields held by value can't form a cycle.
-  assert(Members.size() == 1 && "dependency cycle");
-  RecordNode *N = Members.front();
-  State Final;
-  for (Item &I : N->Items)
-    Final.join(resolve(I));
-  finalize(N->Def, std::move(Final));
+  // Most records are not part of a cycle, so don't pay for the cycle handling.
+  if (Members.size() == 1) {
+    RecordNode *N = Members.front();
+    State Final;
+    for (Item &I : N->Items) {
+      // A self-reference adds nothing to the outcome, nor a note.
+      const auto *E = std::get_if<Edge>(&I);
+      if (!E || E->Target != N->Def)
+        Final.join(resolve(I));
+    }
+    finalize(N->Def, std::move(Final));
+    return;
+  }
+
+  DenseMap<const RecordDecl *, unsigned> IndexOf;
+  for (auto [Index, M] : llvm::enumerate(Members))
+    IndexOf.try_emplace(M->Def, Index);
+
+  auto IsInSCC = [&IndexOf](const Item &I) {
+    const auto *E = std::get_if<Edge>(&I);
+    return E && IndexOf.contains(E->Target);
+  };
+
+  // The outcome is a join over everything reachable, so every member of an
+  // SCC shares the same outcome: the join of the local outcomes, which ignore
+  // the dependencies within the SCC.
+  // This is the greatest fixed point (coinduction): a dependency cycle alone
+  // never makes a record less self-contained. Every true cycle goes through
+  // a pointer field, so it can't be trivially self-contained either.
+  SmallVector<State> Locals(Members.size());
+  Result SCCOutcome = Result::TriviallySelfContained;
+  for (auto [N, Local] : llvm::zip_equal(Members, Locals)) {
+    for (Item &I : llvm::make_filter_range(N->Items, std::not_fn(IsInSCC)))
+      Local.join(resolve(I));
+    SCCOutcome = join(SCCOutcome, Local.Outcome);
+  }
+
+  // The members whose own reasons explain the outcome are its causes.
+  // Everyone else only points at the members that are closer to a cause,
+  // otherwise they would list every member they depend on.
+  // Every member reaches a cause, as the SCC is strongly connected.
+  SmallVector<SmallVector<unsigned>> Dependents(Members.size());
+  for (auto [Index, N] : llvm::enumerate(Members))
+    for (const Item &I : llvm::make_filter_range(N->Items, IsInSCC))
+      Dependents[IndexOf.at(std::get<Edge>(I).Target)].push_back(Index);
+
+  constexpr unsigned Unreached = std::numeric_limits<unsigned>::max();
+  SmallVector<unsigned> DistanceToCause(Members.size(), Unreached);
+  SmallVector<unsigned> Worklist;
+  for (auto [Index, Local] : llvm::enumerate(Locals)) {
+    if (Local.Outcome == SCCOutcome) {
+      DistanceToCause[Index] = 0;
+      Worklist.push_back(Index);
+    }
+  }
+  for (size_t I = 0; I < Worklist.size(); ++I) {
+    for (unsigned Dependent : Dependents[Worklist[I]]) {
+      if (DistanceToCause[Dependent] == Unreached) {
+        DistanceToCause[Dependent] = DistanceToCause[Worklist[I]] + 1;
+        Worklist.push_back(Dependent);
+      }
+    }
+  }
+
+  for (auto [Index, N, Final] : llvm::enumerate(Members, Locals)) {
+    // Only explain the outcome by the other members if our own reasons don't
+    // already do. A self-reference never explains it.
+    if (Final.Outcome < SCCOutcome) {
+      for (const Item &I : llvm::make_filter_range(N->Items, IsInSCC)) {
+        const Edge &E = std::get<Edge>(I);
+        if (DistanceToCause[IndexOf.at(E.Target)] + 1 == DistanceToCause[Index])
+          Final.join(State{SCCOutcome, {E.makeNote(SCCOutcome)}});
+      }
+    }
+    Final.join(SCCOutcome);
+    finalize(N->Def, std::move(Final));
+  }
 }
 
 const State &SelfContainmentAnalysis::inferDefinition(const RecordDecl *Def) {

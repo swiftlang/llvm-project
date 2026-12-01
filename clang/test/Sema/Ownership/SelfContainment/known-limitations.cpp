@@ -8,16 +8,6 @@
 
 template<typename T> void derefIfNotNull(T *p) { if (p) p->deref(); }
 
-// expected-warning@+2 {{type 'String' was inferred as 'view'}}
-// expected-note@+1 {{holds unmanaged raw-pointer field 'characters'}}
-struct String { const char *characters; };
-
-struct Parser { // expected-warning {{type 'Parser' was inferred as 'view'}}
-  void deref() const { if (!--rc) delete this; }
-  mutable unsigned rc{1};
-  const String &s; // expected-note {{holds reference field 's'}}
-};
-
 struct Counted { // expected-warning {{type 'Counted' was inferred as 'self-contained'}}
   void deref() const { if (!--rc) delete this; }
   mutable unsigned rc{1};
@@ -25,11 +15,8 @@ struct Counted { // expected-warning {{type 'Counted' was inferred as 'self-cont
 
 template<typename T> struct Ref {
   ~Ref() { derefIfNotNull(m_ptr); }
-  T *m_ptr; // expected-note 2 {{holds unmanaged raw-pointer field 'm_ptr'}}
+  T *m_ptr; // expected-note {{holds unmanaged raw-pointer field 'm_ptr'}}
 };
-
-// expected-warning@+1 {{could not infer the self-containment of type 'Ref<Parser>'}} FIXME: this should be a view because Parser is a view
-template struct Ref<Parser>;
 
 // expected-warning@+1 {{could not infer the self-containment of type 'Ref<Counted>'}} FIXME: should be self-contained.
 template struct Ref<Counted>;
