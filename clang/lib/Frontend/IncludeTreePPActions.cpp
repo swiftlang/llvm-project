@@ -21,7 +21,13 @@ struct IncludeStackInfo {
   SourceLocation FileStartLoc;
   unsigned CurIncludeIndex = 0;
   unsigned CurHasIncludeCheckIndex = 0;
+  unsigned CurHasEmbedCheckIndex = 0;
 };
+
+// The include-tree stores the values of the __STDC_EMBED_* macros.
+static_assert(static_cast<int>(EmbedResult::NotFound) == 0);
+static_assert(static_cast<int>(EmbedResult::Found) == 1);
+static_assert(static_cast<int>(EmbedResult::Empty) == 2);
 
 /// Uses the info from an \p IncludeTreeRoot to resolve include directives
 /// and evaluate \p __has_include checks.
@@ -81,7 +87,59 @@ public:
 
     IncludeStackInfo &IncludeInfo = IncludeStack.back();
     unsigned Index = IncludeInfo.CurHasIncludeCheckIndex++;
-    return IncludeInfo.Tree.getCheckResult(Index);
+    return IncludeInfo.Tree.getHasIncludeResult(Index);
+  }
+
+  EmbedResult evaluateHasEmbed(Preprocessor &PP) override {
+    if (HasCASErrorOccurred)
+      return EmbedResult::NotFound;
+
+    IncludeStackInfo &IncludeInfo = IncludeStack.back();
+    unsigned Index = IncludeInfo.CurHasEmbedCheckIndex++;
+    uint8_t Result = IncludeInfo.Tree.getHasEmbedResult(Index);
+    assert(Result <= static_cast<uint8_t>(EmbedResult::Empty) && "invalid __has_embed result");
+    return static_cast<EmbedResult>(Result);
+  }
+
+  OptionalFileEntryRef
+  handleEmbedDirective(Preprocessor &PP,
+                       SourceLocation AfterDirectiveLoc) override {
+    if (HasCASErrorOccurred)
+      return std::nullopt;
+
+    IncludeStackInfo &IncludeInfo = IncludeStack.back();
+    if (IncludeInfo.CurIncludeIndex >= IncludeInfo.Tree.getNumIncludes() ||
+        IncludeInfo.Tree.getIncludeKind(IncludeInfo.CurIncludeIndex) !=
+            cas::IncludeTree::NodeKind::Embed)
+      return std::nullopt;
+
+    unsigned ExpectedOffset =
+        IncludeInfo.Tree.getIncludeOffset(IncludeInfo.CurIncludeIndex);
+    SourceLocation ExpectedLoc =
+        IncludeInfo.FileStartLoc.getLocWithOffset(ExpectedOffset);
+    if (ExpectedLoc != AfterDirectiveLoc)
+      return std::nullopt;
+
+    auto reportError = [&](llvm::Error &&E) -> OptionalFileEntryRef {
+      this->reportError(PP, std::move(E));
+      return std::nullopt;
+    };
+
+    Expected<cas::IncludeTree::Node> Node =
+        IncludeInfo.Tree.getIncludeNode(IncludeInfo.CurIncludeIndex++);
+    if (!Node)
+      return reportError(Node.takeError());
+    auto FilenameBlob = Node->getEmbedFile().getFilename();
+    if (!FilenameBlob)
+      return reportError(FilenameBlob.takeError());
+
+    // The file is in the include-tree filesystem, which provides its contents.
+    Expected<FileEntryRef> FE = PP.getFileManager().getFileRef(
+        FilenameBlob->getData(), /*OpenFile=*/true, /*CacheFailure=*/true,
+        /*IsText=*/false);
+    if (!FE)
+      return reportError(FE.takeError());
+    return *FE;
   }
 
   std::variant<std::monostate, IncludeFile, IncludeModule, SpuriousImport>
@@ -92,6 +150,11 @@ public:
 
     IncludeStackInfo &IncludeInfo = IncludeStack.back();
     if (IncludeInfo.CurIncludeIndex >= IncludeInfo.Tree.getNumIncludes())
+      return {};
+
+    // #embed is in the tree of includes, but is handled by handleEmbedDirective
+    if (IncludeInfo.Tree.getIncludeKind(IncludeInfo.CurIncludeIndex) ==
+        cas::IncludeTree::NodeKind::Embed)
       return {};
 
     unsigned ExpectedOffset =
@@ -198,6 +261,8 @@ public:
         return std::monostate{};
       return SpuriousImport{ModuleImport, std::get<IncludeFile>(IncludeTree)};
     }
+    case cas::IncludeTree::NodeKind::Embed:
+      llvm_unreachable("#embed nodes are handled by handleEmbedDirective");
     }
   }
 

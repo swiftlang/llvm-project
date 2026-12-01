@@ -115,8 +115,8 @@ TEST(IncludeTree, IncludeTreeScan) {
     ASSERT_THAT_ERROR(A1File->getFileInfo().moveInto(FI), llvm::Succeeded());
     EXPECT_EQ(FI.Filename, "." + PathSep.str() + "a1.h");
     EXPECT_EQ(FI.Contents, A1Contents);
-    EXPECT_FALSE(A1->getCheckResult(0));
-    EXPECT_TRUE(A1->getCheckResult(1));
+    EXPECT_FALSE(A1->getHasIncludeResult(0));
+    EXPECT_TRUE(A1->getHasIncludeResult(1));
 
     ASSERT_EQ(A1->getNumIncludes(), uint32_t(1));
     std::optional<IncludeTree> B1;
