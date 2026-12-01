@@ -11,7 +11,6 @@
 #include "clang-c/Dependencies.h"
 #include "clang/DirectoryWatcher/DirectoryWatcher.h"
 #include "clang/AST/Mangle.h"
-#include "clang/Basic/LangOptions.h"
 #include "clang/Basic/PathRemapper.h"
 #include "clang/Driver/CreateInvocationFromArgs.h"
 #include "clang/Frontend/ASTUnit.h"
@@ -30,6 +29,7 @@
 #include "llvm/ADT/FunctionExtras.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "clang/UnifiedSymbolResolution/USRGeneration.h"
+#include "llvm/Option/OptionsStruct.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Path.h"
@@ -49,132 +49,9 @@ using namespace llvm;
 extern "C" int indextest_core_main(int argc, const char **argv);
 extern "C" int indextest_perform_shell_execution(const char *command_line);
 
-namespace {
-
-enum class ActionType {
-  None,
-  PrintSourceSymbols,
-  PrintRecord,
-  PrintUnit,
-  PrintStoreFormatVersion,
-  AggregateAsJSON,
-  ScanDeps,
-  ScanDepsByModuleName,
-  GenerateDepsReproducer,
-  UploadCachedJob,
-  MaterializeCachedJob,
-  ReplayCachedJob,
-  PruneCAS,
-  WatchDir,
-};
-
-namespace options {
-
-static cl::OptionCategory IndexTestCoreCategory("index-test-core options");
-
-static cl::opt<ActionType>
-Action(cl::desc("Action:"), cl::init(ActionType::None),
-       cl::values(
-          clEnumValN(ActionType::PrintSourceSymbols,
-                     "print-source-symbols", "Print symbols from source"),
-          clEnumValN(ActionType::PrintRecord,
-                     "print-record", "Print record info"),
-          clEnumValN(ActionType::PrintUnit,
-                     "print-unit", "Print unit info"),
-          clEnumValN(ActionType::PrintStoreFormatVersion,
-                     "print-store-format-version", "Print store format version"),
-          clEnumValN(ActionType::AggregateAsJSON,
-                     "aggregate-json", "Aggregate index data in JSON format"),
-          clEnumValN(ActionType::ScanDeps, "scan-deps",
-                     "Get file dependencies"),
-          clEnumValN(ActionType::ScanDepsByModuleName, "scan-deps-by-mod-name",
-                     "Get file dependencies by module name alone"),
-          clEnumValN(ActionType::GenerateDepsReproducer, "gen-deps-reproducer",
-                     "Generate a reproducer for the file"),
-          clEnumValN(ActionType::UploadCachedJob, "upload-cached-job",
-                     "Upload cached compilation data to upstream CAS"),
-          clEnumValN(ActionType::MaterializeCachedJob, "materialize-cached-job",
-                     "Materialize cached compilation data from upstream CAS"),
-          clEnumValN(ActionType::ReplayCachedJob, "replay-cached-job",
-                     "Replay a cached compilation from the CAS"),
-          clEnumValN(ActionType::PruneCAS, "prune-cas", "Prune CAS data"),
-          clEnumValN(ActionType::WatchDir,
-                     "watch-dir", "Watch directory for file events")),
-       cl::cat(IndexTestCoreCategory));
-
-static cl::opt<std::string>
-OutputFile("o", cl::desc("output file"),
-           cl::cat(IndexTestCoreCategory));
-
-static cl::list<std::string>
-InputFiles(cl::Positional, cl::desc("<filename>..."));
-
-static cl::list<std::string>
-PrefixMap("index-store-prefix-map", cl::desc("<prefix=replacement>..."));
-
-static cl::extrahelp MoreHelp(
-  "\nAdd \"-- <compiler arguments>\" at the end to setup the compiler "
-  "invocation\n"
-);
-
-static cl::opt<bool>
-DumpModuleImports("dump-imported-module-files",
-               cl::desc("Print symbols and input files from imported modules"));
-
-static cl::opt<bool>
-IncludeLocals("include-locals", cl::desc("Print local symbols"));
-
-static cl::opt<bool> IgnoreMacros("ignore-macros",
-                                  cl::desc("Skip indexing macros"));
-
-static cl::opt<std::string>
-ModuleFilePath("module-file",
-               cl::desc("Path to module file to print symbols from"));
-static cl::opt<std::string>
-  ModuleFormat("fmodule-format", cl::init("raw"),
-        cl::desc("Container format for clang modules and PCH, 'raw' or 'obj'"));
-
-static cl::opt<std::string>
-FilePathAndRange("filepath",
-               cl::desc("File path that can optionally include a line range"));
-
-static cl::opt<std::string>
-    ModuleName("module-name", cl::desc("name of the module, of which we are "
-                                       "getting file and module dependencies"));
-
-static cl::opt<std::string>
-    OutputDir("output-dir", cl::desc("directory for module output files "
-                                     "(defaults 'module-outputs')"));
-static cl::opt<bool>
-    SerializeDiags("serialize-diagnostics",
-                   cl::desc("module builds should serialize diagnostics"));
-static cl::opt<bool>
-    DependencyFile("dependency-file",
-                   cl::desc("module builds should write dependency files"));
-static cl::list<std::string> DependencyTargets(
-    "dependency-target",
-    cl::desc("module builds should use the given dependency target(s)"));
-static llvm::cl::opt<std::string>
-    CASPath("cas-path", llvm::cl::desc("Path for on-disk CAS/cache."));
-static llvm::cl::opt<std::string>
-    CASPluginPath("fcas-plugin-path", llvm::cl::desc("Path for CAS plugin"));
-static cl::list<std::string> CASPluginOpts("fcas-plugin-option",
-                                           cl::desc("Plugin CAS Options"));
-static llvm::cl::opt<std::string>
-    WorkingDir("working-dir", llvm::cl::desc("Path for working directory"));
-static cl::opt<bool> TestCASCancellation(
-    "test-cas-cancellation",
-    cl::desc(
-        "perform extra CAS API invocation and cancel it for testing purposes"));
-static cl::opt<bool> OptimizeCWD(
-    "optimize-cwd",
-    cl::desc(
-        "instruct the scanner to ignore current working directory if safe."));
-static cl::list<std::string> InvalidatedPaths(
-    "invalidated-path",
-    cl::desc("report the given path as changed since the last scan"));
-} // namespace options
-} // anonymous namespace
+#define OPTIONS_STRUCT_DECL
+#define OPTIONS_STRUCT_DEFS
+#include "Opts.inc"
 
 static void printSymbolInfo(SymbolInfo SymInfo, raw_ostream &OS);
 static void printSymbolNameAndUSR(const Decl *D, ASTContext &Ctx,
@@ -725,7 +602,8 @@ static void printSymbolNameAndUSR(const clang::Module *Mod, raw_ostream &OS) {
 
 static int scanDeps(ArrayRef<const char *> Args, std::string WorkingDirectory,
                     bool SerializeDiags, bool DependencyFile,
-                    ArrayRef<std::string> DepTargets, std::string OutputPath,
+                    ArrayRef<StringRef> DepTargets, std::string OutputPath,
+                    bool OptimizeCWD, ArrayRef<StringRef> InvalidatedPaths,
                     CXCASDatabases DBs,
                     std::optional<std::string> ModuleName = std::nullopt) {
   CXDependencyScannerServiceOptions Opts =
@@ -736,7 +614,7 @@ static int scanDeps(ArrayRef<const char *> Args, std::string WorkingDirectory,
   clang_experimental_DependencyScannerServiceOptions_setDependencyMode(
       Opts, CXDependencyMode_Full);
 
-  if (options::OptimizeCWD)
+  if (OptimizeCWD)
     clang_experimental_DependencyScannerServiceOptions_setCWDOptimization(Opts,
                                                                           1);
 
@@ -746,9 +624,11 @@ static int scanDeps(ArrayRef<const char *> Args, std::string WorkingDirectory,
 
   CXDependencyScannerService Service =
       clang_experimental_DependencyScannerService_create_v1(Opts);
-  if (!options::InvalidatedPaths.empty()) {
+  if (!InvalidatedPaths.empty()) {
+    std::vector<std::string> Paths(InvalidatedPaths.begin(),
+                                   InvalidatedPaths.end());
     SmallVector<const char *> CPaths;
-    for (const std::string &Path : options::InvalidatedPaths)
+    for (const std::string &Path : Paths)
       CPaths.push_back(Path.c_str());
     clang_experimental_DependencyScannerService_addInvalidatedPaths(
         Service, CPaths.data(), CPaths.size());
@@ -1005,7 +885,8 @@ static int generateDepsReproducer(ArrayRef<const char *> Args,
   return (ExitCode == CXError_Success) ? 0 : 1;
 }
 
-static int uploadCachedJob(std::string CacheKey, CXCASDatabases DBs) {
+static int uploadCachedJob(std::string CacheKey, CXCASDatabases DBs,
+                           bool TestCancellation) {
   CXError Err = nullptr;
   CXCASCachedCompilation CComp = clang_experimental_cas_getCachedCompilation(
       DBs, CacheKey.c_str(), /*Globally*/ false, &Err);
@@ -1047,7 +928,7 @@ static int uploadCachedJob(std::string CacheKey, CXCASDatabases DBs) {
     return false;
   };
 
-  if (options::TestCASCancellation) {
+  if (TestCancellation) {
     // Cancel an invocation for testing purposes.
     if (invokeMakeGlobal(/*Cancel=*/true))
       return 1;
@@ -1058,7 +939,8 @@ static int uploadCachedJob(std::string CacheKey, CXCASDatabases DBs) {
   return 0;
 }
 
-static int materializeCachedJob(std::string CacheKey, CXCASDatabases DBs) {
+static int materializeCachedJob(std::string CacheKey, CXCASDatabases DBs,
+                                bool TestCancellation) {
   /// \returns true of an error occurred.
   auto invokeGetCachedCompilation =
       [&](bool Cancel, CXCASCachedCompilation &OutComp) -> bool {
@@ -1109,7 +991,7 @@ static int materializeCachedJob(std::string CacheKey, CXCASDatabases DBs) {
       clang_experimental_cas_CachedCompilation_dispose(CComp);
   });
 
-  if (options::TestCASCancellation) {
+  if (TestCancellation) {
     // Cancel an invocation for testing purposes.
     if (invokeGetCachedCompilation(/*Cancel=*/true, CComp))
       return 1;
@@ -1176,7 +1058,7 @@ static int materializeCachedJob(std::string CacheKey, CXCASDatabases DBs) {
         clang_experimental_cas_CASObject_dispose(CASObj);
     });
 
-    if (options::TestCASCancellation) {
+    if (TestCancellation) {
       // Cancel an invocation for testing purposes.
       if (invokeLoadObject(/*Cancel=*/true, CASObj))
         return 1;
@@ -1471,94 +1353,114 @@ int indextest_core_main(int argc, const char **argv) {
     argc = DoubleDash - argv;
   }
 
-  cl::HideUnrelatedOptions(options::IndexTestCoreCategory);
-  cl::ParseCommandLineOptions(argc, argv, "index-test-core");
+  BumpPtrAllocator Alloc;
+  IndexTestCoreOptions Opts;
+  SmallVector<StringRef, 0> Inputs;
+  if (Error E = opt::parseToolArgs(Opts, argc, argv, Alloc, Inputs)) {
+    errs() << "error: " << toString(std::move(E)) << '\n';
+    return 1;
+  }
+  if (Opts.help) {
+    IndexTestCoreOptions::optTable().printHelp(
+        outs(), "c-index-test core [options] <filename>...", "index-test-core");
+    outs() << "\nAdd \"-- <compiler arguments>\" at the end to setup the "
+              "compiler invocation\n";
+    return 0;
+  }
 
-  if (options::Action == ActionType::None) {
+  unsigned NumActions =
+      Opts.print_source_symbols + Opts.print_record + Opts.print_unit +
+      Opts.print_store_format_version + Opts.aggregate_json + Opts.scan_deps +
+      Opts.scan_deps_by_mod_name + Opts.gen_deps_reproducer +
+      Opts.upload_cached_job + Opts.materialize_cached_job +
+      Opts.replay_cached_job + Opts.prune_cas + Opts.watch_dir;
+  if (NumActions == 0) {
     errs() << "error: action required; pass '-help' for options\n";
+    return 1;
+  }
+  if (NumActions > 1) {
+    errs() << "error: only one action may be given\n";
     return 1;
   }
 
   PathRemapper PathRemapper;
-  for (const auto &Mapping : options::PrefixMap) {
-    llvm::StringRef MappingRef(Mapping);
-    if (!MappingRef.contains('=')) {
+  for (StringRef Mapping : Opts.index_store_prefix_map) {
+    if (!Mapping.contains('=')) {
       errs() << "error: prefix map argument should be of form prefix=value,"
-             << " but got: " << MappingRef << "\n";
+             << " but got: " << Mapping << "\n";
       return 1;
     }
-    auto Split = MappingRef.split('=');
+    auto Split = Mapping.split('=');
     PathRemapper.addMapping(Split.first, Split.second);
   }
 
-  if (options::Action == ActionType::PrintSourceSymbols) {
-    if (!options::ModuleFilePath.empty()) {
-      return printSourceSymbolsFromModule(options::ModuleFilePath,
-                                          options::ModuleFormat);
-    }
+  if (Opts.print_source_symbols) {
+    if (!Opts.module_file.empty())
+      return printSourceSymbolsFromModule(Opts.module_file,
+                                          Opts.fmodule_format);
     if (CompArgs.empty()) {
       errs() << "error: missing compiler args; pass '-- <compiler arguments>'\n";
       return 1;
     }
     return printSourceSymbols(Executable.c_str(), CompArgs,
-                              options::DumpModuleImports,
-                              options::IncludeLocals, options::IgnoreMacros);
+                              Opts.dump_imported_module_files,
+                              Opts.include_locals, Opts.ignore_macros);
   }
 
-  if (options::Action == ActionType::PrintRecord) {
-    if (!options::FilePathAndRange.empty()) {
+  if (Opts.print_record) {
+    if (!Opts.filepath.empty()) {
       std::string filepath;
       std::optional<unsigned> lineStart;
       unsigned lineCount;
-      if (deconstructPathAndRange(options::FilePathAndRange,
-                                  filepath, lineStart, lineCount))
+      if (deconstructPathAndRange(Opts.filepath, filepath, lineStart,
+                                  lineCount))
         return 1;
 
-      if (options::InputFiles.empty()) {
+      if (Inputs.empty()) {
         errs() << "error: missing index store path\n";
         return 1;
       }
-      return printStoreFileRecord(options::InputFiles[0], filepath, lineStart,
-                                  lineCount, PathRemapper, outs());
+      return printStoreFileRecord(Inputs[0], filepath, lineStart, lineCount,
+                                  PathRemapper, outs());
     }
 
-    if (options::InputFiles.empty()) {
+    if (Inputs.empty()) {
       errs() << "error: missing input file or directory\n";
       return 1;
     }
 
-    if (sys::fs::is_directory(options::InputFiles[0]))
-      return printStoreRecords(options::InputFiles[0], PathRemapper, outs());
+    if (sys::fs::is_directory(Inputs[0]))
+      return printStoreRecords(Inputs[0], PathRemapper, outs());
     else
-      return printRecord(options::InputFiles[0], outs());
+      return printRecord(Inputs[0], outs());
   }
 
-  if (options::Action == ActionType::PrintUnit) {
-    if (options::InputFiles.empty()) {
+  if (Opts.print_unit) {
+    if (Inputs.empty()) {
       errs() << "error: missing input file or directory\n";
       return 1;
     }
 
-    if (sys::fs::is_directory(options::InputFiles[0]))
-      return printStoreUnits(options::InputFiles[0], PathRemapper, outs());
+    if (sys::fs::is_directory(Inputs[0]))
+      return printStoreUnits(Inputs[0], PathRemapper, outs());
     else
-      return printUnit(options::InputFiles[0], PathRemapper, outs());
+      return printUnit(Inputs[0], PathRemapper, outs());
   }
 
-  if (options::Action == ActionType::PrintStoreFormatVersion) {
+  if (Opts.print_store_format_version) {
     outs() << indexstore::IndexStore::formatVersion() << '\n';
   }
 
-  if (options::Action == ActionType::AggregateAsJSON) {
-    if (options::InputFiles.empty()) {
+  if (Opts.aggregate_json) {
+    if (Inputs.empty()) {
       errs() << "error: missing input data store directory\n";
       return 1;
     }
-    StringRef storePath = options::InputFiles[0];
-    if (options::OutputFile.empty())
+    StringRef storePath = Inputs[0];
+    if (Opts.o.empty())
       return aggregateDataAsJSON(storePath, PathRemapper, outs());
     std::error_code EC;
-    raw_fd_ostream OS(options::OutputFile, EC, llvm::sys::fs::OF_None);
+    raw_fd_ostream OS(Opts.o, EC, llvm::sys::fs::OF_None);
     if (EC) {
       errs() << "failed to open output file: " << EC.message() << '\n';
       return 1;
@@ -1566,9 +1468,9 @@ int indextest_core_main(int argc, const char **argv) {
     return aggregateDataAsJSON(storePath, PathRemapper, OS);
   }
 
-  std::optional<std::string> CASPath = options::CASPath.empty()
-                                      ? std::nullopt
-                                      : std::optional<std::string>(options::CASPath);
+  std::optional<std::string> CASPath =
+      Opts.cas_path.empty() ? std::nullopt
+                            : std::optional<std::string>(Opts.cas_path.str());
 
   CXCASOptions CASOpts = nullptr;
   CXCASDatabases DBs = nullptr;
@@ -1584,11 +1486,11 @@ int indextest_core_main(int argc, const char **argv) {
   if (CASPath) {
     CASOpts = clang_experimental_cas_Options_create();
     clang_experimental_cas_Options_setOnDiskPath(CASOpts, CASPath->c_str());
-    if (!options::CASPluginPath.empty())
+    if (!Opts.fcas_plugin_path.empty())
       clang_experimental_cas_Options_setPluginPath(
-          CASOpts, options::CASPluginPath.c_str());
-    for (const auto &PluginOpt : options::CASPluginOpts) {
-      auto [Name, Val] = StringRef(PluginOpt).split('=');
+          CASOpts, Opts.fcas_plugin_path.str().c_str());
+    for (StringRef PluginOpt : Opts.fcas_plugin_option) {
+      auto [Name, Val] = PluginOpt.split('=');
       std::string NameStr(Name);
       std::string ValStr(Val);
       clang_experimental_cas_Options_setPluginOption(CASOpts, NameStr.c_str(),
@@ -1604,42 +1506,45 @@ int indextest_core_main(int argc, const char **argv) {
     }
   }
 
-  if (options::Action == ActionType::ScanDeps) {
-    if (options::WorkingDir.empty()) {
+  if (Opts.scan_deps) {
+    if (Opts.working_dir.empty()) {
       errs() << "error: missing -working-dir\n";
       return 1;
     }
-    return scanDeps(CompArgs, options::WorkingDir, options::SerializeDiags,
-                    options::DependencyFile, options::DependencyTargets,
-                    options::OutputDir, DBs);
+    return scanDeps(CompArgs, Opts.working_dir.str(),
+                    Opts.serialize_diagnostics, Opts.dependency_file,
+                    Opts.dependency_target, Opts.output_dir.str(),
+                    Opts.optimize_cwd, Opts.invalidated_path, DBs);
   }
 
-  if (options::Action == ActionType::ScanDepsByModuleName) {
-    // InputFiles should be set to the working directory name.
-    if (options::WorkingDir.empty()) {
+  if (Opts.scan_deps_by_mod_name) {
+    // Inputs should be set to the working directory name.
+    if (Opts.working_dir.empty()) {
       errs() << "error: missing -working-dir\n";
       return 1;
     }
-    if (options::ModuleName.empty()) {
+    if (Opts.module_name.empty()) {
       errs() << "error: missing module name\n";
       return 1;
     }
-    return scanDeps(CompArgs, options::WorkingDir, options::SerializeDiags,
-                    options::DependencyFile, options::DependencyTargets,
-                    options::OutputDir, DBs, options::ModuleName);
+    return scanDeps(CompArgs, Opts.working_dir.str(),
+                    Opts.serialize_diagnostics, Opts.dependency_file,
+                    Opts.dependency_target, Opts.output_dir.str(),
+                    Opts.optimize_cwd, Opts.invalidated_path, DBs,
+                    Opts.module_name.str());
   }
 
-  if (options::Action == ActionType::GenerateDepsReproducer) {
-    if (options::WorkingDir.empty()) {
+  if (Opts.gen_deps_reproducer) {
+    if (Opts.working_dir.empty()) {
       errs() << "error: missing -working-dir\n";
       return 1;
     }
-    return generateDepsReproducer(CompArgs, options::WorkingDir,
-                                  options::OutputFile, DBs);
+    return generateDepsReproducer(CompArgs, Opts.working_dir.str(),
+                                  Opts.o.str(), DBs);
   }
 
-  if (options::Action == ActionType::UploadCachedJob) {
-    if (options::InputFiles.empty()) {
+  if (Opts.upload_cached_job) {
+    if (Inputs.empty()) {
       errs() << "error: missing cache key\n";
       return 1;
     }
@@ -1647,11 +1552,11 @@ int indextest_core_main(int argc, const char **argv) {
       errs() << "error: CAS was not configured\n";
       return 1;
     }
-    return uploadCachedJob(options::InputFiles[0], DBs);
+    return uploadCachedJob(Inputs[0].str(), DBs, Opts.test_cas_cancellation);
   }
 
-  if (options::Action == ActionType::MaterializeCachedJob) {
-    if (options::InputFiles.empty()) {
+  if (Opts.materialize_cached_job) {
+    if (Inputs.empty()) {
       errs() << "error: missing cache key\n";
       return 1;
     }
@@ -1659,11 +1564,12 @@ int indextest_core_main(int argc, const char **argv) {
       errs() << "error: CAS was not configured\n";
       return 1;
     }
-    return materializeCachedJob(options::InputFiles[0], DBs);
+    return materializeCachedJob(Inputs[0].str(), DBs,
+                                Opts.test_cas_cancellation);
   }
 
-  if (options::Action == ActionType::ReplayCachedJob) {
-    if (options::InputFiles.empty()) {
+  if (Opts.replay_cached_job) {
+    if (Inputs.empty()) {
       errs() << "error: missing cache key\n";
       return 1;
     }
@@ -1671,17 +1577,17 @@ int indextest_core_main(int argc, const char **argv) {
       errs() << "error: CAS was not configured\n";
       return 1;
     }
-    return replayCachedJob(CompArgs, options::WorkingDir,
-                           options::InputFiles[0], DBs);
+    return replayCachedJob(CompArgs, Opts.working_dir.str(), Inputs[0].str(),
+                           DBs);
   }
 
-  if (options::Action == ActionType::PruneCAS) {
-    if (options::InputFiles.empty()) {
+  if (Opts.prune_cas) {
+    if (Inputs.empty()) {
       errs() << "error: missing size limit\n";
       return 1;
     }
     int64_t Limit;
-    if (StringRef(options::InputFiles[0]).getAsInteger(10, Limit)) {
+    if (Inputs[0].getAsInteger(10, Limit)) {
       errs() << "error: size limit not an integer\n";
       return 1;
     }
@@ -1692,12 +1598,12 @@ int indextest_core_main(int argc, const char **argv) {
     return pruneCAS(Limit, DBs);
   }
 
-  if (options::Action == ActionType::WatchDir) {
-    if (options::InputFiles.empty()) {
+  if (Opts.watch_dir) {
+    if (Inputs.empty()) {
       errs() << "error: missing directory path\n";
       return 1;
     }
-    return watchDirectory(options::InputFiles[0]);
+    return watchDirectory(Inputs[0]);
   }
 
   return 0;

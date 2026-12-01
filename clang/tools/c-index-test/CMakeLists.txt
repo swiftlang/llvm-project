@@ -1,13 +1,21 @@
 include(CheckIncludeFiles)
 
 set(LLVM_LINK_COMPONENTS
+  Option
   support
 )
+
+set(LLVM_TARGET_DEFINITIONS Opts.td)
+llvm_tablegen(Opts.inc -gen-opt-parser-defs)
+add_public_tablegen_target(CIndexTestOptsTableGen)
 
 add_clang_executable(c-index-test
   c-index-test.c
   core_main.cpp
   JSONAggregation.cpp
+
+  DEPENDS
+  CIndexTestOptsTableGen
   )
 
 set(INDEXSTORE_LIB)
