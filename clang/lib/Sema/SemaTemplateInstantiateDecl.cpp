@@ -183,6 +183,28 @@ static void instantiateDependentAlignValueAttr(
     S.AddAlignValueAttr(New, *Aligned, Result.getAs<Expr>());
 }
 
+// Substitutes the optional pointee type of gsl::Pointer/gsl::Owner. Without a
+// pointee type there is nothing to substitute, so the attribute is cloned.
+template <typename AttrT>
+static void instantiateDependentGslAttr(
+    Sema &S, const MultiLevelTemplateArgumentList &TemplateArgs,
+    const AttrT *A, Decl *New) {
+  if (New->hasAttr<AttrT>())
+    return;
+  TypeSourceInfo *TSI = A->getDerefTypeLoc();
+  if (!TSI) {
+    New->addAttr(A->clone(S.Context));
+    return;
+  }
+  TSI = S.SubstType(TSI, TemplateArgs, A->getLocation(), DeclarationName());
+  if (!TSI)
+    return;
+  auto *NewA = ::new (S.Context) AttrT(S.Context, *A, TSI);
+  NewA->setImplicit(A->isImplicit());
+  NewA->setInherited(A->isInherited());
+  New->addAttr(NewA);
+}
+
 static void instantiateDependentAllocAlignAttr(
     Sema &S, const MultiLevelTemplateArgumentList &TemplateArgs,
     const AllocAlignAttr *Align, Decl *New) {
@@ -1125,14 +1147,12 @@ void Sema::InstantiateAttrs(const MultiLevelTemplateArgumentList &TemplateArgs,
     }
 
     if (auto *A = dyn_cast<PointerAttr>(TmplAttr)) {
-      if (!New->hasAttr<PointerAttr>())
-        New->addAttr(A->clone(Context));
+      instantiateDependentGslAttr(*this, TemplateArgs, A, New);
       continue;
     }
 
     if (auto *A = dyn_cast<OwnerAttr>(TmplAttr)) {
-      if (!New->hasAttr<OwnerAttr>())
-        New->addAttr(A->clone(Context));
+      instantiateDependentGslAttr(*this, TemplateArgs, A, New);
       continue;
     }
 
