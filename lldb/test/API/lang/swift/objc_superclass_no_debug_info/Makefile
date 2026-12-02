@@ -9,9 +9,9 @@ SWIFTFLAGS_EXTRAS = -I$(BUILDDIR) -I$(SRCDIR) -Xcc -fmodule-map-file=$(SRCDIR)/m
 
 libMyObjCBase.dylib: $(SRCDIR)/MyObjCBase.m $(SRCDIR)/MyObjCBase.h \
                      $(call tool_prereq,$(CC))
-	$(CC) -isysroot "$(SDKROOT)" -g0 -c $(SRCDIR)/MyObjCBase.m \
+	$(CC) $(ARCH_CFLAGS) -isysroot "$(SDKROOT)" -g0 -c $(SRCDIR)/MyObjCBase.m \
 		-o $(BUILDDIR)/MyObjCBase.o
-	$(CC) -isysroot "$(SDKROOT)" -dynamiclib -lobjc \
+	$(CC) $(ARCH_CFLAGS) -isysroot "$(SDKROOT)" -dynamiclib -lobjc \
 		-install_name @executable_path/libMyObjCBase.dylib \
 		$(BUILDDIR)/MyObjCBase.o \
 		-o $(BUILDDIR)/libMyObjCBase.dylib
