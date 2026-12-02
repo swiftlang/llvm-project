@@ -16,6 +16,7 @@
 #include "clang/AST/Decl.h"
 #include "clang/Analysis/Analyses/LifetimeSafety/LifetimeStats.h"
 #include "clang/Sema/ScopeInfo.h"
+#include "llvm/ADT/DenseSet.h"
 #include <memory>
 
 namespace clang {
@@ -121,11 +122,22 @@ private:
   /// The records collected for DirectViewInference, created on first use.
   std::unique_ptr<lifetimes::DirectViewInference> DirectViewInferenceInstance;
 
+  /// The 'T*&' parameters, by location and level, already reported as escaping.
+  llvm::DenseSet<std::pair<SourceLocation::UIntTy, unsigned>> PtrRefParamEscapes;
+
   /// @}
 
 public:
   AnalysisBasedWarnings(Sema &s);
   ~AnalysisBasedWarnings();
+
+  /// \return true the first time the parameter at \p Loc is reported as
+  /// escaping at the level \p IsReferent; template instantiations share Loc.
+  bool markPtrRefParamEscapeReported(SourceLocation Loc, bool IsReferent) {
+    return PtrRefParamEscapes
+        .insert({Loc.getRawEncoding(), unsigned(IsReferent)})
+        .second;
+  }
 
   void IssueWarnings(Policy P, FunctionScopeInfo *fscope,
                      const Decl *D, QualType BlockType);

@@ -23,6 +23,7 @@
 #include "clang/AST/Decl.h"
 #include "clang/Analysis/Analyses/LifetimeSafety/Facts.h"
 #include "clang/Analysis/Analyses/LifetimeSafety/LifetimeStats.h"
+#include "clang/Analysis/Analyses/LifetimeSafety/LifetimeSummary.h"
 #include "clang/Analysis/Analyses/LifetimeSafety/LiveOrigins.h"
 #include "clang/Analysis/Analyses/LifetimeSafety/LoanPropagation.h"
 #include "clang/Analysis/Analyses/LifetimeSafety/MovedLoans.h"
@@ -162,6 +163,20 @@ public:
   // [[clang::lifetime_capture_by_this]].
   virtual void reportNoescapeViolation(const ParmVarDecl *ParmWithNoescape,
                                        const CXXMethodDecl *EscapeMethod) {}
+
+  // Report that what the 'T*&' parameter \p PVD gives access to escapes at
+  // \p L: Level::Value is the referenced pointer itself, Level::ReferentValue
+  // is the object that pointer points to. One function per kind of sink.
+  virtual void reportPtrRefParamEscapeViaReturn(const ParmVarDecl *PVD, Level L,
+                                                const Expr *ReturnExpr) {}
+  virtual void reportPtrRefParamEscapeToField(const ParmVarDecl *PVD, Level L,
+                                              const FieldDecl *Field) {}
+  virtual void reportPtrRefParamEscapeToGlobal(const ParmVarDecl *PVD, Level L,
+                                               const VarDecl *Global) {}
+  virtual void reportPtrRefParamEscapeToObject(const ParmVarDecl *PVD, Level L,
+                                               const CXXMethodDecl *Method) {}
+  virtual void reportPtrRefParamEscapeToParam(const ParmVarDecl *PVD, Level L,
+                                              const ParmVarDecl *OtherParam) {}
 
   // Reports misuse of [[clang::lifetimebound]] when parameter doesn't escape
   // through return.

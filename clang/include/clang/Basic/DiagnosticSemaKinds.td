@@ -11387,6 +11387,14 @@ def remark_interop_direct_view
       InGroup<InteropTypeInferenceDirectView>,
       DefaultIgnore;
 
+def remark_interop_ptr_ref_param_escape
+    : Remark<"%select{the pointer referenced by|the object pointed to by the "
+             "pointer referenced by}1 parameter %0 escapes "
+             "%select{through return|to field %3|to global %3|to the object|"
+             "to parameter %3}2">,
+      InGroup<InteropTypeInferencePointerParamEscape>,
+      DefaultIgnore;
+
 def warn_interop_gsl_pointer_not_direct_view
     : Warning<"%0 is annotated 'gsl::Pointer' but is not inferred to be a "
               "direct view type">,

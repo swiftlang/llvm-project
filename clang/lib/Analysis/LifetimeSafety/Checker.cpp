@@ -128,6 +128,8 @@ private:
   llvm::DenseMap<LeveledParamOrThis, FieldSet> LifetimeBoundSumAsserts;
   // The parameters whose loans reach any escape sink, moved or not.
   llvm::DenseSet<const ParmVarDecl *> MayEscapeParams;
+  // The 'T*&' parameters, at a level, that already got an escape report.
+  llvm::DenseSet<LeveledParamOrThis> PtrRefParamEscapeReported;
   // The loans of parameters and 'this' at function entry and exit, to find
   // what captures them.
   struct PrePostParamLoans {
@@ -192,8 +194,10 @@ public:
           checkExpiry(EF);
         else if (const auto *IOF = F->getAs<InvalidateOriginFact>())
           checkInvalidation(IOF);
-        else if (const auto *OEF = F->getAs<OriginEscapesFact>())
+        else if (const auto *OEF = F->getAs<OriginEscapesFact>()) {
           checkAnnotations(OEF);
+          checkSinkSites(OEF);
+        }
         if (SummaryBuilder) {
           recordParamLoans(F);
           if (const auto *IOF = F->getAs<InvalidateOriginFact>())
@@ -341,6 +345,46 @@ public:
         CheckImplicitThis(MD);
       else if (const auto *Field = PB->getFieldDecl())
         CheckField(Field);
+    }
+  }
+
+  /// Reports the first sink that each level of a 'T*&' parameter, i.e., its
+  /// placeholder loans `$p` and `$p.*`, escapes through.
+  void checkSinkSites(const OriginEscapesFact *OEF) {
+    if (!SemaHelper || SummaryBuilder)
+      return;
+    auto MovedAtEscape = MovedLoans.getMovedLoans(OEF);
+    const auto *ParamEsc = dyn_cast<ParamEscapeFact>(OEF);
+    for (LoanID LID :
+         LoanPropagation.getLoans(OEF->getEscapedOriginID(), OEF)) {
+      const Loan *L = FactMgr.getLoanMgr().getLoan(LID);
+      const PlaceholderBase *PB = L->getAccessPath().getAsPlaceholderBase();
+      if (!PB || !PB->getParmVarDecl() || MovedAtEscape.lookup(LID))
+        continue;
+      const ParmVarDecl *PVD = PB->getParmVarDecl();
+      if (!isRefToPointerLike(PVD->getType()))
+        continue;
+      LeveledParamOrThis Key = getLeveledParamOrThisFromLoan(*L);
+      // `p`'s own inner origin holds `$p.*` at exit.
+      if ((ParamEsc && ParamEsc->getParam() == PVD) ||
+          !PtrRefParamEscapeReported.insert(Key).second)
+        continue;
+      Level Lvl = Key.second;
+      if (const auto *RetEsc = dyn_cast<ReturnEscapeFact>(OEF))
+        SemaHelper->reportPtrRefParamEscapeViaReturn(PVD, Lvl,
+                                                     RetEsc->getReturnExpr());
+      else if (const auto *FieldEsc = dyn_cast<FieldEscapeFact>(OEF))
+        SemaHelper->reportPtrRefParamEscapeToField(PVD, Lvl,
+                                                   FieldEsc->getFieldDecl());
+      else if (const auto *GlobalEsc = dyn_cast<GlobalEscapeFact>(OEF))
+        SemaHelper->reportPtrRefParamEscapeToGlobal(PVD, Lvl,
+                                                    GlobalEsc->getGlobal());
+      else if (isa<ThisEscapeFact>(OEF))
+        SemaHelper->reportPtrRefParamEscapeToObject(PVD, Lvl,
+                                                    cast<CXXMethodDecl>(FD));
+      else
+        SemaHelper->reportPtrRefParamEscapeToParam(PVD, Lvl,
+                                                   ParamEsc->getParam());
     }
   }
 

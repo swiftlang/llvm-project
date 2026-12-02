@@ -153,7 +153,10 @@ inline bool IsLifetimeSafetyEnabled(Sema &S, const Decl *D) {
          ShouldCheckInapplicableLifetimebound(S, D) ||
          ShouldCheckFieldOriginEscape(S, D) ||
          ShouldCheckDestructorUses(S, D) ||
-         ShouldSuggestLifetimeAnnotations(S, D);
+         ShouldSuggestLifetimeAnnotations(S, D) ||
+         IsDiagEnabledExcludingWeverything(
+             S.getDiagnostics(), diag::remark_interop_ptr_ref_param_escape,
+             D->getBeginLoc());
 }
 
 inline LifetimeSafetyOpts GetLifetimeSafetyOpts(Sema &S, const Decl *D) {
@@ -695,6 +698,49 @@ public:
            diag::note_lifetime_safety_escapes_to_object_here);
   }
 
+  void reportPtrRefParamEscapeViaReturn(const ParmVarDecl *PVD, Level L,
+                                        const Expr *ReturnExpr) override {
+    if (!emitPtrRefParamEscape(PVD, L, /*Sink=*/0, PVD))
+      return;
+    S.Diag(ReturnExpr->getBeginLoc(),
+           diag::note_lifetime_safety_suggestion_returned_here)
+        << ReturnExpr->getSourceRange();
+  }
+
+  void reportPtrRefParamEscapeToField(const ParmVarDecl *PVD, Level L,
+                                      const FieldDecl *Field) override {
+    if (!emitPtrRefParamEscape(PVD, L, /*Sink=*/1, Field))
+      return;
+    S.Diag(Field->getLocation(),
+           diag::note_lifetime_safety_escapes_to_field_here);
+  }
+
+  void reportPtrRefParamEscapeToGlobal(const ParmVarDecl *PVD, Level L,
+                                       const VarDecl *Global) override {
+    if (!emitPtrRefParamEscape(PVD, L, /*Sink=*/2, Global))
+      return;
+    S.Diag(Global->getLocation(),
+           Global->isStaticLocal() || Global->isStaticDataMember()
+               ? diag::note_lifetime_safety_escapes_to_static_storage_here
+               : diag::note_lifetime_safety_escapes_to_global_here);
+  }
+
+  void reportPtrRefParamEscapeToObject(const ParmVarDecl *PVD, Level L,
+                                       const CXXMethodDecl *Method) override {
+    if (!emitPtrRefParamEscape(PVD, L, /*Sink=*/3, PVD))
+      return;
+    S.Diag(Method->getLocation(),
+           diag::note_lifetime_safety_escapes_to_object_here);
+  }
+
+  void reportPtrRefParamEscapeToParam(const ParmVarDecl *PVD, Level L,
+                                      const ParmVarDecl *OtherParam) override {
+    if (!emitPtrRefParamEscape(PVD, L, /*Sink=*/4, OtherParam))
+      return;
+    S.Diag(OtherParam->getLocation(),
+           diag::note_lifetime_safety_escapes_to_param_here);
+  }
+
   void addLifetimeBoundToImplicitThis(const CXXMethodDecl *MD) override {
     S.addLifetimeBoundToImplicitThis(const_cast<CXXMethodDecl *>(MD));
   }
@@ -917,6 +963,24 @@ private:
                                          SourceLocation Loc) const {
     const DiagnosticsEngine &Diags = S.getDiagnostics();
     return clang::IsDiagEnabledExcludingWeverything(Diags, DiagID, Loc);
+  }
+
+  /// Emits the remark that \p PVD escapes at level \p L. \p Sink is the kind
+  /// of the sink (argument %2 of the remark) and \p SinkDecl names it (%3).
+  /// \return false if the remark is not enabled.
+  bool emitPtrRefParamEscape(const ParmVarDecl *PVD, Level L, unsigned Sink,
+                             const NamedDecl *SinkDecl) {
+    unsigned DiagID = diag::remark_interop_ptr_ref_param_escape;
+    if (!IsDiagEnabledExcludingWeverything(DiagID, PVD->getBeginLoc()))
+      return false;
+    bool IsReferent = L == Level::ReferentValue;
+    if (!S.AnalysisWarnings.markPtrRefParamEscapeReported(PVD->getBeginLoc(),
+                                                          IsReferent))
+      return false;
+    S.Diag(PVD->getBeginLoc(), DiagID)
+        << PVD << IsReferent << Sink << SinkDecl
+        << PVD->getSourceRange();
+    return true;
   }
 
   std::string getDiagSubjectDescription(const ValueDecl *VD) {

@@ -839,6 +839,13 @@ Explains why interop type inference does not infer a C++ record type to be a dir
   }];
 }
 
+def InteropTypeInferencePointerParamEscape
+    : DiagGroup<"interop-type-inference-pointer-param-escape"> {
+  code Documentation = [{
+Reports where a C++ reference-to-pointer parameter (`T*&`) escapes, at the level of the referenced pointer or of the object it points to: through return, to a field, to a global, to the object, or to another parameter.
+  }];
+}
+
 def InteropTypeInferenceContradictsExistingAttributes
     : DiagGroup<"interop-type-inference-contradicts-existing-attributes"> {
   code Documentation = [{
