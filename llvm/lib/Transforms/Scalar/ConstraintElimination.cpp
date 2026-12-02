@@ -507,6 +507,13 @@ public:
 
   bool doesHold(CmpInst::Predicate Pred, Value *A, Value *B);
 
+  /// Returns the result of \p Solve. If it does not return a value, retries
+  /// after adding A == decompose(A) and B == decompose(B) to the system of \p
+  /// C, if needed, and removes them afterwards.
+  std::optional<bool>
+  tryWithLinkRows(Value *A, Value *B, const ConstraintTy &C,
+                  function_ref<std::optional<bool>()> Solve);
+
   /// Returns true if \p V is known to be non-negative, either because the
   /// signed system implies it or because ValueTracking can prove it.
   bool isKnownNonNegative(Value *V);
@@ -875,14 +882,30 @@ static Decomposition decompose(Value *V, ConstraintInfo &Info, bool IsSigned,
 static Decomposition decomposeImpl(Value *V, ConstraintInfo &Info,
                                    bool IsSigned, State &State) {
   auto MergeResults = [&Info, IsSigned,
-                       &State](Value *A, Value *B,
+                       &State](Instruction::BinaryOps Opc, Value *A, Value *B,
                                bool IsSignedB) -> std::optional<Decomposition> {
     auto ResA = decompose(A, Info, IsSigned, State);
     auto ResB = decompose(B, Info, IsSignedB, State);
-    if (ResA.add(ResB))
+    if (Opc == Instruction::Sub ? ResA.sub(ResB) : ResA.add(ResB))
       return std::nullopt;
     return ResA;
   };
+
+  // An add/sub.with.overflow is only decomposed for the fact queued on its
+  // no-overflow edge, where it does not overflow.
+  if (auto *WO = dyn_cast<WithOverflowInst>(V)) {
+    // Skip undef and poison operands, e.g. set by replaceOverflowUses. This
+    // also guards against ssub(undef, undef) decomposing as 0.
+    if (any_of(WO->args(), IsaPred<UndefValue>))
+      return V;
+    Instruction::BinaryOps Opc = WO->getBinaryOp();
+    if ((Opc == Instruction::Add || Opc == Instruction::Sub) &&
+        isKnownNoWrap(Opc, WO->getLHS(), WO->getRHS(), WO->getNoWrapKind(),
+                      Info, IsSigned))
+      if (auto Decomp = MergeResults(Opc, WO->getLHS(), WO->getRHS(), IsSigned))
+        return *Decomp;
+    return V;
+  }
 
   Type *Ty = V->getType()->getScalarType();
   if (Ty->isPointerTy() && !IsSigned) {
@@ -954,7 +977,7 @@ static Decomposition decomposeImpl(Value *V, ConstraintInfo &Info,
 
   if (match(V, m_AddLike(m_Value(Op0), m_Value(Op1)))) {
     if (isKnownNoWrap(V, Info, IsSigned)) {
-      if (auto Decomp = MergeResults(Op0, Op1, IsSigned))
+      if (auto Decomp = MergeResults(Instruction::Add, Op0, Op1, IsSigned))
         return *Decomp;
       return V;
     }
@@ -964,7 +987,8 @@ static Decomposition decomposeImpl(Value *V, ConstraintInfo &Info,
         canUseSExt(CI) &&
         Info.doesHold(CmpInst::ICMP_UGE, Op0,
                       ConstantInt::get(Op0->getType(), -CI->getSExtValue())))
-      if (auto Decomp = MergeResults(Op0, CI, /*IsSignedB=*/true))
+      if (auto Decomp =
+              MergeResults(Instruction::Add, Op0, CI, /*IsSignedB=*/true))
         return *Decomp;
     return V;
   }
@@ -1206,6 +1230,40 @@ ConstraintTy::isImpliedBy(const ConstraintSystem &CS) const {
   return std::nullopt;
 }
 
+static RowTy getDecompositionLinkRow(Value *V, const ConstraintTy &C,
+                                     ConstraintInfo &Info);
+
+std::optional<bool>
+ConstraintInfo::tryWithLinkRows(Value *A, Value *B, const ConstraintTy &C,
+                                function_ref<std::optional<bool>()> Solve) {
+  if (std::optional<bool> Res = Solve())
+    return Res;
+  if (C.empty())
+    return std::nullopt;
+
+  auto &CS = getCS(C.IsSigned);
+  unsigned NumVars = getValue2Index(C.IsSigned).size();
+  unsigned NumPushed = 0;
+  for (Value *V : {A, B}) {
+    RowTy Row = getDecompositionLinkRow(V, C, *this);
+    RowTy Negated = ConstraintSystem::negateOrEqual(Row);
+    if (Row.empty() || Negated.empty())
+      continue;
+    NumPushed += CS.addRow(Row, NumVars);
+    NumPushed += CS.addRow(Negated, NumVars);
+  }
+  if (NumPushed == 0)
+    return std::nullopt;
+#ifndef NDEBUG
+  unsigned NumRows = CS.size();
+#endif
+  std::optional<bool> Res = Solve();
+  assert(CS.size() == NumRows && "rows added while link rows are pushed");
+  while (NumPushed--)
+    CS.popLastConstraint();
+  return Res;
+}
+
 bool ConstraintInfo::doesHold(CmpInst::Predicate Pred, Value *A, Value *B) {
   // Decomposing A and B may itself call doesHold, once per level of a chain of
   // operations. Cut off deep nesting to bound stack usage and compile time.
@@ -1217,8 +1275,16 @@ bool ConstraintInfo::doesHold(CmpInst::Predicate Pred, Value *A, Value *B) {
   SaveAndRestore DepthScope(DoesHoldDepth, DoesHoldDepth + 1);
 
   auto R = getConstraintForSolving(Pred, A, B);
-  return !R.empty() &&
-         getCS(R.IsSigned).isConditionImpliedInSubSystem(R.Coefficients);
+  if (R.empty())
+    return false;
+  auto &CS = getCS(R.IsSigned);
+  return tryWithLinkRows(A, B, R,
+                         [&]() -> std::optional<bool> {
+                           if (CS.isConditionImpliedInSubSystem(R.Coefficients))
+                             return true;
+                           return std::nullopt;
+                         })
+      .value_or(false);
 }
 
 bool ConstraintInfo::isKnownNonNegative(Value *V) {
@@ -2228,6 +2294,17 @@ void State::addInfoFor(BasicBlock &BB) {
 
   Value *Cond = Br->getCondition();
 
+  // On the false successor of a branch on the overflow bit of an add/sub
+  // overflow intrinsic, its results equal the plain add/sub.
+  WithOverflowInst *WO;
+  if (match(Cond, m_ExtractValue<1>(m_WithOverflowInst(WO))) &&
+      WO->getBinaryOp() != Instruction::Mul &&
+      canAddSuccessor(BB, Br->getSuccessor(1)))
+    for (User *U : WO->users())
+      if (match(U, m_ExtractValue<0>(m_Value())))
+        WorkList.push_back(FactOrCheck::getConditionFact(
+            DT.getNode(Br->getSuccessor(1)), CmpInst::ICMP_EQ, U, WO));
+
   // If the condition is a chain of ORs/AND and the successor only has the
   // current block as predecessor, queue conditions for the successor.
   Value *Op0, *Op1;
@@ -2521,32 +2598,10 @@ static std::optional<bool> checkCondition(CmpInst::Predicate Pred, Value *A,
   // == decompose(B), if needed.
   auto TryWithLinkedDecomposition =
       [&](const ConstraintTy &C) -> std::optional<bool> {
-    if (C.empty())
-      return std::nullopt;
-
-    auto &CS = Info.getCS(C.IsSigned);
-    unsigned NumVars = Info.getValue2Index(C.IsSigned).size();
-    unsigned NumPushed = 0;
-    for (Value *V : {A, B}) {
-      RowTy Row = getDecompositionLinkRow(V, C, Info);
-      RowTy Negated = ConstraintSystem::negateOrEqual(Row);
-      if (Row.empty() || Negated.empty())
-        continue;
-      NumPushed += CS.addRow(Row, NumVars);
-      NumPushed += CS.addRow(Negated, NumVars);
-    }
-    if (NumPushed == 0)
-      return std::nullopt;
-
-    std::optional<bool> Res = TryWithConstraint(C);
-    while (NumPushed--)
-      CS.popLastConstraint();
-    return Res;
+    return Info.tryWithLinkRows(A, B, C, [&] { return TryWithConstraint(C); });
   };
 
   auto R = Info.getConstraintForSolving(Pred, A, B);
-  if (auto ImpliedCondition = TryWithConstraint(R))
-    return ImpliedCondition;
   if (auto ImpliedCondition = TryWithLinkedDecomposition(R))
     return ImpliedCondition;
 
@@ -2571,8 +2626,6 @@ static std::optional<bool> checkCondition(CmpInst::Predicate Pred, Value *A,
       auto SR = Info.getConstraint(Pred, A, B, NewVariables,
                                    /*ForceSignedSystem=*/true);
       if (NewVariables.empty()) {
-        if (auto ImpliedCondition = TryWithConstraint(SR))
-          return ImpliedCondition;
         if (auto ImpliedCondition = TryWithLinkedDecomposition(SR))
           return ImpliedCondition;
       }
@@ -3100,7 +3153,10 @@ static bool eliminateConstraints(Function &F, DominatorTree &DT, LoopInfo &LI,
       }
 
       Info.addFact(Pred, A, B, CB.NumIn, CB.NumOut, DFSInStack);
-      if (ReproducerModule && DFSInStack.size() > ReproducerCondStack.size())
+      // A fact between an integer and an overflow intrinsic (a struct) cannot
+      // be materialized as an icmp; a placeholder is added below instead.
+      if (ReproducerModule && DFSInStack.size() > ReproducerCondStack.size() &&
+          A->getType() == B->getType())
         ReproducerCondStack.emplace_back(Pred, A, B);
 
       if (ICmpInst::isRelational(Pred)) {
@@ -3276,6 +3332,18 @@ static bool eliminateConstraints(Function &F, DominatorTree &DT, LoopInfo &LI,
       Pred = CB.Cond.Pred;
       A = CB.Cond.Op0;
       B = CB.Cond.Op1;
+      // The EQ fact for an add/sub.with.overflow result holds only while the
+      // result still extracts from the intrinsic. replaceOverflowUses may have
+      // replaced the intrinsic after the fact was queued.
+      if (isa<WithOverflowInst>(B) &&
+          cast<ExtractValueInst>(A)->getAggregateOperand() != B) {
+        LLVM_DEBUG({
+          dbgs() << "Not adding fact ";
+          dumpUnpackedICmp(dbgs(), Pred, A, B);
+          dbgs() << " because the intrinsic was replaced.\n";
+        });
+        continue;
+      }
       if (CB.DoesHold.Pred != CmpInst::BAD_ICMP_PREDICATE &&
           !Info.doesHold(CB.DoesHold.Pred, CB.DoesHold.Op0, CB.DoesHold.Op1)) {
         LLVM_DEBUG({
