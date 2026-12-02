@@ -42,10 +42,11 @@ using namespace lldb;
 using namespace lldb_private;
 using namespace lldb_private::plugin::dwarf;
 
+char DWARFASTParserSwift::ID;
+
 DWARFASTParserSwift::DWARFASTParserSwift(
     TypeSystemSwiftTypeRef &swift_typesystem)
-    : DWARFASTParser(Kind::DWARFASTParserSwift),
-      m_swift_typesystem(swift_typesystem) {}
+    : m_swift_typesystem(swift_typesystem) {}
 
 DWARFASTParserSwift::~DWARFASTParserSwift() {}
 
