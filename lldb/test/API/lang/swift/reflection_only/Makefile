@@ -3,7 +3,8 @@ HIDE_SWIFTMODULE := YES
 
 SWIFTFLAGS_EXTRAS := -I. -enable-library-evolution
 
-LD_EXTRAS = -L. -Xlinker -rpath -Xlinker $(BUILDDIR) -ldynamic_lib
+LD_EXTRAS = -L. -ldynamic_lib
+LD_RPATH = $(BUILDDIR)
 
 all: dylib $(EXE)
 .PHONY: dylib
