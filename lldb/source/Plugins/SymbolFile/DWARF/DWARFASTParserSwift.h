@@ -30,8 +30,10 @@ struct TypeInfoProvider;
 
 namespace lldb_private { class TypeSystemSwiftTypeRef; }
 
-class DWARFASTParserSwift : public lldb_private::plugin::dwarf::DWARFASTParser,
-                            public swift::reflection::DescriptorFinder {
+class DWARFASTParserSwift
+    : public llvm::RTTIExtends<DWARFASTParserSwift,
+                               lldb_private::plugin::dwarf::DWARFASTParser>,
+      public swift::reflection::DescriptorFinder {
 public:
   using DWARFDIE = lldb_private::plugin::dwarf::DWARFDIE;
   DWARFASTParserSwift(lldb_private::TypeSystemSwiftTypeRef &swift_typesystem);
@@ -79,9 +81,8 @@ public:
     return {};
   }
 
-  static bool classof(const DWARFASTParser *Parser) {
-    return Parser->GetKind() == Kind::DWARFASTParserSwift;
-  }
+  // LLVM RTTI support
+  static char ID;
 
   /// Returns the value of the boolean `swift.*` DW_TAG_LLVM_annotation named
   /// \p annotation_name on \p die, or false if the DIE carries no such
