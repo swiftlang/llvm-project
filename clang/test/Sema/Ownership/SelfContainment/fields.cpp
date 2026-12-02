@@ -50,6 +50,7 @@ struct AtomicPtrArray { // expected-warning {{type 'AtomicPtrArray' was inferred
 };
 struct AtomicView {  // expected-warning {{type 'AtomicView' was inferred as 'view'}}
   _Atomic(View *) a; // expected-note {{holds unmanaged raw-pointer field 'a'}}
+                     // expected-note@-1 {{holds pointer field 'a' to type 'View' that was inferred as 'view'}}
 };
 
 // Pointers to members, function pointers and references to functions don't
