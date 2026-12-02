@@ -1,8 +1,8 @@
 SWIFT_SOURCES := main.swift
 SWIFT_BRIDGING_HEADER := bridgingA.h
 SWIFTFLAGS_EXTRAS = -auto-bridging-header-chaining -Xcc -I. -I. \
-  -F$(BUILDDIR) -framework B \
-  -Xlinker -rpath -Xlinker $(BUILDDIR)
+  -F$(BUILDDIR) -framework B
+LD_RPATH = $(BUILDDIR)
 
 all: secret.h B.framework $(EXE)
 

@@ -6,8 +6,8 @@ all: TestFramework.framework a.out
 include Makefile.rules
 
 SWIFTFLAGS_EXTRAS = \
-  -F$(BUILDDIR) -framework TestFramework \
-  -Xlinker -rpath -Xlinker $(BUILDDIR)
+  -F$(BUILDDIR) -framework TestFramework
+LD_RPATH = $(BUILDDIR)
 
 TestFramework.framework: TestFramework.swift TestFramework.h \
                          TestFramework_Private.h \

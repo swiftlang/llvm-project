@@ -5,7 +5,8 @@ export SWIFT_ENABLE_EXPLICIT_MODULES := NO
 
 SWIFT_SOURCES := main.swift
 SWIFTFLAGS_EXTRAS := -I.
-LD_EXTRAS = -L. -Xlinker -rpath -Xlinker $(BUILDDIR) -lLib
+LD_EXTRAS = -L. -lLib
+LD_RPATH = $(BUILDDIR)
 
 all: clean dylib a.out hide-module
 

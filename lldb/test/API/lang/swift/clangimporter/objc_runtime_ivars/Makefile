@@ -1,5 +1,6 @@
 SWIFT_SOURCES := main.swift
-SWIFTFLAGS_EXTRAS = -framework aTestFramework -framework CoreGraphics -F $(BUILDDIR) -Xlinker -rpath -Xlinker $(BUILDDIR)
+SWIFTFLAGS_EXTRAS = -framework aTestFramework -framework CoreGraphics -F $(BUILDDIR)
+LD_RPATH = $(BUILDDIR)
 
 all: aTestFramework.framework/Versions/A/aTestFramework a.out a.out.dSYM
 
