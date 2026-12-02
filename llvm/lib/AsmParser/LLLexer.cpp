@@ -853,6 +853,7 @@ lltok::Kind LLLexer::LexIdentifier() {
   KEYWORD(mayThrow);
   KEYWORD(hasUnknownCall);
   KEYWORD(mustBeUnreachable);
+  KEYWORD(hasEscapingBlockAddress);
   KEYWORD(calls);
   KEYWORD(callee);
   KEYWORD(params);
