@@ -829,6 +829,15 @@ TypeSystemSwiftTypeRef::IsBuiltinType(CompilerType type) {
   return node->getKind() == Node::Kind::BuiltinTypeName;
 }
 
+bool TypeSystemSwiftTypeRef::IsBridgeObject(CompilerType type) {
+  assert(type.GetTypeSystem().isa_and_nonnull<TypeSystemSwift>() &&
+         "Unexpected type system!");
+  Demangler dem;
+  auto *node = GetDemangledType(dem, type.GetMangledTypeName());
+  return node && node->getKind() == Node::Kind::BuiltinTypeName &&
+         node->getText() == swift::BUILTIN_TYPE_NAME_BRIDGEOBJECT;
+}
+
 std::optional<std::pair<NodePointer, NodePointer>>
 ExtractTypeNode(NodePointer node) {
   // A type node is expected to have two children.
