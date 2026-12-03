@@ -61,6 +61,9 @@ class TestCase(lldbtest.TestBase):
     @swiftTest
     @skipIfAsan
     @skipIf(archs=["x86_64"], bugnumber="rdar://192462106")
+    # PDB describes Swift types as CodeView types (e.g. Swift::Int), so lldb
+    # can't make Swift values for what the functions return.
+    @expectedFailureAll(debug_info=["pdb"])
     def test(self):
         """Test the values returned by Swift functions"""
         functions = [
