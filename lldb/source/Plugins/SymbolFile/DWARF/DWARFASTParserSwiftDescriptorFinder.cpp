@@ -145,10 +145,24 @@ DWARFASTParserSwift::ResolveTypeAlias(lldb_private::CompilerType alias) {
   return {};
 }
 
-/// Given a type system and a typeref, return the compiler type and die of the
+namespace {
+/// A type and the DIEs that describe it. A specialization of a generic type
+/// splits its description in two: the DIE of the unsubstituted type has the
+/// members, and the DIE of the specialization has the size and alignment. For
+/// any other type, both are the same DIE.
+struct TypeAndDIEs {
+  CompilerType type;
+  /// The DIE that describes the members of the type.
+  DWARFDIE die;
+  /// The DIE that describes the size and alignment of the type.
+  DWARFDIE sized_die;
+};
+} // namespace
+
+/// Given a type system and a typeref, return the compiler type and DIEs of the
 /// type that matches that mangled name, looking up the in the type system's
 /// module's debug information.
-static std::optional<std::pair<CompilerType, DWARFDIE>>
+static std::optional<TypeAndDIEs>
 getTypeAndDie(TypeSystemSwiftTypeRef &ts, const swift::reflection::TypeRef *TR,
               swift::Mangle::ManglingFlavor flavor) {
   swift::Demangle::Demangler dem;
@@ -190,7 +204,7 @@ getTypeAndDie(TypeSystemSwiftTypeRef &ts, const swift::reflection::TypeRef *TR,
       auto *dwarf =
           llvm::cast<SymbolFileDWARF>(lldb_type->GetSymbolFile());
       auto die = dwarf->GetDIE(lldb_type->GetID());
-      return {{type, die}};
+      return TypeAndDIEs{type, die, die};
     }
   }
   if (!lldb_type) {
@@ -205,9 +219,10 @@ getTypeAndDie(TypeSystemSwiftTypeRef &ts, const swift::reflection::TypeRef *TR,
   auto die = dwarf->GetDIE(lldb_type->GetID());
 
   if (auto unsubstituted_pair = findUnsubstitutedGenericTypeAndDIE(ts, die))
-    return unsubstituted_pair;
+    return TypeAndDIEs{unsubstituted_pair->first, unsubstituted_pair->second,
+                       die};
 
-  return {{type, die}};
+  return TypeAndDIEs{type, die, die};
 }
 
 /// Determine the field descriptor kind of \p die, the DIE of a protocol.
@@ -503,10 +518,10 @@ DWARFASTParserSwift::getBuiltinTypeDescriptor(
              lldb_private::AutoBool::False &&
          "Full DWARF debugging for Swift is disabled!");
 
-  auto pair = getTypeAndDie(m_swift_typesystem, TR, flavor);
-  if (!pair)
+  auto found = getTypeAndDie(m_swift_typesystem, TR, flavor);
+  if (!found)
     return nullptr;
-  auto &[type, die] = *pair;
+  auto &[type, die, sized_die] = *found;
 
   // Whether this descriptor describes an aggregate rather than a primitive.
   // It decides how a missing DW_AT_alignment is read below.
@@ -515,10 +530,17 @@ DWARFASTParserSwift::getBuiltinTypeDescriptor(
       !TypeSystemSwiftTypeRef::IsBuiltinType(type)) {
     if (die.Tag() == llvm::dwarf::DW_TAG_structure_type) {
       auto child = die.GetFirstChild();
-      // From the non-builtin types, only enums have a builtin type descriptor.
-      if (child.Tag() != llvm::dwarf::DW_TAG_variant_part)
-        return nullptr;
-      is_enum = true;
+      if (child.Tag() != llvm::dwarf::DW_TAG_variant_part) {
+        // Enums aside, only a struct with a manually specified layout has a
+        // builtin type descriptor.
+        auto kind = getFieldDescriptorKindForDie(type, die);
+        if (!kind || *kind != swift::reflection::FieldDescriptorKind::Struct ||
+            !HasSwiftFlagAnnotation(die, "swift.ManualLayout"))
+          return nullptr;
+        die = sized_die;
+      } else {
+        is_enum = true;
+      }
     } else if (die.Tag() != llvm::dwarf::DW_TAG_base_type)
       return nullptr;
   }
@@ -608,10 +630,11 @@ DWARFASTParserSwift::getFieldDescriptor(const swift::reflection::TypeRef *TR,
              lldb_private::AutoBool::False &&
          "Full DWARF debugging for Swift is disabled!");
 
-  auto pair = getTypeAndDie(m_swift_typesystem, TR, flavor);
-  if (!pair)
+  auto found = getTypeAndDie(m_swift_typesystem, TR, flavor);
+  if (!found)
     return nullptr;
-  auto [type, die] = *pair;
+  CompilerType type = found->type;
+  DWARFDIE die = found->die;
   if (!die)
     return nullptr;
   auto kind = getFieldDescriptorKindForDie(type, die);
