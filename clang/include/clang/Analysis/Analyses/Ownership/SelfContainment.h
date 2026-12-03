@@ -27,23 +27,57 @@
 //
 // Results are reported through the -Wtype-ownership family of diagnostics.
 //
+// The inference depends on the lifetime safety analysis only through the
+// LifetimeSafetyObserver extension point: a DestroyedFieldsCollector is
+// registered with the per-function analysis, and consumed once afterwards.
+//
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_CLANG_ANALYSIS_ANALYSES_OWNERSHIP_SELFCONTAINMENT_H
 #define LLVM_CLANG_ANALYSIS_ANALYSES_OWNERSHIP_SELFCONTAINMENT_H
 
+#include "clang/Analysis/Analyses/LifetimeSafety/Observer.h"
+#include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/DenseSet.h"
+
 namespace clang {
 class ASTContext;
+class CXXRecordDecl;
 class DiagnosticsEngine;
+class FieldDecl;
 } // namespace clang
 
 namespace clang::ownership {
+
+/// Accumulates, for each class whose destructor was analyzed, the set of
+/// pointer fields the destructor was seen to destroy. Owned by the TU driver,
+/// registered as the lifetime safety observer for every per-function pass, and
+/// consumed by inferClassSelfContainment.
+class DestroyedFieldsCollector final
+    : public lifetimes::LifetimeSafetyObserver {
+public:
+  void onDestructorDestroysField(const CXXRecordDecl *Class,
+                                 const FieldDecl *Field) override;
+
+  /// The fields of \p Class its destructor was seen to destroy; empty if none.
+  const llvm::DenseSet<const FieldDecl *> &
+  getDestroyedFields(const CXXRecordDecl *Class) const;
+
+private:
+  llvm::DenseMap<const CXXRecordDecl *, llvm::DenseSet<const FieldDecl *>> Map;
+};
 
 /// Checks if any of the -Wtype-ownership diags are enabled.
 bool shouldRunSelfContainmentInference(const DiagnosticsEngine &Diags);
 
 /// Infers class-level self-containment across the whole translation unit.
-void inferClassSelfContainment(ASTContext &Ctx);
+///
+/// \p Collector is the registry populated by the per-function lifetime safety
+/// analyses; it must be complete by now. It is null if the lifetime safety
+/// analysis did not run, in which case the destructors' effect on raw-pointer
+/// fields is unknown.
+void inferClassSelfContainment(
+    ASTContext &Ctx, const DestroyedFieldsCollector *Collector = nullptr);
 
 } // namespace clang::ownership
 

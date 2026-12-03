@@ -51,15 +51,15 @@ template <class T> void release(T *) OWNERSHIP_TAKES(1);
 
 template <class T>
 struct Box { // expected-warning {{could not infer the self-containment of type 'Box<char>'}}
-  T *p; // expected-note 2 {{holds unmanaged raw-pointer field 'p'}}
+  T *p; // expected-note {{holds unmanaged raw-pointer field 'p'}}
   ~Box() { release(p); }
   // expected-note@-1 {{destructor was not instantiated for this specialization}}
 };
 
-// The destructor of an explicit instantiation has a body.
-// The analysis can't yet tell what that body does.
+// The destructor of an explicit instantiation has a body, which releases the
+// field, so the field is managed.
 template struct Box<int>;
-// expected-warning@-1 {{could not infer the self-containment of type 'Box<int>'}}
+// expected-warning@-1 {{type 'Box<int>' was inferred as 'self-contained'}}
 
 // An implicitly instantiated class whose destructor is never instantiated
 // keeps only the declaration, even though the template has a body for it.

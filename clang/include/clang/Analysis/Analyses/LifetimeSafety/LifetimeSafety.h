@@ -61,6 +61,9 @@ struct LifetimeSafetyOpts {
   /// Whether to model non-trivial destructors at scope exit as uses.
   bool CheckDestructorUses = false;
   bool CheckCaptureByViolations = false;
+  /// Infer annotations (lifetimebound, ownership_takes) from the function
+  /// bodies, so that the callers observe their effects.
+  bool InferAnnotations = false;
   /// Optional client notified of facts the checker derives. Not owned; must
   /// outlive the analysis.
   LifetimeSafetyObserver *Observer = nullptr;

@@ -42,6 +42,18 @@ using namespace ownership;
 using llvm::DenseMap;
 using llvm::SpecificBumpPtrAllocator;
 
+void DestroyedFieldsCollector::onDestructorDestroysField(
+    const CXXRecordDecl *Class, const FieldDecl *Field) {
+  Map[Class].insert(Field);
+}
+
+const llvm::DenseSet<const FieldDecl *> &
+DestroyedFieldsCollector::getDestroyedFields(const CXXRecordDecl *Class) const {
+  static const llvm::DenseSet<const FieldDecl *> Empty;
+  auto It = Map.find(Class);
+  return It == Map.end() ? Empty : It->second;
+}
+
 namespace {
 /// The SelfContainment analysis lattice.
 enum class Result {
@@ -469,7 +481,8 @@ struct Edge {
 using Item = std::variant<State, Edge>;
 } // namespace
 
-static SmallVector<Item> decompose(const RecordDecl *Def);
+static SmallVector<Item> decompose(const RecordDecl *Def,
+                                   const DestroyedFieldsCollector *Collector);
 
 namespace {
 /// The records that a record transitively depends on, for finding their
@@ -486,8 +499,9 @@ public:
   };
 
   DependencyGraph(const RecordDecl *Root,
+                  const DestroyedFieldsCollector *Collector,
                   const DenseMap<const RecordDecl *, State> &Finished)
-      : Finished{Finished}, Root{getOrCreate(Root)} {}
+      : Collector{Collector}, Finished{Finished}, Root{getOrCreate(Root)} {}
 
   RecordNode *getRoot() const { return Root; }
 
@@ -510,11 +524,12 @@ private:
     auto [It, Inserted] = Nodes.try_emplace(Def);
     if (Inserted) {
       It->second = new (Allocator.Allocate())
-          RecordNode{*this, Def, decompose(Def), std::nullopt};
+          RecordNode{*this, Def, decompose(Def, Collector), std::nullopt};
     }
     return It->second;
   }
 
+  const DestroyedFieldsCollector *Collector;
   const DenseMap<const RecordDecl *, State> &Finished;
   SpecificBumpPtrAllocator<RecordNode> Allocator;
   DenseMap<const RecordDecl *, RecordNode *> Nodes;
@@ -538,7 +553,9 @@ template <> struct llvm::GraphTraits<DependencyGraph *> {
 namespace {
 class SelfContainmentAnalysis final : public DynamicRecursiveASTVisitor {
 public:
-  explicit SelfContainmentAnalysis(DiagnosticsEngine &Diags) : Diags(Diags) {
+  SelfContainmentAnalysis(DiagnosticsEngine &Diags,
+                          const DestroyedFieldsCollector *Collector)
+      : Diags(Diags), Collector(Collector) {
     ShouldVisitTemplateInstantiations = true;
     ShouldWalkTypesOfTypeLocs = false;
     ShouldVisitImplicitCode = true;
@@ -572,6 +589,10 @@ private:
   const State &inferDefinition(const RecordDecl *Def);
 
   DiagnosticsEngine &Diags;
+
+  /// The fields each destructor was seen to destroy, or null if the lifetime
+  /// safety analysis did not run.
+  const DestroyedFieldsCollector *Collector;
 
   /// The final inference result of each record definition we have seen.
   DenseMap<const RecordDecl *, State> Cache;
@@ -736,9 +757,12 @@ static bool hasDefaultedDestructor(const CXXDestructorDecl *Dtor) {
 
 /// Check each raw-pointer field and decide if any of them are left unmanaged
 /// by the destructor.
+/// A managed field doesn't contribute anything on its own: what it points to is
+/// decomposed separately.
 static State
 handleRawPointerFields(const RecordDecl *Def,
-                       ArrayRef<const FieldDecl *> RawPointerFields) {
+                       ArrayRef<const FieldDecl *> RawPointerFields,
+                       const DestroyedFieldsCollector *Collector) {
   assert(Def->isThisDeclarationADefinition());
 
   // If we don't have any fields to manage, then preserve the current outcome.
@@ -774,10 +798,20 @@ handleRawPointerFields(const RecordDecl *Def,
   }
 
   // If the dtor body is present, check if it destroys the raw-pointer fields.
-  // TODO: Implement this using LifetimeSafetyAnalysis and ownership_takes.
   if (Dtor->getBody()) {
-    // For now, just return Unknown as this is not implemented.
-    return WithUnmanagedFields(Result::Unknown);
+    // Without the lifetime safety analysis, we can't tell what the body does.
+    if (!Collector)
+      return WithUnmanagedFields(Result::Unknown);
+
+    const llvm::DenseSet<const FieldDecl *> &Destroyed =
+        Collector->getDestroyedFields(CXXDef);
+    State Res;
+    for (const FieldDecl *F : RawPointerFields) {
+      if (Destroyed.contains(F))
+        continue;
+      Res.join(State{Result::View, {HoldsUnmanagedRawPtrField{F}}});
+    }
+    return Res;
   }
 
   // Limitation: Template classes may not instantiate the dtor of the class when
@@ -850,7 +884,8 @@ static bool decomposeConditionalClaim(const RecordDecl *Def,
 /// Decompose the definition \p Def into its contributions, in the order of
 /// bases, fields, the raw-pointer verdict, then the pointees.
 /// This doesn't infer other records.
-static SmallVector<Item> decompose(const RecordDecl *Def) {
+static SmallVector<Item> decompose(const RecordDecl *Def,
+                                   const DestroyedFieldsCollector *Collector) {
   assert(Def->isThisDeclarationADefinition());
   SmallVector<Item> Items;
 
@@ -875,7 +910,7 @@ static SmallVector<Item> decompose(const RecordDecl *Def) {
   decomposeFields(Def, Items, RawPointerFields);
 
   // Check each raw-pointer field if they are managed by the destructor.
-  Items.push_back(handleRawPointerFields(Def, RawPointerFields));
+  Items.push_back(handleRawPointerFields(Def, RawPointerFields, Collector));
 
   // Either way, our outcome is at least as bad as the pointees'.
   for (const FieldDecl *F : RawPointerFields)
@@ -989,7 +1024,7 @@ const State &SelfContainmentAnalysis::inferDefinition(const RecordDecl *Def) {
   if (auto It = Cache.find(Def); It != Cache.end())
     return It->second;
 
-  DependencyGraph Graph{Def, Cache};
+  DependencyGraph Graph{Def, Collector, Cache};
 
   // The components come in post-order, so every dependency outside of a
   // component is finished by the time we get to it.
@@ -999,8 +1034,9 @@ const State &SelfContainmentAnalysis::inferDefinition(const RecordDecl *Def) {
   return Cache.at(Def);
 }
 
-void ownership::inferClassSelfContainment(ASTContext &Ctx) {
-  SelfContainmentAnalysis{Ctx.getDiagnostics()}.TraverseAST(Ctx);
+void ownership::inferClassSelfContainment(
+    ASTContext &Ctx, const DestroyedFieldsCollector *Collector) {
+  SelfContainmentAnalysis{Ctx.getDiagnostics(), Collector}.TraverseAST(Ctx);
 }
 
 bool ownership::shouldRunSelfContainmentInference(

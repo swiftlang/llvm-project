@@ -96,8 +96,7 @@ struct Pimpl {  // expected-warning {{could not infer the self-containment of ty
 // Not even if the destructor visibly releases it.
 void releaseImpl(Impl *) OWNERSHIP_TAKES(1);
 struct ReleasesImpl { // expected-warning {{could not infer the self-containment of type 'ReleasesImpl'}}
-  Impl *impl;         // expected-note {{holds unmanaged raw-pointer field 'impl'}}
-                      // expected-note@-1 {{holds pointer field 'impl' to incomplete type 'Impl'}}
+  Impl *impl;         // expected-note {{holds pointer field 'impl' to incomplete type 'Impl'}}
   ~ReleasesImpl() { releaseImpl(impl); }
 };
 
