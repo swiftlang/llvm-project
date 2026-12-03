@@ -1478,27 +1478,19 @@ bool InstrRefBasedLDV::transferDebugValue(const MachineInstr &MI) {
   // read by a debug inst.
   for (const MachineOperand &MO : MI.debug_operands())
     if (MO.isReg() && MO.getReg() != 0) {
-      ValueIDNum RegId = MTracker->readReg(MO.getReg());
+      (void)MTracker->readReg(MO.getReg());
 
       // BEGIN SWIFT
       // Swift async function handling.
-      auto *Expr = MI.getDebugExpression();
       const llvm::MachineFunction *MF = MI.getParent()->getParent();
       if (isSwiftAsyncContext(*MF, MO.getReg())) {
         // In Swift async functions entry values are preferred, since they
-        // can be evaluated in both live frames and virtual backtraces.
+        // can be evaluated in both live frames and virtual backtraces. The
+        // DW_OP_LLVM_entry_value DBG_VALUEs of the async context register are
+        // valid throughout the function and kept as they are.
         IsSwiftAsyncFunction = true;
         if (TTracker)
           TTracker->IsSwiftAsyncFunction = true;
-        if (!Expr || Expr->isEntryValue()) {
-          if (TTracker) {
-            const DILocalVariable *Var = MI.getDebugVariable();
-            const DILocation *InlinedAt = MI.getDebugLoc()->getInlinedAt();
-            DebugVariable V(Var, Expr, InlinedAt);
-            DebugVariableID VID = DVMap.insertDVID(V, InlinedAt);
-            TTracker->recoverAsEntryValue(VID, DbgValueProperties(MI), RegId);
-          }
-        }
       }
     }
   // END SWIFT
