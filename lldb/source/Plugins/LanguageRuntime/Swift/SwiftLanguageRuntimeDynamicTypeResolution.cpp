@@ -2556,6 +2556,8 @@ SwiftLanguageRuntime::GetTypeFromMetadataSymbolEmbedded(
 llvm::Expected<CompilerType>
 SwiftLanguageRuntime::GetTypeFromMetadataAddressEmbedded(
     lldb::addr_t metadata_addr, TypeSystemSwiftTypeRef &ts) {
+  // A heap object's metadata pointer is signed on arm64e.
+  metadata_addr = GetProcess().FixDataAddress(metadata_addr);
   // Embedded Swift emits no metadata records, but it does emit a symbol for
   // every type's metadata, so the type can be recovered from the symbol name.
   Address address;
