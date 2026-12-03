@@ -3534,6 +3534,10 @@ template <> bool Equivalent<CompilerType>(CompilerType l, CompilerType r) {
   if (ContainsUnresolvedTypeAlias(r_node) ||
       ContainsGenericTypeParameter(r_node) || ContainsSugaredParen(r_node))
     return true;
+  // TypeSystemSwiftTypeRef can keep a type alias that SwiftASTContext resolves,
+  // e.g. String.UnicodeScalarView.Index for String.Index.
+  if (ContainsUnresolvedTypeAlias(l_node))
+    return true;
   auto l_mangling = swift::Demangle::mangleNode(
       TypeSystemSwiftTypeRef::CanonicalizeSugar(dem, l_node),
       SwiftLanguageRuntime::GetManglingFlavor(l.GetMangledTypeName()));
@@ -3757,7 +3761,8 @@ constexpr ExecutionContextScope *g_no_exe_ctx = nullptr;
     bool equivalent = !ReconstructType(TYPE) /* missing .swiftmodule */ ||     \
                       (COMPARISON(result, swift_ast_ctx->REFERENCE ARGS));     \
     if (!equivalent)                                                           \
-      llvm::dbgs() << "failing type was " << (const char *)TYPE << "\n";       \
+      llvm::dbgs() << "failing type was "                                     \
+                   << ((TYPE) ? (const char *)TYPE : "<null>") << "\n";         \
     assert(equivalent &&                                                       \
            "TypeSystemSwiftTypeRef diverges from SwiftASTContext");            \
     return result;                                                             \
@@ -3795,7 +3800,8 @@ constexpr ExecutionContextScope *g_no_exe_ctx = nullptr;
         llvm::consumeError(result.takeError());                                \
     }                                                                          \
     if (!equivalent)                                                           \
-      llvm::dbgs() << "failing type was " << (const char *)TYPE << "\n";       \
+      llvm::dbgs() << "failing type was "                                     \
+                   << ((TYPE) ? (const char *)TYPE : "<null>") << "\n";         \
     assert(equivalent &&                                                       \
            "TypeSystemSwiftTypeRef diverges from SwiftASTContext");            \
     return IMPL();                                                             \
