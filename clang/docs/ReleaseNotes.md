@@ -892,6 +892,7 @@ features cannot lower the translation-unit ABI level;
 - Fixed a crash when invoking clang with `--` followed by an empty file name. (#GH184718)
 - Fixed a use-after-free when a variable whose initializer folded to a different type was emitted
   twice through OpenMP or header units.
+- Fixed `#embed` of a missing file not being diagnosed if `-MD` is used. (#GH247359)
 
 #### Bug Fixes to Compiler Builtins
 
