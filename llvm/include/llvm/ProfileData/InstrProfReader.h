@@ -367,6 +367,7 @@ private:
   const uint8_t *ValueDataStart;
   uint32_t ValueKindLast;
   uint32_t CurValueDataSize;
+  bool HasValueProfData = true;
   std::vector<llvm::object::BuildID> BinaryIds;
 
   std::function<void(Error)> Warn;
