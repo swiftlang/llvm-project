@@ -132,6 +132,33 @@ SwiftLanguageRuntime::MaskMaybeBridgedPointer(lldb::addr_t addr,
                    : addr;
 }
 
+/// Whether \p word has the bit that marks a Builtin.BridgeObject as a tagged
+/// value. This mirrors heap_object_abi::BridgeObjectTagBitsMask.
+static bool HasBridgeObjectTagBit(const ArchSpec &arch_spec,
+                                  lldb::addr_t word) {
+  lldb::addr_t mask = 0;
+  switch (arch_spec.GetAddressByteSize()) {
+  case 4:
+    mask = SWIFT_ABI_DEFAULT_BRIDGEOBJECT_TAG_32;
+    break;
+  case 8:
+    mask = SWIFT_ABI_DEFAULT_BRIDGEOBJECT_TAG_64;
+    if (arch_spec.GetTriple().isAndroid() && arch_spec.GetTriple().isAArch64())
+      mask >>= 8;
+    break;
+  }
+  return word & mask;
+}
+
+bool SwiftLanguageRuntime::IsTaggedBridgeObject(ValueObject &in_value,
+                                                CompilerType type) {
+  if (!m_process || !TypeSystemSwiftTypeRef::IsBridgeObject(type))
+    return false;
+  lldb::addr_t word = in_value.GetPointerValue().address;
+  return word != LLDB_INVALID_ADDRESS &&
+         HasBridgeObjectTagBit(m_process->GetTarget().GetArchitecture(), word);
+}
+
 lldb::addr_t SwiftLanguageRuntime::MaybeMaskNonTrivialReferencePointer(
     lldb::addr_t addr, TypeSystemSwift::NonTriviallyManagedReferenceKind kind) {
 
@@ -4051,12 +4078,19 @@ bool SwiftLanguageRuntime::GetDynamicTypeAndAddress(
     success = GetDynamicTypeAndAddress_Pack(in_value, val_type, use_dynamic,
                                             class_type_or_name, address,
                                             static_value_type);
-  else if (type_info.AnySet(eTypeIsClass) ||
-           type_info.AllSet(eTypeIsBuiltIn | eTypeIsPointer | eTypeHasValue))
+  else if (type_info.AnySet(eTypeIsClass))
     success = GetDynamicTypeAndAddress_Class(in_value, val_type, use_dynamic,
                                              class_type_or_name, address,
                                              static_value_type, local_buffer);
-  else if (type_info.AllSet(eTypeIsMetatype | eTypeIsProtocol)) {
+  else if (type_info.AllSet(eTypeIsBuiltIn | eTypeIsPointer | eTypeHasValue)) {
+    // A tagged Builtin.BridgeObject is a value whose bits are interpreted by
+    // the enclosing type, not an object reference.
+    if (IsTaggedBridgeObject(in_value, val_type))
+      return false;
+    success = GetDynamicTypeAndAddress_Class(in_value, val_type, use_dynamic,
+                                             class_type_or_name, address,
+                                             static_value_type, local_buffer);
+  } else if (type_info.AllSet(eTypeIsMetatype | eTypeIsProtocol)) {
     success = GetDynamicTypeAndAddress_ExistentialMetatype(
         in_value, val_type, use_dynamic, class_type_or_name, address,
         static_value_type);
