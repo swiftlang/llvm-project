@@ -357,7 +357,9 @@ FindSymbolForSwiftObject(Process &process, RuntimeKind runtime_kind,
     // Don't diagnose a missing Objective-C runtime on platforms that
     // don't have one.
     if (runtime_kind == RuntimeKind::ObjC) {
-      auto *obj_file = target.GetExecutableModule()->GetObjectFile();
+      // A Wasm target attached through a stub has no executable.
+      ModuleSP exe_module_sp = target.GetExecutableModule();
+      auto *obj_file = exe_module_sp ? exe_module_sp->GetObjectFile() : nullptr;
       bool have_objc_interop =
           obj_file && obj_file->GetPluginName() == "mach-o";
       if (!have_objc_interop)
@@ -619,12 +621,12 @@ void SwiftLanguageRuntime::SetupReflection() {
   SetupSwiftError();
 
   auto &target = GetProcess().GetTarget();
-  auto exe_module = target.GetExecutableModule();
 
   auto *log = GetLog(LLDBLog::Types);
-  if (!exe_module) {
-    LLDB_LOGF(log, "%s: Failed to get executable module",
-              LLVM_PRETTY_FUNCTION);
+  // Wait for an image, not an executable: a Wasm target attached through a
+  // stub has none.
+  if (target.GetImages().IsEmpty()) {
+    LLDB_LOGF(log, "%s: Target has no images", LLVM_PRETTY_FUNCTION);
     m_initialized_reflection_ctx = false;
     return;
   }
@@ -633,7 +635,7 @@ void SwiftLanguageRuntime::SetupReflection() {
   const char *objc_interop_msg =
       objc_interop ? "with Objective-C interopability" : "Swift only";
 
-  auto &triple = exe_module->GetArchitecture().GetTriple();
+  auto &triple = target.GetArchitecture().GetTriple();
   uint32_t ptr_size = m_process->GetAddressByteSize();
   LLDB_LOG(log, "Initializing a {0}-bit reflection context ({1}) for \"{2}\"",
            ptr_size * 8, triple.str(), objc_interop_msg);
