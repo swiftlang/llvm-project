@@ -3,6 +3,7 @@ from out of scope to in scope when stopped at the breakpoint."""
 
 
 import lldb
+from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
 import lldbsuite.test.lldbutil as lldbutil
 
@@ -14,6 +15,11 @@ class NonOverlappingIndexVariableCase(TestBase):
         self.line_to_break = line_number(self.source, "// Set breakpoint here.")
 
     # rdar://problem/9890530
+    # This branch's clang still runs LocalStackSlotAllocation at -O0 on AArch64
+    # (upstream llvm 004630a71449 stopped that). The reload of the base register
+    # it creates starts the loop body, and CodeView gives it line 31 while the
+    # lexical block holding `dump` starts after it, so line 31 gets 2 locations.
+    @expectedFailureAll(oslist=["windows"], archs=["aarch64"], debug_info=["pdb"])
     def test_eval_index_variable(self):
         """Test expressions of variable 'i' which appears in two for loops."""
         self.build()
