@@ -341,6 +341,11 @@ protected:
   llvm::SmallString<128>
   GetEffectiveSysroot(const llvm::opt::ArgList &DriverArgs) const;
 
+  void
+  addClangTargetOptions(const llvm::opt::ArgList &DriverArgs,
+                        llvm::opt::ArgStringList &CC1Args, BoundArch BA,
+                        Action::OffloadKind DeviceOffloadKind) const override;
+
 private:
   virtual void
   AddGnuCPlusPlusIncludePaths(const llvm::opt::ArgList &DriverArgs,
