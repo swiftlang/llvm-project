@@ -2,48 +2,12 @@
 # status of each test in this file when Swift specific LLVM tests are run with
 # lit.
 #
-# Prefer `xfail` for tests that fail reliably. Use `skip` for flaky tests.
-# Test summaries call them "excluded". Please find the right "Tests that ..."
-# category for new entries.
-
-### Tests that fail reliably ###
-
-xfail lldb-shell :: Recognizer/verbose_trap.test
-xfail lldb-shell :: Swift/No.swiftmodule.test
-xfail lldb-shell :: Swift/global.test
-xfail lldb-shell :: Swift/runtime-initialization.test
-
-### Tests that pass locally, but fail in CI reliably ###
-
-xfail lldb-api :: source-manager/TestSourceManager.py
-
-# https://github.com/swiftlang/llvm-project/issues/9620
-xfail lldb-shell :: Swift/expression-diagnostics.test
-
-# Skip SymbolTests because we cannot xfail unittests by name. We would need to
-# specify their indexes, but these are subject to change. Right now, failures
-# are:
-#  FAIL: lldb-unit :: Symbol/./SymbolTests.exe/24/27 (1 of 27)
-#  FAIL: lldb-unit :: Symbol/./SymbolTests.exe/21/27 (3 of 27)
-#  FAIL: lldb-unit :: Symbol/./SymbolTests.exe/22/27 (9 of 27)
-#  FAIL: lldb-unit :: Symbol/./SymbolTests.exe/25/27 (11 of 27)
-#
-# Respective tests are:
-#  lldb-unit :: Symbol/./SymbolTests.exe/ClangArgs/UniquingCollisionWithAddedFlags
-#  lldb-unit :: Symbol/./SymbolTests.exe/ClangArgs/UniquingCollisionWithExistingFlags
-#  lldb-unit :: Symbol/./SymbolTests.exe/TestSwiftASTContext/ApplyWorkingDir
-#  lldb-unit :: Symbol/./SymbolTests.exe/TestSwiftASTContext/PluginPath
-#
-skip lldb-unit :: Symbol/./SymbolTests.exe
-
-### Tests that fail during setup and thus show up as UNRESOLVED ***
-
-# https://github.com/swiftlang/llvm-project/issues/9887
-skip lldb-api :: lang/swift/async/tasks/TestSwiftTaskSelect.py
+# Prefer marking tests directly in the test itself (`XFAIL:`/`UNSUPPORTED:` for
+# Shell tests, decorators for API tests, `GTEST_SKIP()` for unit tests). Only
+# add entries here for tests that cannot be annotated in the test source.
 
 ### Untriaged ###
 
+# Skip HostTests because we cannot xfail unittests by name and the failing
+# tests have not been identified yet.
 skip lldb-unit :: Host/./HostTests.exe
-skip lldb-api :: commands/platform/connect/TestPlatformConnect.py
-
-# Untriaged: new in stable/21.x

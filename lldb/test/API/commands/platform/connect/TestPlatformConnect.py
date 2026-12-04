@@ -6,6 +6,7 @@ from lldbsuite.test import lldbutil
 
 
 @requireNotWasm("no remote platform to connect to")
+@skipIfWindows  # Untriaged in Swift CI on Windows.
 class TestPlatformProcessConnect(TestBase):
     NO_DEBUG_INFO_TESTCASE = True
     SHARED_BUILD_TESTCASE = False
