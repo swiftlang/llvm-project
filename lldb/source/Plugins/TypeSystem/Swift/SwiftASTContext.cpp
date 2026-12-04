@@ -5093,8 +5093,10 @@ CompilerType SwiftASTContext::GetAsClangType(ConstString mangled_name) {
       llvm::dyn_cast_or_null<TypeSystemClang>(type_system_or_err->get());
   if (!clang_ctx)
     return {};
-  DWARFASTParserClang *clang_ast_parser =
-      static_cast<DWARFASTParserClang *>(clang_ctx->GetDWARFParser());
+  auto *clang_ast_parser = llvm::dyn_cast_or_null<DWARFASTParserClang>(
+      plugin::dwarf::DWARFASTParser::GetParser(*clang_ctx));
+  if (!clang_ast_parser)
+    return {};
 
   SymbolContext sc;
   m_module->CalculateSymbolContext(&sc);
@@ -9396,12 +9398,6 @@ void SwiftASTContext::DumpTypeDescription(opaque_compiler_type_t type,
 
   if (s->GetWrittenBytes() == initial_written_bytes)
     s->Printf("<could not resolve type>");
-}
-
-plugin::dwarf::DWARFASTParser *SwiftASTContext::GetDWARFParser() {
-  if (auto ts = GetTypeSystemSwiftTypeRef())
-    return ts->GetDWARFParser();
-  return nullptr;
 }
 
 lldb::TargetWP SwiftASTContext::GetTargetWP() const {

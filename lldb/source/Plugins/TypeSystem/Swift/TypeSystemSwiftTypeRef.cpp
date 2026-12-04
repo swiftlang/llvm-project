@@ -3229,12 +3229,6 @@ Status TypeSystemSwiftTypeRef::IsCompatible() {
   return {};
 }
 
-plugin::dwarf::DWARFASTParser *TypeSystemSwiftTypeRef::GetDWARFParser() {
-  if (!m_dwarf_ast_parser_up)
-    m_dwarf_ast_parser_up.reset(new DWARFASTParserSwift(*this));
-  return m_dwarf_ast_parser_up.get();
-}
-
 npdb::PdbAstBuilder *TypeSystemSwiftTypeRef::GetNativePDBParser() {
   if (!m_pdb_ast_parser_up)
     m_pdb_ast_parser_up =
@@ -5109,7 +5103,8 @@ TypeSystemSwiftTypeRef::GetDescriptorFinder(ExecutionContextScope *exe_scope) {
       }
     }
   }
-  return llvm::cast<DWARFASTParserSwift>(GetDWARFParser());
+  return llvm::cast_or_null<DWARFASTParserSwift>(
+      plugin::dwarf::DWARFASTParser::GetParser(*this));
 }
 
 swift::Demangle::NodePointer TypeSystemSwiftTypeRef::GetClangTypeTypeNode(
