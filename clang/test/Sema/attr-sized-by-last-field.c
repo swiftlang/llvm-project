@@ -1,5 +1,10 @@
 // RUN: %clang_cc1 -fsyntax-only -verify=expected,immediate %s
 // RUN: %clang_cc1 -fexperimental-late-parse-attributes -fsyntax-only -verify=expected,late %s
+// TO_UPSTREAM(BoundsSafety) ON
+// Upstream also runs this with -fexperimental-bounds-safety. Downstream, that
+// enables the -fbounds-safety attribute model, which emits different
+// diagnostics, so those RUN lines are removed here.
+// TO_UPSTREAM(BoundsSafety) OFF
 
 #define __sized_by(f)  __attribute__((sized_by(f)))
 

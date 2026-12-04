@@ -8064,7 +8064,8 @@ QualType TreeTransform<Derived>::TransformCountAttributedType(
           InnerTy, NewCount, OldTy->isCountInBytes(), OldTy->isOrNull());
     } else {
       /* TO_UPSTREAM(BoundsSafety) OFF */
-      // Currently, CountAttributedType can only wrap incomplete array types.
+      // Currently, CountAttributedType can only wrap pointer or incomplete array
+      // types.
       Result = SemaRef.BuildCountAttributedArrayOrPointerType(
           InnerTy, NewCount, OldTy->isCountInBytes(), OldTy->isOrNull());
     }

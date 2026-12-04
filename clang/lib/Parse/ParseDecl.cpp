@@ -5376,11 +5376,10 @@ void Parser::ParseStructUnionBody(SourceLocation RecordLoc,
   // If attributes exist after struct contents, parse them.
   MaybeParseGNUAttributes(attrs, &LateFieldAttrs);
 
-  /* TO_UPSTREAM(BoundsSafety) ON */
   SmallVector<Decl *, 32> FieldDecls(TagDecl->fields());
+
   Actions.ActOnFields(getCurScope(), RecordLoc, TagDecl, FieldDecls,
                       T.getOpenLocation(), T.getCloseLocation(), attrs);
-  /* TO_UPSTREAM(BoundsSafety) OFF */
 
   // Late parse field attributes if necessary.
   /* TO_UPSTREAM(BoundsSafety) ON */
