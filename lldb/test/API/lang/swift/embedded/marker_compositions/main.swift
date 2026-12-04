@@ -16,7 +16,7 @@ final class C: Base, M1, M2, ClassBoundMarker, P {
 }
 
 // Marker protocols don't exist at runtime, so each field has the layout of its
-// type with the marker protocols removed: Any, Any, AnyObject, AnyObject,
+// type with the marker protocols removed: Any, AnyObject, AnyObject,
 // Base, and P.
 struct Fields {
   var twoMarkers: any M1 & M2
