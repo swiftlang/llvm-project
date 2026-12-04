@@ -1051,3 +1051,54 @@ class TestGDBServerTargetXML(GDBRemoteTestBase):
         self.match(
             "register read w1", ["error: Invalid register name 'w1'"], error=True
         )
+
+    @skipIfXmlSupportMissing
+    @skipIfRemote
+    @skipIfLLVMTargetMissing("AArch64")
+    def test_skipped_register_keeps_number(self):
+        """Test that a register lldb skips still takes up a register number,
+        within a feature and across features."""
+
+        class MyResponder(MockGDBServerResponder):
+            def qXferRead(self, obj, annex, offset, length):
+                if annex == "target.xml":
+                    return (
+                        """<?xml version="1.0"?>
+                        <target version="1.0">
+                          <architecture>aarch64</architecture>
+                          <feature name="org.gnu.gdb.aarch64.core">
+                            <reg name="x0" bitsize="64"/>
+                            <reg name="empty" bitsize="0"/>
+                            <reg name="x1" bitsize="64"/>
+                          </feature>
+                          <feature name="other">
+                            <reg name="pc" bitsize="64" generic="pc"/>
+                          </feature>
+                        </target>""",
+                        False,
+                    )
+                else:
+                    return None, False
+
+            def readRegister(self, regnum):
+                return "{:02x}".format(regnum) * 8
+
+            def readRegisters(self):
+                return ""
+
+        self.server.responder = MyResponder()
+
+        target = self.createTarget("basic_eh_frame-aarch64.yaml")
+        process = self.connect(target)
+        lldbutil.expect_state_changes(
+            self, self.dbg.GetListener(), process, [lldb.eStateStopped]
+        )
+
+        self.match(
+            "register read empty",
+            ["error: Invalid register name 'empty'"],
+            error=True,
+        )
+        self.match("register read x0", ["x0 = 0x0000000000000000"])
+        self.match("register read x1", ["x1 = 0x0202020202020202"])
+        self.match("register read pc", ["pc = 0x0303030303030303"])
