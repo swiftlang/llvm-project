@@ -673,6 +673,16 @@ protected:
                          llvm::ArrayRef<CompilerContext> decl_context,
                          bool ignore_modules);
 
+  struct ResolvedTypeAlias {
+    /// The Swift type the alias resolves to.
+    swift::Demangle::NodePointer swift_type = nullptr;
+    /// The Clang type the alias resolves to, if it is a Clang typedef.
+    CompilerType clang_type;
+    /// Whether the alias is a CF type. Its Clang type is a pointer to a
+    /// struct, but Swift imports it as a class.
+    bool is_cf_type = false;
+  };
+
   /// Resolve a type alias node and return a demangle tree for the
   /// resolved type. If the type alias resolves to a Clang type, return
   /// a Clang CompilerType.
@@ -680,7 +690,7 @@ protected:
   /// \param prefer_clang_types if this is true, type aliases in the
   ///                           __C module are resolved as Clang types.
   ///
-  std::pair<swift::Demangle::NodePointer, CompilerType>
+  ResolvedTypeAlias
   ResolveTypeAlias(swift::Demangle::Demangler &dem,
                    swift::Demangle::NodePointer node,
                    swift::Mangle::ManglingFlavor flavor,
