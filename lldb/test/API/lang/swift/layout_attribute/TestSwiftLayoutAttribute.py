@@ -19,17 +19,33 @@ class TestSwiftLayoutAttribute(TestBase):
         lldbutil.run_to_source_breakpoint(
             self, "break here", lldb.SBFileSpec("main.swift")
         )
-        self.expect(
-            "frame variable around",
-            substrs=["before = 1", "aligned = (x = 5)", "after = 2"],
-        )
-        self.expect("frame variable raw", substrs=["before = 3", "after = 4"])
-        self.expect("frame variable mpe", substrs=["b = (obj = 0x"])
+        frame = self.frame()
+
+        def child(valobj, *names):
+            for name in names:
+                valobj = valobj.GetChildMemberWithName(name)
+            return valobj
+
+        around = frame.FindVariable("around")
+        lldbutil.check_variable(self, child(around, "before"), value="1")
+        lldbutil.check_variable(self, child(around, "aligned", "x"), value="5")
+        lldbutil.check_variable(self, child(around, "after"), value="2")
+
+        raw = frame.FindVariable("raw")
+        lldbutil.check_variable(self, child(raw, "before"), value="3")
+        lldbutil.check_variable(self, child(raw, "after"), value="4")
+
+        mpe_obj = child(frame.FindVariable("mpe"), "b", "obj")
+        self.assertTrue(mpe_obj.IsValid())
+        self.assertTrue(mpe_obj.GetValue().startswith("0x"))
+
         # DWARF does not record the extra inhabitants of a struct, so without
         # reflection metadata the optional's layout cannot be computed.
         if self.isEmbeddedSwift():
             return
         # The extra inhabitants of the optional's payload come from a field
         # that is not the first one.
-        self.expect("frame variable some", substrs=["x = 6", "obj = 0x"])
-        self.expect("frame variable none", substrs=["nil"])
+        some = frame.FindVariable("some")
+        lldbutil.check_variable(self, child(some, "x"), value="6")
+        self.assertTrue(child(some, "obj").GetValue().startswith("0x"))
+        lldbutil.check_variable(self, frame.FindVariable("none"), summary="nil")
