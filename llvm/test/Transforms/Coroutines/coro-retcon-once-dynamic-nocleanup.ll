@@ -28,13 +28,14 @@ declare swiftcorocc void @func_continuation_prototype(ptr noalias, ptr)
 ; CHECK-SAME:      ptr noalias %0,
 ; CHECK-SAME:      ptr %1
 ; CHECK-SAME:  ) {
-; CHECK:       coro.return.popless:
+; CHECK:       unwind:
+; CHECK-NEXT:    call void @dummy()
 ; CHECK-NEXT:    unreachable
-; CHECK:       coro.return.normal:
-; CHECK-NEXT:    unreachable
-; CHECK:       }
+; CHECK:       CoroEnd:
+; CHECK-NEXT:    ret void
+; CHECK-NEXT:  }
 
-define swiftcorocc { ptr, ptr } @func(ptr noalias %buffer, ptr %allocator, ptr nocapture swiftself dereferenceable(16) %2) {
+define swiftcorocc { ptr, ptr } @func(ptr noalias %buffer, ptr %allocator, ptr nocapture swiftself dereferenceable(16) %2, i1 %cond) {
 entry:
   %3 = call token @llvm.coro.id.retcon.once.dynamic(
     i32 -1,
@@ -51,19 +52,25 @@ entry:
   )
   %handle = call ptr @llvm.coro.begin(token %3, ptr null)
   %yielded = getelementptr inbounds %func_self, ptr %2, i32 0, i32 0
+  br label %suspend
+
+suspend:
   call ptr (...) @llvm.coro.suspend.retcon.p0(ptr %yielded)
-  br i1 false, label %unwind, label %normal
+  br i1 %cond, label %unwind, label %normal
 
 normal:
   br label %coro.end
 
 unwind:
-  br label %coro.end
+  call void @dummy()
+  br label %suspend
 
 coro.end:
   call void @llvm.coro.end(ptr %handle, i1 false, token none)
   unreachable
 }
+
+declare void @dummy()
 
 declare swiftcorocc noalias ptr @allocate(i32 %size)
 declare void @deallocate(ptr %ptr)
