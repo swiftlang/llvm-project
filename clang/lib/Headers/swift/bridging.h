@@ -370,6 +370,22 @@
 /// contains annotations that would trigger it otherwise.
 #define SWIFT_NO_SAFE_WRAPPER __attribute__((swift_attr("no_safe_wrapper")))
 
+/// Specifies that the value returned by a function refers to objects that stay
+/// valid for as long as the foreign reference type instance it depends on is
+/// alive: no operation on that instance, including one through an alias,
+/// destroys, deallocates or moves them, or shrinks the range they are in. Their
+/// values may still change. The dependency is expressed with 'lifetimebound' on
+/// 'this' or on a parameter that is a pointer or reference to the instance.
+///
+/// Foreign reference types are shared, so without this annotation Swift does
+/// not generate safe wrapper overloads for functions whose result depends on
+/// one. With it, such functions can get wrappers returning a Span or Ref of
+/// Cell or ConstCell, which allow the objects to be mutated through aliases.
+///
+/// On a virtual method, the promise also has to hold for every override, since
+/// the wrapper of the annotated method dispatches to the overrides.
+#define SWIFT_STABLE_VIEW __attribute__((swift_attr("stable_view")))
+
 #else  // #if _CXX_INTEROP_HAS_ATTRIBUTE(swift_attr)
 
 // Empty defines for compilers that don't support `attribute(swift_attr)`.
@@ -399,6 +415,7 @@
 #define SWIFT_UNSAFE
 #define SWIFT_SAFE
 #define SWIFT_NO_SAFE_WRAPPER
+#define SWIFT_STABLE_VIEW
 
 #endif // #if _CXX_INTEROP_HAS_ATTRIBUTE(swift_attr)
 
