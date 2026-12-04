@@ -91,12 +91,6 @@ class SwiftEnumDescriptor;
 namespace lldb_private {
 class LLDBExplicitSwiftModuleLoader;
 
-namespace plugin {
-namespace dwarf {
-class DWARFASTParser;
-} // namespace dwarf
-} // namespace plugin
-
 struct SourceModule;
 class SwiftASTContext;
 class ClangExternalASTSourceCallbacks;
@@ -602,8 +596,6 @@ public:
   GetSwiftFixedTypeInfo(lldb::opaque_compiler_type_t type);
 
   bool IsFixedSize(CompilerType compiler_type);
-
-  plugin::dwarf::DWARFASTParser *GetDWARFParser() override;
 
   // CompilerDecl functions
   ConstString DeclGetName(void *opaque_decl) override {

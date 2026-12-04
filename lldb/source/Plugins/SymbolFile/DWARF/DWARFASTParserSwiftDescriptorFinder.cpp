@@ -122,7 +122,7 @@ DWARFASTParserSwift::ResolveTypeAlias(lldb_private::CompilerType alias) {
       continue;
 
     // Follow the typedef.
-    auto *dwarf_parser = ts.GetDWARFParser();
+    auto *dwarf_parser = DWARFASTParser::GetParser(ts);
     if (!dwarf_parser)
       return {};
     Type *t = dwarf_parser->GetTypeForDIE(child_die);
@@ -330,7 +330,7 @@ public:
                lldb_private::AutoBool::False &&
            "Full DWARF debugging for Swift is disabled!");
 
-    auto *dwarf_parser = m_type_system.GetDWARFParser();
+    auto *dwarf_parser = DWARFASTParser::GetParser(m_type_system);
     if (!m_die || !dwarf_parser)
       return {};
 

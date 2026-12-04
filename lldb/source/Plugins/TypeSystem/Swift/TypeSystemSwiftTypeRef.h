@@ -138,7 +138,6 @@ public:
   bool SupportsLanguage(lldb::LanguageType language) override;
   Status IsCompatible() override;
 
-  plugin::dwarf::DWARFASTParser *GetDWARFParser() override;
   npdb::PdbAstBuilder *GetNativePDBParser() override;
 
   // CompilerDecl functions
@@ -538,7 +537,7 @@ public:
   /// module. If exe_scope is provided and this is a scratch
   /// typesystem, returns the per-module descriptor finder instead
   /// (which has access to the SymbolFileDWARF).
-  swift::reflection::DescriptorFinder *
+  virtual swift::reflection::DescriptorFinder *
   GetDescriptorFinder(ExecutionContextScope *exe_scope = nullptr);
 
   /// Lookup a type in the debug info.
@@ -734,7 +733,6 @@ protected:
   mutable std::unique_ptr<SwiftDWARFImporterForClangTypes>
       m_dwarf_importer_for_clang_types_up;
   mutable std::unique_ptr<ClangNameImporter> m_name_importer_up;
-  std::unique_ptr<plugin::dwarf::DWARFASTParser> m_dwarf_ast_parser_up;
   std::unique_ptr<npdb::PdbAstBuilder> m_pdb_ast_parser_up;
 
   /// The APINotesManager responsible for each Clang module.
