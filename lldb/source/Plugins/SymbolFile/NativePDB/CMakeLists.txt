@@ -6,7 +6,7 @@ if (NOT LLDB_ENABLE_SWIFT_SUPPORT)
 endif()
 ## END SWIFT
 
-add_lldb_library(lldbPluginSymbolFileNativePDB
+add_lldb_library(lldbPluginSymbolFileNativePDB PLUGIN
   CodeViewRegisterMapping.cpp
   CompileUnitIndex.cpp
   DWARFLocationExpression.cpp

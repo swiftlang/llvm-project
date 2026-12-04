@@ -13,7 +13,6 @@
 #include "Plugins/Language/CPlusPlus/MSVCUndecoratedNameParser.h"
 #include "Plugins/ObjectFile/PDB/ObjectFilePDB.h"
 #include "Plugins/ObjectFile/PECOFF/ObjectFilePECOFF.h"
-#include "Plugins/SymbolFile/PDB/SymbolFilePDB.h"
 #include "Plugins/TypeSystem/Clang/TypeSystemClang.h"
 #include "lldb/Core/Module.h"
 #include "lldb/Core/PluginManager.h"
@@ -78,6 +77,8 @@ using namespace lldb_private;
 using namespace npdb;
 using namespace llvm::codeview;
 using namespace llvm::pdb;
+
+LLDB_PLUGIN_DEFINE(SymbolFileNativePDB)
 
 char SymbolFileNativePDB::ID;
 
@@ -405,8 +406,6 @@ llvm::StringRef SymbolFileNativePDB::GetPluginDescriptionStatic() {
 
 SymbolFile *SymbolFileNativePDB::CreateInstance(ObjectFileSP objfile_sp) {
   if (!llvm::isa_and_nonnull<ObjectFilePECOFF, ObjectFilePDB>(objfile_sp.get()))
-    return nullptr;
-  if (!SymbolFilePDB::UseNativePDB())
     return nullptr;
 
   return new SymbolFileNativePDB(std::move(objfile_sp));
