@@ -5549,7 +5549,7 @@ ASTReader::ASTReadResult ASTReader::ReadASTCore(
   });
   ModuleFile &F = *M;
   BitstreamCursor &Stream = F.Stream;
-  Stream = BitstreamCursor(PCHContainerRdr.ExtractPCH(*F.Buffer));
+  Stream = BitstreamCursor(F.Buffer->getBuffer());
   F.SizeInBits = F.Buffer->getBufferSize() * 8;
 
   // Sniff for the signature.
@@ -6096,7 +6096,9 @@ std::string ASTReader::getOriginalSourceFile(
   }
 
   // Initialize the stream
-  BitstreamCursor Stream(PCHContainerRdr.ExtractPCH(**Buffer));
+  std::unique_ptr<llvm::MemoryBuffer> ASTBuffer =
+      PCHContainerRdr.ExtractPCH(std::move(*Buffer));
+  BitstreamCursor Stream(ASTBuffer->getBuffer());
 
   // Sniff for the signature.
   if (llvm::Error Err = doesntStartWithASTFileMagic(Stream)) {
@@ -6247,12 +6249,12 @@ bool ASTReader::readASTFileControlBlock(
                                  /*IsText=*/false);
     if (!BufferOrErr)
       return true;
-    OwnedBuffer = std::move(*BufferOrErr);
+    OwnedBuffer = PCHContainerRdr.ExtractPCH(std::move(*BufferOrErr));
     Buffer = OwnedBuffer.get();
   }
 
   // Initialize the stream
-  StringRef Bytes = PCHContainerRdr.ExtractPCH(*Buffer);
+  StringRef Bytes = Buffer->getBuffer();
   BitstreamCursor Stream(Bytes);
 
   // Sniff for the signature.
@@ -11744,9 +11746,8 @@ ASTReader::ASTReader(Preprocessor &PP, ModuleCache &ModCache,
                    ? cast<ASTReaderListener>(new SimpleASTReaderListener(PP))
                    : cast<ASTReaderListener>(new PCHValidator(PP, *this))),
       SourceMgr(PP.getSourceManager()), FileMgr(PP.getFileManager()),
-      PCHContainerRdr(PCHContainerRdr), Diags(PP.getDiagnostics()),
-      StackHandler(Diags), PP(PP), ContextObj(Context),
-      CodeGenOpts(CodeGenOpts),
+      Diags(PP.getDiagnostics()), StackHandler(Diags), PP(PP),
+      ContextObj(Context), CodeGenOpts(CodeGenOpts),
       ModuleMgr(PP.getFileManager(), ModCache, PCHContainerRdr,
                 PP.getHeaderSearchInfo()),
       DummyIdResolver(PP), ReadTimer(std::move(ReadTimer)), isysroot(isysroot),
