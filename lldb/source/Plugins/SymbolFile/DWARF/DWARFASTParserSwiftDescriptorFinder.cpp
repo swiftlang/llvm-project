@@ -531,11 +531,11 @@ DWARFASTParserSwift::getBuiltinTypeDescriptor(
     if (die.Tag() == llvm::dwarf::DW_TAG_structure_type) {
       auto child = die.GetFirstChild();
       if (child.Tag() != llvm::dwarf::DW_TAG_variant_part) {
-        // Enums aside, only a struct with a manually specified layout has a
+        // Enums aside, only a struct whose layout an attribute dictates has a
         // builtin type descriptor.
         auto kind = getFieldDescriptorKindForDie(type, die);
         if (!kind || *kind != swift::reflection::FieldDescriptorKind::Struct ||
-            !HasSwiftFlagAnnotation(die, "swift.ManualLayout"))
+            !HasSwiftFlagAnnotation(die, "swift.LayoutAttribute"))
           return nullptr;
         die = sized_die;
       } else {

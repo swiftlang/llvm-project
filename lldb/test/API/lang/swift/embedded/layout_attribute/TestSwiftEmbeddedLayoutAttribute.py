@@ -11,7 +11,7 @@ from lldbsuite.test.decorators import *
 import lldbsuite.test.lldbutil as lldbutil
 
 
-class TestSwiftEmbeddedManualLayout(TestBase):
+class TestSwiftEmbeddedLayoutAttribute(TestBase):
     def setup(self):
         self.build()
         self.runCmd("setting set symbols.swift-enable-ast-context false")
