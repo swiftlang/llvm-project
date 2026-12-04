@@ -14,9 +14,8 @@
 #ifndef LLVM_LIBC_SRC___SUPPORT_MACROS_HARDENING_H
 #define LLVM_LIBC_SRC___SUPPORT_MACROS_HARDENING_H
 
-// FIXME: Divergence from upstream: Avoid digit separators (0x0000'000F). Older
-// compilers whose dependency-directives scanner predates 4f50a725fa19 mis-lex
-// `'` in a preprocessor conditional, breaking our CI builds.
+// Avoid C++14 digit separators in these macros because clang-scan-deps before
+// Clang 23 fails to lex them in preprocessor conditionals (LLVM #88896).
 #define LIBC_HARDENING_MODE_NONE 0x0000000F
 #define LIBC_HARDENING_MODE_FAST 0x000000F0
 #define LIBC_HARDENING_MODE_EXTENSIVE 0x00000F00
