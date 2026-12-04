@@ -4038,3 +4038,15 @@ void ExprEngine::ConstructInitList(const Expr *E, ArrayRef<Expr *> Args,
   }
   Dst.insert(Engine.makeNodeWithBinding(Pred, E, Val));
 }
+
+const StackFrame *AccessToCurrAnalysisStep::getCurrStackFrame() const {
+  return EE.getCurrStackFrame();
+}
+
+ConstCFGElementRef AccessToCurrAnalysisStep::getCFGElementRef() const {
+  return EE.getCFGElementRef();
+}
+
+unsigned AccessToCurrAnalysisStep::getNumVisitedCurrent() const {
+  return EE.getNumVisitedCurrent();
+}
