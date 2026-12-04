@@ -1,4 +1,4 @@
 SWIFT_SOURCES := main.swift
-LD_EXTRAS := -framework CoreVideo
+SWIFTFLAGS_EXTRAS = -Xcc -I$(SRCDIR)/PixelBuffer
 
 include Makefile.rules

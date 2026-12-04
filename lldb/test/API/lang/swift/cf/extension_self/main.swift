@@ -1,4 +1,5 @@
-import CoreVideo
+import CoreFoundation
+import PixelBuffer
 
 extension CVPixelBuffer {
   func foo() {
@@ -6,17 +7,14 @@ extension CVPixelBuffer {
   }
 }
 
-func createPixelBuffer(width: Int, height: Int) -> CVPixelBuffer {
-  var pixelBuffer: CVPixelBuffer?
-  let attributes: [String: Any] = [:]
-  _ = CVPixelBufferCreate(
-    kCFAllocatorDefault, width, height, kCVPixelFormatType_32BGRA,
-    attributes as CFDictionary, &pixelBuffer)
-  return pixelBuffer!
+func createPixelBuffer() -> CVPixelBuffer {
+  // Any Core Foundation object will do for an instance.
+  let data = CFDataCreate(kCFAllocatorDefault, nil, 0)!
+  return unsafeBitCast(data, to: CVPixelBuffer.self)
 }
 
 func main() {
-  let b = createPixelBuffer(width: 10, height: 10)
+  let b = createPixelBuffer()
   b.foo()
   print(b)
 }
