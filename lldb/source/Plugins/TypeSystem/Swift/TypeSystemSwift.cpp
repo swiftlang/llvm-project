@@ -14,6 +14,7 @@
 
 #include "Plugins/ExpressionParser/Swift/SwiftPersistentExpressionState.h"
 #include "Plugins/LanguageRuntime/Swift/SwiftLanguageRuntime.h"
+#include "Plugins/SymbolFile/DWARF/DWARFASTParserSwift.h"
 #include "Plugins/TypeSystem/Swift/TypeSystemSwiftTypeRefForExpressionsProxy.h"
 #include "lldb/Core/Module.h"
 #include "lldb/Core/PluginManager.h"
@@ -123,9 +124,13 @@ void TypeSystemSwift::Initialize() {
   PluginManager::RegisterPlugin(GetPluginNameStatic(),
                                 "Swift type system and AST context plug-in",
                                 CreateTypeSystemInstance, swift, swift);
+  plugin::dwarf::DWARFASTParser::RegisterPlugin(
+      DWARFASTParserSwift::CreateInstance);
 }
 
 void TypeSystemSwift::Terminate() {
+  plugin::dwarf::DWARFASTParser::UnregisterPlugin(
+      DWARFASTParserSwift::CreateInstance);
   PluginManager::UnregisterPlugin(CreateTypeSystemInstance);
   SwiftLanguageRuntime::Terminate();
 }
