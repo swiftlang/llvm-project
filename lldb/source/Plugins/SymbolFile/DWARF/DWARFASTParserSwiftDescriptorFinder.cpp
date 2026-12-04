@@ -537,7 +537,6 @@ DWARFASTParserSwift::getBuiltinTypeDescriptor(
         if (!kind || *kind != swift::reflection::FieldDescriptorKind::Struct ||
             !HasSwiftFlagAnnotation(die, "swift.LayoutAttribute"))
           return nullptr;
-        die = sized_die;
       } else {
         is_enum = true;
       }
@@ -545,8 +544,10 @@ DWARFASTParserSwift::getBuiltinTypeDescriptor(
       return nullptr;
   }
 
-  auto byte_size = die.GetAttributeValueAsUnsigned(llvm::dwarf::DW_AT_byte_size,
-                                                   LLDB_INVALID_ADDRESS);
+  // The size, alignment and extra inhabitants of a specialization are on its
+  // own DIE, not on the unsubstituted one that describes its members.
+  auto byte_size = sized_die.GetAttributeValueAsUnsigned(
+      llvm::dwarf::DW_AT_byte_size, LLDB_INVALID_ADDRESS);
   if (byte_size == LLDB_INVALID_ADDRESS)
     return nullptr;
 
@@ -557,8 +558,8 @@ DWARFASTParserSwift::getBuiltinTypeDescriptor(
   // alignment itself, and an aggregate's alignment is the maximum over its
   // members, which cannot be recovered here without reimplementing Swift's
   // type layout.
-  auto maybe_alignment =
-      die.GetAttributeValueAsOptionalUnsigned(llvm::dwarf::DW_AT_alignment);
+  auto maybe_alignment = sized_die.GetAttributeValueAsOptionalUnsigned(
+      llvm::dwarf::DW_AT_alignment);
 
   bool is_unsubustituted_enum = !maybe_alignment && is_enum;
   // If we don't know the alignment there are two cases:
@@ -580,7 +581,7 @@ DWARFASTParserSwift::getBuiltinTypeDescriptor(
   // distinct elements of a zero-sized type share an address.
   unsigned stride = std::max<unsigned>(llvm::alignTo(byte_size, alignment), 1);
 
-  auto num_extra_inhabitants = die.GetAttributeValueAsUnsigned(
+  auto num_extra_inhabitants = sized_die.GetAttributeValueAsUnsigned(
       llvm::dwarf::DW_AT_LLVM_num_extra_inhabitants, 0);
 
   // TODO: encode these in DWARF
