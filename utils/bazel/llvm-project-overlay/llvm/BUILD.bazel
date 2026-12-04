@@ -2126,6 +2126,7 @@ cc_library(
         ":Analysis",
         ":Core",
         ":Support",
+        ":TransformUtils",
     ],
 )
 
