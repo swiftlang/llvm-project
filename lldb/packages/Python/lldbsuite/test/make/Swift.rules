@@ -334,6 +334,13 @@ ifneq "$(OS)" "Darwin"
 	$(SWIFT) -modulewrap $(BUILDDIR)/$(MODULENAME).swiftmodule \
 	  -o $(BUILDDIR)/$(MODULENAME).o
 endif
+# swiftc only writes a new object file when its contents changes. Since the
+# swiftmodule may have changed, touch the object to make sure
+# everything gets rebuilt.
+#
+# FIXME: More principled would be to also track the swiftmodule as an
+# explicit dependency everywhere.
+	$(call TOUCH,$@)
 
 ifeq "$(OS)" "Darwin"
 ifeq "$(HIDE_SWIFTMODULE)" ""
