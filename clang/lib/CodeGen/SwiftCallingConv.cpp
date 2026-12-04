@@ -575,15 +575,31 @@ void SwiftAggLowering::finish() {
       i++;
     }
 
+    // The units we create must not overlap the neighboring entries, which
+    // may be typed (e.g. a 'half' sharing the chunk with the opaque range).
+    std::optional<CharUnits> upperBound;
+    if (i + 1 != e)
+      upperBound = orig[i + 1].Begin;
+
     // Add an entry per intersected chunk.
     do {
       // Find the smallest aligned storage unit in the maximal aligned
       // storage unit containing 'begin' that contains all the bytes in
-      // the intersection between the range and this chunk.
+      // the intersection between the range and this chunk.  If no such
+      // unit fits between the neighboring entries, use the largest one
+      // that does and continue with the rest of the range.
       CharUnits localBegin = begin;
       CharUnits chunkBegin = getOffsetAtStartOfUnit(localBegin, chunkSize);
       CharUnits chunkEnd = chunkBegin + chunkSize;
       CharUnits localEnd = std::min(end, chunkEnd);
+      CharUnits lowerBound =
+          Entries.empty() ? CharUnits::Zero() : Entries.back().End;
+      assert(lowerBound <= localBegin);
+
+      auto fitsBetweenNeighbors = [&](CharUnits unitBegin, CharUnits unitEnd) {
+        return unitBegin >= lowerBound &&
+               (!upperBound || unitEnd <= *upperBound);
+      };
 
       // Just do a simple loop over ever-increasing unit sizes.
       CharUnits unitSize = CharUnits::One();
@@ -593,6 +609,11 @@ void SwiftAggLowering::finish() {
         unitBegin = getOffsetAtStartOfUnit(localBegin, unitSize);
         unitEnd = unitBegin + unitSize;
         if (unitEnd >= localEnd) break;
+
+        CharUnits nextUnitBegin =
+            getOffsetAtStartOfUnit(localBegin, unitSize * 2);
+        if (!fitsBetweenNeighbors(nextUnitBegin, nextUnitBegin + unitSize * 2))
+          break;
       }
 
       // Add an entry for this unit.
@@ -601,8 +622,9 @@ void SwiftAggLowering::finish() {
                                CGM.getContext().toBits(unitSize));
       Entries.push_back({unitBegin, unitEnd, entryTy});
 
-      // The next chunk starts where this chunk left off.
-      begin = localEnd;
+      // Continue after this unit, or with the next chunk if the unit
+      // covered the rest of this one.
+      begin = std::min(unitEnd, localEnd);
     } while (begin != end);
   }
 
