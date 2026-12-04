@@ -525,7 +525,11 @@ TypeSystemClang::TypeSystemClang(llvm::StringRef name,
 }
 
 // Destructor
-TypeSystemClang::~TypeSystemClang() { Finalize(); }
+TypeSystemClang::~TypeSystemClang() {
+  Finalize();
+  // The parsers refer to the members of this type system.
+  ClearSymbolFileParsers();
+}
 
 lldb::TypeSystemSP TypeSystemClang::CreateInstance(lldb::LanguageType language,
                                                    lldb_private::Module *module,
@@ -9155,12 +9159,6 @@ void TypeSystemClang::CompleteObjCInterfaceDecl(
   }
 }
 
-DWARFASTParser *TypeSystemClang::GetDWARFParser() {
-  if (!m_dwarf_ast_parser_up)
-    m_dwarf_ast_parser_up = std::make_unique<DWARFASTParserClang>(*this);
-  return m_dwarf_ast_parser_up.get();
-}
-
 PDBASTParser *TypeSystemClang::GetPDBParser() {
   if (!m_pdb_ast_parser_up)
     m_pdb_ast_parser_up = std::make_unique<PDBASTParser>(*this);
@@ -9183,8 +9181,9 @@ bool TypeSystemClang::LayoutRecordType(
     llvm::DenseMap<const clang::CXXRecordDecl *, clang::CharUnits>
         &vbase_offsets) {
   lldb_private::ClangASTImporter *importer = nullptr;
-  if (m_dwarf_ast_parser_up)
-    importer = &m_dwarf_ast_parser_up->GetClangASTImporter();
+  if (auto *dwarf_ast_parser = llvm::dyn_cast_or_null<DWARFASTParserClang>(
+          GetSymbolFileParser<DWARFASTParser>()))
+    importer = &dwarf_ast_parser->GetClangASTImporter();
   if (!importer && m_pdb_ast_parser_up)
     importer = &m_pdb_ast_parser_up->GetClangASTImporter();
   if (!importer && m_native_pdb_ast_parser_up)
