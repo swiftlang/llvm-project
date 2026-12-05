@@ -2676,11 +2676,6 @@ cc_binary(
         "tools/c-index-test/JSONAggregation.cpp",
         "tools/c-index-test/JSONAggregation.h",
     ],
-    copts = select({
-        # cl.exe rejects clang/gcc-style -W flags (D8021).
-        "@platforms//os:windows": [],
-        "//conditions:default": ["-Wno-uninitialized"],
-    }),
     local_defines = select({
         "//third-party:llvm_libxml2_enabled": ["CLANG_HAVE_LIBXML=1"],
         "//conditions:default": [],
