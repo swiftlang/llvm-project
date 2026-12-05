@@ -1746,6 +1746,22 @@ void State::addPointerBoundInfoFromOverflowCheck(Value *Op, DomTreeNode *DTN) {
   }
 }
 
+namespace {
+/// Matches a phi in \p Header and binds it to \p PN.
+struct HeaderPhi_match {
+  PHINode *&PN;
+  const BasicBlock *Header;
+
+  bool match(Value *V) const {
+    auto *P = dyn_cast<PHINode>(V);
+    if (!P || P->getParent() != Header)
+      return false;
+    PN = P;
+    return true;
+  }
+};
+} // namespace
+
 void State::addInfoForInductions(BasicBlock &BB) {
   auto *L = LI.getLoopFor(&BB);
   if (!L)
@@ -1763,8 +1779,9 @@ void State::addInfoForInductions(BasicBlock &BB) {
   PHINode *PN = nullptr;
   const APInt *IncStep = nullptr;
   CmpPredicate Pred;
+  HeaderPhi_match HeaderPhi{PN, Header};
   auto IndValue =
-      m_Value(A, m_CombineOr(m_Phi(PN), m_IncrementOf(m_Phi(PN), IncStep)));
+      m_Value(A, m_CombineOr(HeaderPhi, m_IncrementOf(HeaderPhi, IncStep)));
 
   auto *Br = dyn_cast<CondBrInst>(BB.getTerminator());
   if (!Br)
@@ -1783,8 +1800,7 @@ void State::addInfoForInductions(BasicBlock &BB) {
       return;
   }
 
-  if (PN->getParent() != Header || PN->getNumIncomingValues() != 2 ||
-      !SE->isSCEVable(PN->getType()))
+  if (PN->getNumIncomingValues() != 2 || !SE->isSCEVable(PN->getType()))
     return;
 
   bool ContinueOnTrue =
