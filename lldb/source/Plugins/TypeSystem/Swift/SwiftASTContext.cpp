@@ -1175,7 +1175,10 @@ SwiftASTContext::~SwiftASTContext() {
                    m_clangimporter->getImportedHeaderModule();
           });
         }
-      } else if (!name.ends_with("Shims")) {
+      } else if (!name.ends_with("Shims") &&
+                 // SwiftPlatform is the runtime's platform abstraction
+                 // layer, which the Embedded stdlib modules import.
+                 name != "SwiftPlatform") {
         // With the ClangImporter enabled, DWARFImporter only stands in for
         // Swift modules that failed to load.
         clang_module |=
