@@ -256,10 +256,10 @@ define void @insert_vec_v16i64_uaddlv_from_v4i16(ptr %0) {
 ; CHECK-NEXT:    stp q0, q0, [x0, #32]
 ; CHECK-NEXT:    mov.s v2[0], v1[0]
 ; CHECK-NEXT:    fmov x8, d2
-; CHECK-NEXT:    mov.d x9, v2[1]
-; CHECK-NEXT:    movi.2d v2, #0000000000000000
 ; CHECK-NEXT:    ucvtf s1, x8
-; CHECK-NEXT:    ucvtf s3, x9
+; CHECK-NEXT:    mov.d x8, v2[1]
+; CHECK-NEXT:    movi.2d v2, #0000000000000000
+; CHECK-NEXT:    ucvtf s3, x8
 ; CHECK-NEXT:    mov.s v2[0], v1[0]
 ; CHECK-NEXT:    mov.s v2[1], v3[0]
 ; CHECK-NEXT:    stp q2, q0, [x0]

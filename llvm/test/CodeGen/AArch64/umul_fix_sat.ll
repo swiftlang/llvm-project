@@ -109,28 +109,29 @@ define <4 x i32> @vec2(<4 x i32> %x, <4 x i32> %y) nounwind {
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    mov w8, v1.s[1]
 ; CHECK-NEXT:    mov w9, v0.s[1]
-; CHECK-NEXT:    fmov w10, s0
-; CHECK-NEXT:    mov w11, v0.s[2]
-; CHECK-NEXT:    mov w13, v0.s[3]
-; CHECK-NEXT:    mov w12, v1.s[3]
+; CHECK-NEXT:    fmov w10, s1
+; CHECK-NEXT:    fmov w11, s0
 ; CHECK-NEXT:    umull x8, w9, w8
-; CHECK-NEXT:    fmov w9, s1
-; CHECK-NEXT:    umull x9, w10, w9
-; CHECK-NEXT:    tst x8, #0xffffffff00000000
+; CHECK-NEXT:    umull x9, w11, w10
 ; CHECK-NEXT:    mov w10, v1.s[2]
+; CHECK-NEXT:    mov w11, v0.s[2]
+; CHECK-NEXT:    tst x8, #0xffffffff00000000
 ; CHECK-NEXT:    csinv w8, w8, wzr, eq
 ; CHECK-NEXT:    tst x9, #0xffffffff00000000
 ; CHECK-NEXT:    csinv w9, w9, wzr, eq
-; CHECK-NEXT:    fmov s0, w9
+; CHECK-NEXT:    fmov s2, w9
 ; CHECK-NEXT:    umull x9, w11, w10
-; CHECK-NEXT:    mov v0.s[1], w8
+; CHECK-NEXT:    mov w10, v1.s[3]
+; CHECK-NEXT:    mov w11, v0.s[3]
+; CHECK-NEXT:    mov v2.s[1], w8
 ; CHECK-NEXT:    tst x9, #0xffffffff00000000
 ; CHECK-NEXT:    csinv w8, w9, wzr, eq
-; CHECK-NEXT:    umull x9, w13, w12
-; CHECK-NEXT:    mov v0.s[2], w8
+; CHECK-NEXT:    umull x9, w11, w10
+; CHECK-NEXT:    mov v2.s[2], w8
 ; CHECK-NEXT:    tst x9, #0xffffffff00000000
 ; CHECK-NEXT:    csinv w8, w9, wzr, eq
-; CHECK-NEXT:    mov v0.s[3], w8
+; CHECK-NEXT:    mov v2.s[3], w8
+; CHECK-NEXT:    mov v0.16b, v2.16b
 ; CHECK-NEXT:    ret
   %tmp = call <4 x i32> @llvm.umul.fix.sat.v4i32(<4 x i32> %x, <4 x i32> %y, i32 0)
   ret <4 x i32> %tmp

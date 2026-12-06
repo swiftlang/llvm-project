@@ -174,7 +174,6 @@ define <4 x i32> @clmul_v4i32_neon(<4 x i32> %x, <4 x i32> %y) {
 ; CHECK-NEON-NEXT:    orr v0.16b, v0.16b, v1.16b
 ; CHECK-NEON-NEXT:    ret
 ;
-
 ; CHECK-AES-LABEL: clmul_v4i32_neon:
 ; CHECK-AES:       // %bb.0:
 ; CHECK-AES-NEXT:    ushll2 v2.2d, v1.4s, #0
@@ -189,6 +188,7 @@ define <4 x i32> @clmul_v4i32_neon(<4 x i32> %x, <4 x i32> %y) {
 ; CHECK-AES-NEXT:    mov v0.d[1], v3.d[0]
 ; CHECK-AES-NEXT:    uzp1 v0.4s, v0.4s, v2.4s
 ; CHECK-AES-NEXT:    ret
+
   %a = call <4 x i32> @llvm.clmul.v4i32(<4 x i32> %x, <4 x i32> %y)
   ret <4 x i32> %a
 }
@@ -1792,26 +1792,26 @@ define <2 x i128> @clmul_v2i128_neon_zext(<2 x i64> %x, <2 x i64> %y) {
 ; CHECK-AES-NEXT:    mov x8, v0.d[1]
 ; CHECK-AES-NEXT:    mov x9, v1.d[1]
 ; CHECK-AES-NEXT:    mov d2, v1.d[1]
-; CHECK-AES-NEXT:    mov d3, v0.d[1]
-; CHECK-AES-NEXT:    pmull v0.1q, v0.1d, v1.1d
 ; CHECK-AES-NEXT:    rbit x11, x11
 ; CHECK-AES-NEXT:    rbit x10, x10
 ; CHECK-AES-NEXT:    rbit x8, x8
-; CHECK-AES-NEXT:    fmov d4, x11
-; CHECK-AES-NEXT:    fmov d5, x10
+; CHECK-AES-NEXT:    fmov d3, x11
+; CHECK-AES-NEXT:    fmov d4, x10
 ; CHECK-AES-NEXT:    rbit x9, x9
-; CHECK-AES-NEXT:    fmov d6, x8
-; CHECK-AES-NEXT:    fmov x0, d0
-; CHECK-AES-NEXT:    pmull v1.1q, v3.1d, v2.1d
+; CHECK-AES-NEXT:    fmov d5, x8
+; CHECK-AES-NEXT:    pmull v3.1q, v4.1d, v3.1d
+; CHECK-AES-NEXT:    fmov d4, x9
 ; CHECK-AES-NEXT:    pmull v4.1q, v5.1d, v4.1d
-; CHECK-AES-NEXT:    fmov d5, x9
-; CHECK-AES-NEXT:    pmull v5.1q, v6.1d, v5.1d
-; CHECK-AES-NEXT:    fmov x2, d1
-; CHECK-AES-NEXT:    fmov x8, d4
-; CHECK-AES-NEXT:    fmov x9, d5
+; CHECK-AES-NEXT:    mov d5, v0.d[1]
+; CHECK-AES-NEXT:    pmull v0.1q, v0.1d, v1.1d
+; CHECK-AES-NEXT:    fmov x8, d3
+; CHECK-AES-NEXT:    pmull v1.1q, v5.1d, v2.1d
+; CHECK-AES-NEXT:    fmov x9, d4
 ; CHECK-AES-NEXT:    rbit x8, x8
+; CHECK-AES-NEXT:    fmov x0, d0
 ; CHECK-AES-NEXT:    lsr x1, x8, #1
 ; CHECK-AES-NEXT:    rbit x9, x9
+; CHECK-AES-NEXT:    fmov x2, d1
 ; CHECK-AES-NEXT:    lsr x3, x9, #1
 ; CHECK-AES-NEXT:    ret
   %zextx = zext <2 x i64> %x to <2 x i128>
