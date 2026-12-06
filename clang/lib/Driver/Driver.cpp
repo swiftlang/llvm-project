@@ -3686,8 +3686,6 @@ void Driver::BuildActions(Compilation &C, DerivedArgList &Args,
     if (PL.empty())
       continue;
 
-    auto FullPL = types::getCompilationPhases(InputType);
-
     // Build the pipeline for this file.
     Action *Current = C.MakeAction<InputAction>(*InputArg, InputType);
 
