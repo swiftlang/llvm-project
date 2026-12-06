@@ -138,21 +138,25 @@ int promote_and_bounds_check_in_middle(int v, counted_buf *bf) {
 void NO_RETURN halt(const void * const p_fatal_error);
 
 // CHECK-LABEL: static void handler_private(const void *p_stack)
-// CHECK: [B2 (ENTRY)]
-// CHECK-NEXT:   Succs (1): B1
-// CHECK: [B1 (NORETURN)]
+// CHECK: [B3 (ENTRY)]
+// CHECK-NEXT:   Succs (1): B2
+// CHECK: [B1]
+// CHECK-NEXT:   1: [B2.1] (Lifetime ends)
+// CHECK-NEXT:   Preds (1): B2(Unreachable)
+// CHECK-NEXT:   Succs (1): B0
+// CHECK: [B2 (NORETURN)]
 // CHECK-NEXT:   1: int foo;
 // CHECK-NEXT:   2: halt
-// CHECK-NEXT:   3: [B1.2] (ImplicitCastExpr, FunctionToPointerDecay, void (*__single)(const void *__singleconst) __attribute__((noreturn)))
+// CHECK-NEXT:   3: [B2.2] (ImplicitCastExpr, FunctionToPointerDecay, void (*__single)(const void *__singleconst) __attribute__((noreturn)))
 // CHECK-NEXT:   4: foo
-// CHECK-NEXT:   5: &[B1.4]
-// CHECK-NEXT:   6: [B1.5] (ImplicitCastExpr, BitCast, const void *__bidi_indexable)
-// CHECK-NEXT:   7: [B1.6] (ImplicitCastExpr, BoundsSafetyPointerCast, const void *__single)
-// CHECK-NEXT:   8: [B1.3]([B1.7])
-// CHECK-NEXT:   Preds (1): B2
+// CHECK-NEXT:   5: &[B2.4]
+// CHECK-NEXT:   6: [B2.5] (ImplicitCastExpr, BitCast, const void *__bidi_indexable)
+// CHECK-NEXT:   7: [B2.6] (ImplicitCastExpr, BoundsSafetyPointerCast, const void *__single)
+// CHECK-NEXT:   8: [B2.3]([B2.7])
+// CHECK-NEXT:   Preds (1): B3
 // CHECK-NEXT:   Succs (1): B0
 // CHECK: [B0 (EXIT)]
-// CHECK-NEXT:   Preds (1): B1
+// CHECK-NEXT:   Preds (2): B1 B2
 static void NO_RETURN handler_private(const void *__sized_by(0x78) p_stack)
 {
   int foo;
