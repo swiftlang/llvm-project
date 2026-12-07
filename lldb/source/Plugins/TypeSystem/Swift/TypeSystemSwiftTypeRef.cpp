@@ -3756,8 +3756,11 @@ constexpr ExecutionContextScope *g_no_exe_ctx = nullptr;
         return result;                                                         \
     bool equivalent = !ReconstructType(TYPE) /* missing .swiftmodule */ ||     \
                       (COMPARISON(result, swift_ast_ctx->REFERENCE ARGS));     \
-    if (!equivalent)                                                           \
-      llvm::dbgs() << "failing type was " << (const char *)TYPE << "\n";       \
+    if (!equivalent) {                                                         \
+      const char *_name = AsMangledName(TYPE);                                 \
+      llvm::dbgs() << "failing type was " << (_name ? _name : "<null>")        \
+                   << "\n";                                                    \
+    }                                                                          \
     assert(equivalent &&                                                       \
            "TypeSystemSwiftTypeRef diverges from SwiftASTContext");            \
     return result;                                                             \
@@ -3794,8 +3797,11 @@ constexpr ExecutionContextScope *g_no_exe_ctx = nullptr;
       if (!result)                                                             \
         llvm::consumeError(result.takeError());                                \
     }                                                                          \
-    if (!equivalent)                                                           \
-      llvm::dbgs() << "failing type was " << (const char *)TYPE << "\n";       \
+    if (!equivalent) {                                                         \
+      const char *_name = AsMangledName(TYPE);                                 \
+      llvm::dbgs() << "failing type was " << (_name ? _name : "<null>")        \
+                   << "\n";                                                    \
+    }                                                                          \
     assert(equivalent &&                                                       \
            "TypeSystemSwiftTypeRef diverges from SwiftASTContext");            \
     return IMPL();                                                             \
