@@ -736,6 +736,11 @@ features cannot lower the translation-unit ABI level;
 - Lifetime safety analysis is now enabled for C by default. The `-fexperimental-lifetime-safety-c`
   flag is renamed to `-flifetime-safety-c`. Use `-fno-lifetime-safety-c` to disable it.
 
+- Clang now infers `[[clang::lifetime_capture_by(this)]]` for standard library
+  container `emplace` methods (`emplace`, `emplace_after`, `emplace_back`,
+  `emplace_front`, `emplace_hint`, `try_emplace`) and `insert_or_assign` when
+  storing `[[gsl::Pointer]]` elements, keys, or mapped values.
+
 - Improved `-Wassign-enum` performance by caching enum enumerator values. (#GH176454)
 
 - Clang now emits `-Wpsabi` diagnostics for externally visible x86-64
