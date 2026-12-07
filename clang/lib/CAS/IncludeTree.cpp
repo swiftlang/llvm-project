@@ -120,13 +120,14 @@ static void writeBitSet(llvm::support::endian::Writer &Writer,
 Expected<IncludeTree> IncludeTree::create(
     ObjectStore &DB, SrcMgr::CharacteristicKind FileCharacteristic,
     ObjectRef BaseFile, ArrayRef<IncludeInfo> Includes,
-    std::optional<ObjectRef> SubmoduleName, llvm::SmallBitVector Checks,
+    std::optional<ObjectRef> SubmoduleName,
+    llvm::SmallBitVector HasIncludeResults,
     ArrayRef<uint8_t> HasEmbedResults) {
   // The data buffer is composed of
   // 1. 1 byte for `CharacteristicKind` and IsSubmodule
   // 2. `uint32_t` offset and `uint8_t` kind for each includes
-  // 3. `uint32_t` number of `Checks`
-  // 4. variable number of bitset bytes for `Checks`.
+  // 3. `uint32_t` number of `HasIncludeResults`
+  // 4. variable number of bitset bytes for `HasIncludeResults`.
   // 5. variable number of bitset bytes for `HasEmbedResults`, two bits each.
 
   char Kind = FileCharacteristic;
@@ -164,8 +165,8 @@ Expected<IncludeTree> IncludeTree::create(
   if (SubmoduleName)
     Refs.push_back(*SubmoduleName);
 
-  Writer.write(static_cast<uint32_t>(Checks.size()));
-  writeBitSet(Writer, Checks);
+  Writer.write(static_cast<uint32_t>(HasIncludeResults.size()));
+  writeBitSet(Writer, HasIncludeResults);
 
   llvm::SmallBitVector EmbedBits(HasEmbedResults.size() * 2);
   for (auto [I, Result] : llvm::enumerate(HasEmbedResults)) {
@@ -206,7 +207,7 @@ uint32_t IncludeTree::getIncludeOffset(size_t I) const {
   return Offset;
 }
 
-bool IncludeTree::getCheckResult(size_t I) const {
+bool IncludeTree::getHasIncludeResult(size_t I) const {
   // Skip include offsets, CharacteristicKind, and the number of checks.
   StringRef Data = dataSkippingIncludes().drop_front(sizeof(uint32_t));
   unsigned ByteIndex = I / CHAR_BIT;
@@ -255,8 +256,11 @@ bool IncludeTree::isValid(const ObjectProxy &Node) {
   unsigned NumIncludes = Base.getNumReferences() - 1;
   if (Base.getData().front() & IsSubmoduleBit)
     NumIncludes -= 1;
+  // Ensure the data is large enough to store the expected data.
   return Base.getData().size() >=
-         NumIncludes * (sizeof(uint32_t) + 1) + 1 + sizeof(uint32_t);
+         1 + // CharacteristicKind and IsSubmodule
+         NumIncludes * (sizeof(uint32_t) + 1) + // offset + kind per include
+         sizeof(uint32_t); // count of has include checks
 }
 
 Expected<IncludeTree::ModuleImport>

@@ -143,12 +143,12 @@ public:
   /// occurred. The source offsets for the checks are not tracked, "replaying"
   /// the include-tree depends on the invariant that the same exact checks will
   /// occur in the same order.
-  bool getCheckResult(size_t I) const;
+  bool getHasIncludeResult(size_t I) const;
 
   /// The \c __has_embed() preprocessor checks, in the order that they
   /// occurred, as the value of the corresponding \c __STDC_EMBED_* macro:
-  /// 0 (not found), 1 (found), or 2 (empty). Like \c getCheckResult, the source
-  /// offsets for the checks are not tracked.
+  /// 0 (not found), 1 (found), or 2 (empty). Like \c getHasIncludeResult, the
+  /// source offsets for the checks are not tracked.
   uint8_t getHasEmbedResult(size_t I) const;
 
   /// Passes pairs of (Node, include offset) to \p Callback.
@@ -161,13 +161,14 @@ public:
     NodeKind Kind;
   };
 
-  /// \param Checks The results of the \p __has_include() checks.
+  /// \param HasIncludeResults The results of the \p __has_include() checks.
   /// \param HasEmbedResults The results of the \p __has_embed() checks, see
   /// \c getHasEmbedResult.
   static Expected<IncludeTree>
   create(ObjectStore &DB, SrcMgr::CharacteristicKind FileCharacteristic,
          ObjectRef BaseFile, ArrayRef<IncludeInfo> Includes,
-         std::optional<ObjectRef> SubmoduleName, llvm::SmallBitVector Checks,
+         std::optional<ObjectRef> SubmoduleName,
+         llvm::SmallBitVector HasIncludeResults,
          ArrayRef<uint8_t> HasEmbedResults);
 
   static Expected<IncludeTree> get(ObjectStore &DB, ObjectRef Ref);

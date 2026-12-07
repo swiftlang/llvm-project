@@ -87,7 +87,7 @@ public:
 
     IncludeStackInfo &IncludeInfo = IncludeStack.back();
     unsigned Index = IncludeInfo.CurHasIncludeCheckIndex++;
-    return IncludeInfo.Tree.getCheckResult(Index);
+    return IncludeInfo.Tree.getHasIncludeResult(Index);
   }
 
   EmbedResult evaluateHasEmbed(Preprocessor &PP) override {
