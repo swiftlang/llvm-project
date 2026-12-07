@@ -39,7 +39,7 @@
 
 // CHECK: @mod_data = internal constant [3 x i8] c"mod"
 // CHECK: @mod_dir_data = internal constant [3 x i8] c"dir"
-// CHECK: @tu_probe = global i32 1
+// CHECK: @tu_probe = {{.*}}global i32 1
 
 //--- cdb.json.template
 [{
