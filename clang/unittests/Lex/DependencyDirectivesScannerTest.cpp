@@ -1277,7 +1277,7 @@ TEST(MinimizeSourceToDependencyDirectivesTest, Embed) {
 
   ASSERT_FALSE(minimizeSourceToDependencyDirectives(
       "const char x[] = {\n#embed \"A\"\n};\n", Out, Tokens, Directives));
-  EXPECT_STREQ("#embed \"A\"\n;/*TokBeforeEOF*/\n", Out.data());
+  EXPECT_STREQ("#embed \"A\"\n<TokBeforeEOF>\n", Out.data());
   ASSERT_EQ(3u, Directives.size());
   EXPECT_EQ(pp_embed, Directives[0].Kind);
 
@@ -1302,7 +1302,7 @@ TEST(MinimizeSourceToDependencyDirectivesTest, Embed) {
 
   // Like #include, an #embed without a filename is dropped.
   ASSERT_FALSE(minimizeSourceToDependencyDirectives("#embed\n", Out));
-  EXPECT_STREQ(";/*TokBeforeEOF*/\n", Out.data());
+  EXPECT_STREQ("<TokBeforeEOF>\n", Out.data());
 }
 
 } // end anonymous namespace
