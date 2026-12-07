@@ -576,10 +576,10 @@ static void addEdge(SmallVectorImpl<Item> &Items, Edge E) {
 
   // If the target is annotated, trust that for the current use.
   if (std::optional<Result> Trusted = getOwnershipAnnotation(E.Target)) {
-    Items.push_back(State{*Trusted, {E.makeNote(*Trusted)}});
+    Items.emplace_back(State{*Trusted, {E.makeNote(*Trusted)}});
     return;
   }
-  Items.push_back(E);
+  Items.emplace_back(std::move(E));
 }
 
 /// Add the contribution of what the raw-pointer field \p F points to.
@@ -588,7 +588,7 @@ static void addPointee(SmallVectorImpl<Item> &Items, const FieldDecl *F) {
 
   // A type-erased pointee could be anything.
   if (Ty->isVoidType()) {
-    Items.push_back(
+    Items.emplace_back(
         State{Result::Unknown, {PointsToOpaque{F, Ty, PointsToOpaque::Void}}});
     return;
   }
@@ -606,7 +606,7 @@ static void addPointee(SmallVectorImpl<Item> &Items, const FieldDecl *F) {
   // We can't look into the pointee, but we can still trust its annotation.
   const RecordDecl *Latest = RD->getMostRecentDecl();
   if (std::optional<Result> Trusted = getOwnershipAnnotation(Latest)) {
-    Items.push_back(State{*Trusted, {PointsTo{F, Latest, *Trusted}}});
+    Items.emplace_back(State{*Trusted, {PointsTo{F, Latest, *Trusted}}});
     return;
   }
 
@@ -614,7 +614,7 @@ static void addPointee(SmallVectorImpl<Item> &Items, const FieldDecl *F) {
   PointsToOpaque::Kind K = isUninstantiatedSpecialization(RD)
                                ? PointsToOpaque::NotInstantiated
                                : PointsToOpaque::Incomplete;
-  Items.push_back(State{Result::Unknown, {PointsToOpaque{F, Ty, K}}});
+  Items.emplace_back(State{Result::Unknown, {PointsToOpaque{F, Ty, K}}});
 }
 
 /// Decompose the fields of \p Def, including those of anonymous records.
@@ -635,7 +635,7 @@ decomposeFields(const RecordDecl *Def, SmallVectorImpl<Item> &Items,
 
     // Reference fields are not self-contained.
     if (Ty->isReferenceType() && !Ty->isFunctionReferenceType()) {
-      Items.push_back(State{Result::View, {HoldsReferenceField{F}}});
+      Items.emplace_back(State{Result::View, {HoldsReferenceField{F}}});
       continue;
     }
 
@@ -736,14 +736,14 @@ static SmallVector<Item> decompose(const RecordDecl *Def) {
 
   // We only want to mark a class trivially self-contained if it has no fields.
   if (!Def->field_empty())
-    Items.push_back(State{Result::SelfContained, {}});
+    Items.emplace_back(State{Result::SelfContained, {}});
 
   // Decompose into the fields.
   SmallVector<const FieldDecl *> RawPointerFields;
   decomposeFields(Def, Items, RawPointerFields);
 
   // Check each raw-pointer field if they are managed by the destructor.
-  Items.push_back(handleRawPointerFields(Def, RawPointerFields));
+  Items.emplace_back(handleRawPointerFields(Def, RawPointerFields));
 
   // Either way, our outcome is at least as bad as the pointees'.
   for (const FieldDecl *F : RawPointerFields)
