@@ -892,6 +892,7 @@ features cannot lower the translation-unit ABI level;
   twice through OpenMP or header units.
 - Fixed `#embed` of a missing file not being diagnosed if `-MD` is used. (#GH247359)
 - Fixed `__has_embed` return value with `limit` greater than the file size. (#GH247344)
+- Fixed implicit modules not being rebuilt after changes to `#embed` files.
 
 #### Bug Fixes to Compiler Builtins
 
