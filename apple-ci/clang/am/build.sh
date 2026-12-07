@@ -26,6 +26,8 @@ echo
 
 NINJA=$(xcrun -f ninja)
 
+export MACOSX_DEPLOYMENT_TARGET=11.0
+
 export CLANG_CRASH_DIAGNOSTICS_DIR=${BUILD_DIR}/.CLANG_CRASH_DIAGNOSTICS_DIR
 
 HOST_COMPILER_PATH=$(dirname $(xcrun -f clang))
