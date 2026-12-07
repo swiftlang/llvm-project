@@ -655,8 +655,11 @@ struct ReadModuleNames : ASTReaderListener {
 class CompileCacheASTReaderHelper : public ASTReaderListener {
 public:
   CompileCacheASTReaderHelper(cas::ObjectStore &CAS, cas::ActionCache &Cache,
-                              ModuleCache &ModCache, DiagnosticsEngine &Diags)
-      : CAS(CAS), Cache(Cache), ModCache(ModCache), Diags(Diags) {}
+                              ModuleCache &ModCache,
+                              const PCHContainerReader &PCHContainerRdr,
+                              DiagnosticsEngine &Diags)
+      : CAS(CAS), Cache(Cache), ModCache(ModCache),
+        PCHContainerRdr(PCHContainerRdr), Diags(Diags) {}
 
   bool readCASFileSystemRootID(StringRef RootID, bool Complain) override;
   bool readIncludeTreeID(StringRef ID, bool Complain) override;
@@ -672,6 +675,7 @@ private:
   cas::ObjectStore &CAS;
   cas::ActionCache &Cache;
   ModuleCache &ModCache;
+  const PCHContainerReader &PCHContainerRdr;
   DiagnosticsEngine &Diags;
 };
 } // namespace
@@ -729,7 +733,7 @@ IntrusiveRefCntPtr<ASTReader> CompilerInstance::createPCHExternalASTSource(
 
   if (!ignoreCAS)
     Reader->addListener(std::make_unique<CompileCacheASTReaderHelper>(
-        CAS, Cache, ModCache, PP.getDiagnostics()));
+        CAS, Cache, ModCache, PCHContainerRdr, PP.getDiagnostics()));
 
   auto Listener = std::make_unique<ReadModuleNames>(PP);
   auto &ListenerRef = *Listener;
@@ -739,6 +743,9 @@ IntrusiveRefCntPtr<ASTReader> CompilerInstance::createPCHExternalASTSource(
   ModuleFileName ModuleFilename = ModuleFileName::makeExplicit(Path);
 
   if (PCHBuffer) {
+    // The in-memory module cache holds AST files extracted from their
+    // container.
+    PCHBuffer = PCHContainerRdr.ExtractPCH(std::move(PCHBuffer));
     off_t PCHBufferSize = PCHBuffer->getBufferSize();
     Reader->getModuleManager().getModuleCache().getInMemoryModuleCache().addPCM(
         Path, std::move(PCHBuffer), PCHBufferSize, /*ModTime=*/0);
@@ -2103,7 +2110,7 @@ void CompilerInstance::createASTReader() {
   if (!FEOpts.ModuleLoadIgnoreCAS)
     TheASTReader->addListener(std::make_unique<CompileCacheASTReaderHelper>(
         getOrCreateObjectStore(), getOrCreateActionCache(), getModuleCache(),
-        getDiagnostics()));
+        getPCHContainerReader(), getDiagnostics()));
 }
 
 bool CompilerInstance::loadModuleFile(
@@ -2754,11 +2761,11 @@ void CompilerInstance::setExternalSemaSource(
   ExternalSemaSrc = std::move(ESS);
 }
 
-static bool addCachedModuleFileToInMemoryCache(StringRef Path,
-                                               cas::ObjectStore &CAS,
-                                               cas::ObjectRef Object,
-                                               ModuleCache &ModCache,
-                                               DiagnosticsEngine &Diags) {
+static bool
+addCachedModuleFileToInMemoryCache(StringRef Path, cas::ObjectStore &CAS,
+                                   cas::ObjectRef Object, ModuleCache &ModCache,
+                                   const PCHContainerReader &PCHContainerRdr,
+                                   DiagnosticsEngine &Diags) {
   // FIXME: We wait to materialize each module file before proceeding, which
   // introduces latency for a network CAS. Instead we should collect all the
   // module keys and materialize them concurrently using \c getProxyFuture, for
@@ -2779,7 +2786,8 @@ static bool addCachedModuleFileToInMemoryCache(StringRef Path,
     return false;
   }
 
-  auto Buf = OutputProxy->getMemoryBuffer();
+  // The in-memory module cache holds AST files extracted from their container.
+  auto Buf = PCHContainerRdr.ExtractPCH(OutputProxy->getMemoryBuffer());
   size_t BufSize = Buf->getBufferSize();
   time_t ModTime = 0;
   ModCache.getInMemoryModuleCache().addPCM(
@@ -2790,7 +2798,7 @@ static bool addCachedModuleFileToInMemoryCache(StringRef Path,
 static bool addCachedModuleFileToInMemoryCacheFromKey(
     StringRef Path, StringRef CacheKey, StringRef Provider,
     cas::ObjectStore &CAS, cas::ActionCache &Cache, ModuleCache &ModCache,
-    DiagnosticsEngine &Diags) {
+    const PCHContainerReader &PCHContainerRdr, DiagnosticsEngine &Diags) {
   auto ID = CAS.parseID(CacheKey);
   if (!ID) {
     Diags.Report(diag::err_cas_unloadable_module)
@@ -2848,14 +2856,13 @@ static bool addCachedModuleFileToInMemoryCacheFromKey(
   }
 
   return addCachedModuleFileToInMemoryCache(Path, CAS, Output->Object, ModCache,
-                                            Diags);
+                                            PCHContainerRdr, Diags);
 }
 
-static bool addCachedModuleFileToInMemoryCacheFromID(StringRef Filename,
-                                                     cas::ObjectStore &CAS,
-                                                     StringRef CASID,
-                                                     ModuleCache &ModCache,
-                                                     DiagnosticsEngine &Diags) {
+static bool addCachedModuleFileToInMemoryCacheFromID(
+    StringRef Filename, cas::ObjectStore &CAS, StringRef CASID,
+    ModuleCache &ModCache, const PCHContainerReader &PCHContainerRdr,
+    DiagnosticsEngine &Diags) {
   auto ID = CAS.parseID(CASID);
   if (!ID) {
     Diags.Report(diag::err_cas_unloadable_module)
@@ -2871,7 +2878,7 @@ static bool addCachedModuleFileToInMemoryCacheFromID(StringRef Filename,
   }
 
   return addCachedModuleFileToInMemoryCache(Filename, CAS, *ModuleRef, ModCache,
-                                            Diags);
+                                            PCHContainerRdr, Diags);
 }
 
 bool CompilerInstance::addCachedModuleFile(StringRef Path, StringRef CASID,
@@ -2879,11 +2886,12 @@ bool CompilerInstance::addCachedModuleFile(StringRef Path, StringRef CASID,
   if (IsKey)
     return addCachedModuleFileToInMemoryCacheFromKey(
         Path, CASID, Provider, getOrCreateObjectStore(),
-        getOrCreateActionCache(), getModuleCache(), getDiagnostics());
+        getOrCreateActionCache(), getModuleCache(), getPCHContainerReader(),
+        getDiagnostics());
 
   return addCachedModuleFileToInMemoryCacheFromID(
       Path, getOrCreateObjectStore(), CASID, getModuleCache(),
-      getDiagnostics());
+      getPCHContainerReader(), getDiagnostics());
 }
 
 bool CompileCacheASTReaderHelper::readModuleCacheKey(StringRef ModuleName,
@@ -2891,14 +2899,15 @@ bool CompileCacheASTReaderHelper::readModuleCacheKey(StringRef ModuleName,
                                                      StringRef CacheKey) {
   // FIXME: add name/path of the importing module?
   return addCachedModuleFileToInMemoryCacheFromKey(
-      Filename, CacheKey, "imported module", CAS, Cache, ModCache, Diags);
+      Filename, CacheKey, "imported module", CAS, Cache, ModCache,
+      PCHContainerRdr, Diags);
 }
 
 bool CompileCacheASTReaderHelper::readModuleCASID(StringRef ModuleName,
                                                   StringRef Filename,
                                                   StringRef CASID) {
-  return addCachedModuleFileToInMemoryCacheFromID(Filename, CAS, CASID,
-                                                  ModCache, Diags);
+  return addCachedModuleFileToInMemoryCacheFromID(
+      Filename, CAS, CASID, ModCache, PCHContainerRdr, Diags);
 }
 
 /// Verify that ID is in the CAS. Otherwise the module cache probably was
