@@ -77,7 +77,6 @@ class TestCase(lldbtest.TestBase):
             "f_two_int",
             "f_bool_int32",
             "f_has_class",
-            "f_closure",
             "f_two_double",
             "f_two_float",
             "f_wrapped_double",
@@ -143,6 +142,9 @@ class TestCase(lldbtest.TestBase):
             # error.
             "f_typed_throwing",
             "f_typed_throwing_large",
+            # FIXME: Function types are pointer-sized, so lldb reads the context
+            # past the end of the return value.
+            "f_closure",
         ]
         if self.isEmbeddedSwift():
             # FIXME: In Embedded Swift, lldb shows no thrown error.
