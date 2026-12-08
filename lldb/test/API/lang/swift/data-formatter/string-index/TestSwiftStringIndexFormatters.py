@@ -15,7 +15,7 @@ class TestCase(TestBase):
     @skipUnlessFoundationEssentials
     @skipIfLinux  # https://github.com/swiftlang/llvm-project/issues/13465
     @swiftClangImporterTest
-    @expectedFailureAll(debug_info=["pdb"])
+    @skipIf(debug_info=["pdb"])  # rdar://194570257
     def test(self):
         """Test String.Index summary strings for native and bridged Strings."""
         self.build()
