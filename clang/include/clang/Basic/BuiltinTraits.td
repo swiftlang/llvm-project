@@ -664,3 +664,7 @@ def TMOGetTypeDescriptor : UnaryExprOrTypeTrait {
   let Spelling = "__builtin_tmo_get_type_descriptor";
   let KeyFlags = [KEYALL];
 }
+
+def MangledName : UnaryTrait {
+  let Spelling = "__builtin_mangled_name";
+}
