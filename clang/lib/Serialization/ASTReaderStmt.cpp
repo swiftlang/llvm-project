@@ -2580,12 +2580,15 @@ void ASTStmtReader::VisitAsTypeExpr(AsTypeExpr *E) {
 void ASTStmtReader::VisitBoundsSafetyPointerPromotionExpr(
     BoundsSafetyPointerPromotionExpr *E) {
   VisitExpr(E);
-  switch (Record.readInt()) {
+  const unsigned NumChildren = Record.readInt();
+  const bool NullCheck = Record.readBool();
+  switch (NumChildren) {
   case 3: E->setLowerBound(Record.readSubExpr()); [[clang::fallthrough]];
   case 2: E->setUpperBound(Record.readSubExpr()); [[clang::fallthrough]];
   case 1: E->setPointer(Record.readSubExpr()); break;
   default: llvm_unreachable("incorrect number of child nodes");
   }
+  E->setNullCheck(NullCheck);
 }
 
 void ASTStmtReader::VisitAssumptionExpr(AssumptionExpr *E) {
