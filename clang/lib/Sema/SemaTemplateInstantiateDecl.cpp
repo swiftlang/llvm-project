@@ -535,7 +535,7 @@ static void instantiateOMPDeclareVariantAttr(
                                                          New->getLocation());
         if (!SubstFD)
           return;
-        QualType NewType = S.Context.mergeFunctionTypes(
+        QualType NewType = S.ObjC().mergeFunctionTypes(
             SubstFD->getType(), FD->getType(),
             /* OfBlockPointer */ false,
             /* Unqualified */ false, /* AllowCXX */ true);
