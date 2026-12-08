@@ -1133,12 +1133,6 @@ ASTContext::setExternalSource(IntrusiveRefCntPtr<ExternalASTSource> Source) {
   ExternalSource = std::move(Source);
 }
 
-bool ASTContext::isDeclVisible(const NamedDecl *D) const {
-  if (D->isUnconditionallyVisible())
-    return true;
-  return DeclVisibilityCallback && DeclVisibilityCallback(D);
-}
-
 void ASTContext::PrintStats() const {
   llvm::errs() << "\n*** AST Context Stats:\n";
   llvm::errs() << "  " << Types.size() << " types total.\n";
@@ -3038,8 +3032,9 @@ void ASTContext::CollectInheritedProtocols(const Decl *CDecl,
     }
 
     // Categories of this Interface.
-    for (const auto *Cat : OI->visible_categories())
-      CollectInheritedProtocols(Cat, Protocols);
+    for (const auto *Cat : OI->known_categories())
+      if (!Cat->isInvalidDecl())
+        CollectInheritedProtocols(Cat, Protocols);
 
     if (ObjCInterfaceDecl *SD = OI->getSuperClass())
       while (SD) {
@@ -12070,18 +12065,29 @@ void getIntersectionOfProtocols(ASTContext &Context,
 
 /// Determine whether the first type is a subtype of the second.
 static bool canAssignObjCObjectTypes(ASTContext &ctx, QualType lhs,
-                                     QualType rhs) {
+                                     QualType rhs,
+                                     DeferredObjCPointerChecks *DeferredObjC) {
   // Common case: two object pointers.
   const auto *lhsOPT = lhs->getAs<ObjCObjectPointerType>();
   const auto *rhsOPT = rhs->getAs<ObjCObjectPointerType>();
-  if (lhsOPT && rhsOPT)
+  if (lhsOPT && rhsOPT) {
+    if (DeferredObjC) {
+      DeferredObjC->Checks.push_back({lhsOPT, rhsOPT, /*OfBlockPointer=*/false,
+                                      /*BlockReturnType=*/false,
+                                      DeferredObjC->CurrentUnionMember});
+      return true;
+    }
     return ctx.canAssignObjCInterfaces(lhsOPT, rhsOPT);
+  }
 
   // Two block pointers.
   const auto *lhsBlock = lhs->getAs<BlockPointerType>();
   const auto *rhsBlock = rhs->getAs<BlockPointerType>();
   if (lhsBlock && rhsBlock)
-    return ctx.typesAreBlockPointerCompatible(lhs, rhs);
+    return !ctx.mergeTypes(lhs, rhs, /*OfBlockPointer=*/true,
+                           /*Unqualified=*/false, /*BlockReturnType=*/false,
+                           /*IsConditionalOperator=*/false, DeferredObjC)
+                .isNull();
 
   // If either is an unqualified 'id' and the other is a block, it's
   // acceptable.
@@ -12093,11 +12099,10 @@ static bool canAssignObjCObjectTypes(ASTContext &ctx, QualType lhs,
 }
 
 // Check that the given Objective-C type argument lists are equivalent.
-static bool sameObjCTypeArgs(ASTContext &ctx,
-                             const ObjCInterfaceDecl *iface,
+static bool sameObjCTypeArgs(ASTContext &ctx, const ObjCInterfaceDecl *iface,
                              ArrayRef<QualType> lhsArgs,
-                             ArrayRef<QualType> rhsArgs,
-                             bool stripKindOf) {
+                             ArrayRef<QualType> rhsArgs, bool stripKindOf,
+                             DeferredObjCPointerChecks *DeferredObjC) {
   if (lhsArgs.size() != rhsArgs.size())
     return false;
 
@@ -12119,12 +12124,12 @@ static bool sameObjCTypeArgs(ASTContext &ctx,
       break;
 
     case ObjCTypeParamVariance::Covariant:
-      if (!canAssignObjCObjectTypes(ctx, lhsArgs[i], rhsArgs[i]))
+      if (!canAssignObjCObjectTypes(ctx, lhsArgs[i], rhsArgs[i], DeferredObjC))
         return false;
       break;
 
     case ObjCTypeParamVariance::Contravariant:
-      if (!canAssignObjCObjectTypes(ctx, rhsArgs[i], lhsArgs[i]))
+      if (!canAssignObjCObjectTypes(ctx, rhsArgs[i], lhsArgs[i], DeferredObjC))
         return false;
       break;
     }
@@ -12133,9 +12138,10 @@ static bool sameObjCTypeArgs(ASTContext &ctx,
   return true;
 }
 
-QualType ASTContext::areCommonBaseCompatible(
-           const ObjCObjectPointerType *Lptr,
-           const ObjCObjectPointerType *Rptr) {
+QualType
+ASTContext::areCommonBaseCompatible(const ObjCObjectPointerType *Lptr,
+                                    const ObjCObjectPointerType *Rptr,
+                                    DeferredObjCPointerChecks *DeferredObjC) {
   const ObjCObjectType *LHS = Lptr->getObjectType();
   const ObjCObjectType *RHS = Rptr->getObjectType();
   const ObjCInterfaceDecl* LDecl = LHS->getInterface();
@@ -12164,9 +12170,9 @@ QualType ASTContext::areCommonBaseCompatible(
       bool anyChanges = false;
       if (LHS->isSpecialized() && RHS->isSpecialized()) {
         // Both have type arguments, compare them.
-        if (!sameObjCTypeArgs(*this, LHS->getInterface(),
-                              LHS->getTypeArgs(), RHS->getTypeArgs(),
-                              /*stripKindOf=*/true))
+        if (!sameObjCTypeArgs(*this, LHS->getInterface(), LHS->getTypeArgs(),
+                              RHS->getTypeArgs(),
+                              /*stripKindOf=*/true, DeferredObjC))
           return {};
       } else if (LHS->isSpecialized() != RHS->isSpecialized()) {
         // If only one has type arguments, the result will not have type
@@ -12215,9 +12221,9 @@ QualType ASTContext::areCommonBaseCompatible(
       bool anyChanges = false;
       if (LHS->isSpecialized() && RHS->isSpecialized()) {
         // Both have type arguments, compare them.
-        if (!sameObjCTypeArgs(*this, LHS->getInterface(),
-                              LHS->getTypeArgs(), RHS->getTypeArgs(),
-                              /*stripKindOf=*/true))
+        if (!sameObjCTypeArgs(*this, LHS->getInterface(), LHS->getTypeArgs(),
+                              RHS->getTypeArgs(),
+                              /*stripKindOf=*/true, DeferredObjC))
           return {};
       } else if (LHS->isSpecialized() != RHS->isSpecialized()) {
         // If only one has type arguments, the result will not have type
@@ -12256,8 +12262,9 @@ QualType ASTContext::areCommonBaseCompatible(
   return {};
 }
 
-bool ASTContext::canAssignObjCInterfaces(const ObjCObjectType *LHS,
-                                         const ObjCObjectType *RHS) {
+bool ASTContext::canAssignObjCInterfaces(
+    const ObjCObjectType *LHS, const ObjCObjectType *RHS,
+    DeferredObjCPointerChecks *DeferredObjC) {
   assert(LHS->getInterface() && "LHS is not an interface type");
   assert(RHS->getInterface() && "RHS is not an interface type");
 
@@ -12308,9 +12315,9 @@ bool ASTContext::canAssignObjCInterfaces(const ObjCObjectType *LHS,
 
     // If the RHS is specializd, compare type arguments.
     if (RHSSuper->isSpecialized() &&
-        !sameObjCTypeArgs(*this, LHS->getInterface(),
-                          LHS->getTypeArgs(), RHSSuper->getTypeArgs(),
-                          /*stripKindOf=*/true)) {
+        !sameObjCTypeArgs(*this, LHS->getInterface(), LHS->getTypeArgs(),
+                          RHSSuper->getTypeArgs(),
+                          /*stripKindOf=*/true, DeferredObjC)) {
       return false;
     }
   }
@@ -12362,14 +12369,42 @@ bool ASTContext::typesAreBlockPointerCompatible(QualType LHS, QualType RHS) {
 QualType ASTContext::mergeTransparentUnionType(QualType T, QualType SubType,
                                                bool OfBlockPointer,
                                                bool Unqualified) {
+  return mergeTransparentUnionType(T, SubType, OfBlockPointer, Unqualified,
+                                   /*DeferredObjC=*/nullptr);
+}
+
+QualType
+ASTContext::mergeTransparentUnionType(QualType T, QualType SubType,
+                                      bool OfBlockPointer, bool Unqualified,
+                                      DeferredObjCPointerChecks *DeferredObjC) {
   if (const RecordType *UT = T->getAsUnionType()) {
     RecordDecl *UD = UT->getDecl()->getMostRecentDecl();
     if (UD->hasAttr<TransparentUnionAttr>()) {
       for (const auto *I : UD->fields()) {
         QualType ET = I->getType().getUnqualifiedType();
-        QualType MT = mergeTypes(ET, SubType, OfBlockPointer, Unqualified);
+        if (!DeferredObjC) {
+          QualType MT = mergeTypes(ET, SubType, OfBlockPointer, Unqualified);
+          if (!MT.isNull())
+            return MT;
+          continue;
+        }
+
+        // Skip members that the caller rejected the deferred checks for, and
+        // record which member any checks deferred now are for.
+        TransparentUnionMemberMatch Match{I, SubType, OfBlockPointer,
+                                          Unqualified};
+        if (llvm::is_contained(DeferredObjC->RejectedUnionMembers, Match))
+          continue;
+        size_t NumChecks = DeferredObjC->Checks.size();
+        TransparentUnionMemberMatch Outer =
+            std::exchange(DeferredObjC->CurrentUnionMember, Match);
+        QualType MT = mergeTypes(ET, SubType, OfBlockPointer, Unqualified,
+                                 /*BlockReturnType=*/false,
+                                 /*IsConditionalOperator=*/false, DeferredObjC);
+        DeferredObjC->CurrentUnionMember = Outer;
         if (!MT.isNull())
           return MT;
+        DeferredObjC->Checks.truncate(NumChecks);
       }
     }
   }
@@ -12382,26 +12417,44 @@ QualType ASTContext::mergeTransparentUnionType(QualType T, QualType SubType,
 QualType ASTContext::mergeFunctionParameterTypes(QualType lhs, QualType rhs,
                                                  bool OfBlockPointer,
                                                  bool Unqualified) {
+  return mergeFunctionParameterTypes(lhs, rhs, OfBlockPointer, Unqualified,
+                                     /*DeferredObjC=*/nullptr);
+}
+
+QualType ASTContext::mergeFunctionParameterTypes(
+    QualType lhs, QualType rhs, bool OfBlockPointer, bool Unqualified,
+    DeferredObjCPointerChecks *DeferredObjC) {
   // GNU extension: two types are compatible if they appear as a function
   // argument, one of the types is a transparent union type and the other
   // type is compatible with a union member
   QualType lmerge = mergeTransparentUnionType(lhs, rhs, OfBlockPointer,
-                                              Unqualified);
+                                              Unqualified, DeferredObjC);
   if (!lmerge.isNull())
     return lmerge;
 
   QualType rmerge = mergeTransparentUnionType(rhs, lhs, OfBlockPointer,
-                                              Unqualified);
+                                              Unqualified, DeferredObjC);
   if (!rmerge.isNull())
     return rmerge;
 
-  return mergeTypes(lhs, rhs, OfBlockPointer, Unqualified);
+  return mergeTypes(lhs, rhs, OfBlockPointer, Unqualified,
+                    /*BlockReturnType=*/false,
+                    /*IsConditionalOperator=*/false, DeferredObjC);
 }
 
 QualType ASTContext::mergeFunctionTypes(QualType lhs, QualType rhs,
                                         bool OfBlockPointer, bool Unqualified,
                                         bool AllowCXX,
                                         bool IsConditionalOperator) {
+  return mergeFunctionTypes(lhs, rhs, OfBlockPointer, Unqualified, AllowCXX,
+                            IsConditionalOperator, /*DeferredObjC=*/nullptr);
+}
+
+QualType
+ASTContext::mergeFunctionTypes(QualType lhs, QualType rhs, bool OfBlockPointer,
+                               bool Unqualified, bool AllowCXX,
+                               bool IsConditionalOperator,
+                               DeferredObjCPointerChecks *DeferredObjC) {
   const auto *lbase = lhs->castAs<FunctionType>();
   const auto *rbase = rhs->castAs<FunctionType>();
   const auto *lproto = dyn_cast<FunctionProtoType>(lbase);
@@ -12417,11 +12470,13 @@ QualType ASTContext::mergeFunctionTypes(QualType lhs, QualType rhs,
     bool UnqualifiedResult = Unqualified;
     if (!UnqualifiedResult)
       UnqualifiedResult = (!RHS.hasQualifiers() && LHS.hasQualifiers());
-    retType = mergeTypes(LHS, RHS, true, UnqualifiedResult, true);
+    retType = mergeTypes(LHS, RHS, true, UnqualifiedResult, true,
+                         /*IsConditionalOperator=*/false, DeferredObjC);
   }
   else
     retType = mergeTypes(lbase->getReturnType(), rbase->getReturnType(), false,
-                         Unqualified);
+                         Unqualified, /*BlockReturnType=*/false,
+                         /*IsConditionalOperator=*/false, DeferredObjC);
   if (retType.isNull())
     return {};
 
@@ -12550,7 +12605,7 @@ QualType ASTContext::mergeFunctionTypes(QualType lhs, QualType rhs,
       QualType lParamType = lproto->getParamType(i).getUnqualifiedType();
       QualType rParamType = rproto->getParamType(i).getUnqualifiedType();
       QualType paramType = mergeFunctionParameterTypes(
-          lParamType, rParamType, OfBlockPointer, Unqualified);
+          lParamType, rParamType, OfBlockPointer, Unqualified, DeferredObjC);
       if (paramType.isNull())
         return {};
 
@@ -12673,6 +12728,15 @@ QualType ASTContext::mergeTagDefinitions(QualType LHS, QualType RHS) {
 std::optional<QualType> ASTContext::tryMergeOverflowBehaviorTypes(
     QualType LHS, QualType RHS, bool OfBlockPointer, bool Unqualified,
     bool BlockReturnType, bool IsConditionalOperator) {
+  return tryMergeOverflowBehaviorTypes(LHS, RHS, OfBlockPointer, Unqualified,
+                                       BlockReturnType, IsConditionalOperator,
+                                       /*DeferredObjC=*/nullptr);
+}
+
+std::optional<QualType> ASTContext::tryMergeOverflowBehaviorTypes(
+    QualType LHS, QualType RHS, bool OfBlockPointer, bool Unqualified,
+    bool BlockReturnType, bool IsConditionalOperator,
+    DeferredObjCPointerChecks *DeferredObjC) {
   const auto *LHSOBT = LHS->getAs<OverflowBehaviorType>();
   const auto *RHSOBT = RHS->getAs<OverflowBehaviorType>();
 
@@ -12684,9 +12748,10 @@ std::optional<QualType> ASTContext::tryMergeOverflowBehaviorTypes(
       if (LHSOBT->getBehaviorKind() != RHSOBT->getBehaviorKind())
         return QualType();
 
-      QualType MergedUnderlying = mergeTypes(
-          LHSOBT->getUnderlyingType(), RHSOBT->getUnderlyingType(),
-          OfBlockPointer, Unqualified, BlockReturnType, IsConditionalOperator);
+      QualType MergedUnderlying =
+          mergeTypes(LHSOBT->getUnderlyingType(), RHSOBT->getUnderlyingType(),
+                     OfBlockPointer, Unqualified, BlockReturnType,
+                     IsConditionalOperator, DeferredObjC);
 
       if (MergedUnderlying.isNull())
         return QualType();
@@ -12705,16 +12770,19 @@ std::optional<QualType> ASTContext::tryMergeOverflowBehaviorTypes(
                                      MergedUnderlying);
     }
     return mergeTypes(LHSOBT->getUnderlyingType(), RHS, OfBlockPointer,
-                      Unqualified, BlockReturnType, IsConditionalOperator);
+                      Unqualified, BlockReturnType, IsConditionalOperator,
+                      DeferredObjC);
   }
 
   return mergeTypes(LHS, RHSOBT->getUnderlyingType(), OfBlockPointer,
-                    Unqualified, BlockReturnType, IsConditionalOperator);
+                    Unqualified, BlockReturnType, IsConditionalOperator,
+                    DeferredObjC);
 }
 
 QualType ASTContext::mergeTypes(QualType LHS, QualType RHS, bool OfBlockPointer,
                                 bool Unqualified, bool BlockReturnType,
-                                bool IsConditionalOperator) {
+                                bool IsConditionalOperator,
+                                DeferredObjCPointerChecks *DeferredObjC) {
   // For C++ we will not reach this code with reference types (see below),
   // for OpenMP variant call overloading we might.
   //
@@ -12728,13 +12796,14 @@ QualType ASTContext::mergeTypes(QualType LHS, QualType RHS, bool OfBlockPointer,
   if (LangOpts.OpenMP && LHSRefTy && RHSRefTy &&
       LHS->getTypeClass() == RHS->getTypeClass())
     return mergeTypes(LHSRefTy->getPointeeType(), RHSRefTy->getPointeeType(),
-                      OfBlockPointer, Unqualified, BlockReturnType);
+                      OfBlockPointer, Unqualified, BlockReturnType,
+                      /*IsConditionalOperator=*/false, DeferredObjC);
   if (LHSRefTy || RHSRefTy)
     return {};
 
-  if (std::optional<QualType> MergedOBT =
-          tryMergeOverflowBehaviorTypes(LHS, RHS, OfBlockPointer, Unqualified,
-                                        BlockReturnType, IsConditionalOperator))
+  if (std::optional<QualType> MergedOBT = tryMergeOverflowBehaviorTypes(
+          LHS, RHS, OfBlockPointer, Unqualified, BlockReturnType,
+          IsConditionalOperator, DeferredObjC))
     return *MergedOBT;
 
   /* TO_UPSTREAM(BoundsSafety) ON*/
@@ -12784,10 +12853,16 @@ QualType ASTContext::mergeTypes(QualType LHS, QualType RHS, bool OfBlockPointer,
       return {};
 
     if (GC_L == Qualifiers::Strong && RHSCan->isObjCObjectPointerType()) {
-      return mergeTypes(LHS, getObjCGCQualType(RHS, Qualifiers::Strong));
+      return mergeTypes(LHS, getObjCGCQualType(RHS, Qualifiers::Strong),
+                        /*OfBlockPointer=*/false, /*Unqualified=*/false,
+                        /*BlockReturnType=*/false,
+                        /*IsConditionalOperator=*/false, DeferredObjC);
     }
     if (GC_R == Qualifiers::Strong && LHSCan->isObjCObjectPointerType()) {
-      return mergeTypes(getObjCGCQualType(LHS, Qualifiers::Strong), RHS);
+      return mergeTypes(getObjCGCQualType(LHS, Qualifiers::Strong), RHS,
+                        /*OfBlockPointer=*/false, /*Unqualified=*/false,
+                        /*BlockReturnType=*/false,
+                        /*IsConditionalOperator=*/false, DeferredObjC);
     }
     return {};
   }
@@ -12890,8 +12965,9 @@ QualType ASTContext::mergeTypes(QualType LHS, QualType RHS, bool OfBlockPointer,
       LHSPointee = LHSPointee.getUnqualifiedType();
       RHSPointee = RHSPointee.getUnqualifiedType();
     }
-    QualType ResultType = mergeTypes(LHSPointee, RHSPointee, false,
-                                     Unqualified);
+    QualType ResultType = mergeTypes(
+        LHSPointee, RHSPointee, false, Unqualified, /*BlockReturnType=*/false,
+        /*IsConditionalOperator=*/false, DeferredObjC);
     if (ResultType.isNull())
       return {};
     QualType BestType;
@@ -12928,8 +13004,10 @@ QualType ASTContext::mergeTypes(QualType LHS, QualType RHS, bool OfBlockPointer,
       RHSPointee =
           QualType(RHSPointee.getTypePtr(), RHSPteeQual.getAsOpaqueValue());
     }
-    QualType ResultType = mergeTypes(LHSPointee, RHSPointee, OfBlockPointer,
-                                     Unqualified);
+    QualType ResultType =
+        mergeTypes(LHSPointee, RHSPointee, OfBlockPointer, Unqualified,
+                   /*BlockReturnType=*/false,
+                   /*IsConditionalOperator=*/false, DeferredObjC);
     if (ResultType.isNull())
       return {};
     if (getCanonicalType(LHSPointee) == getCanonicalType(ResultType))
@@ -12947,8 +13025,9 @@ QualType ASTContext::mergeTypes(QualType LHS, QualType RHS, bool OfBlockPointer,
       LHSValue = LHSValue.getUnqualifiedType();
       RHSValue = RHSValue.getUnqualifiedType();
     }
-    QualType ResultType = mergeTypes(LHSValue, RHSValue, false,
-                                     Unqualified);
+    QualType ResultType = mergeTypes(
+        LHSValue, RHSValue, false, Unqualified, /*BlockReturnType=*/false,
+        /*IsConditionalOperator=*/false, DeferredObjC);
     if (ResultType.isNull())
       return {};
     if (getCanonicalType(LHSValue) == getCanonicalType(ResultType))
@@ -12971,7 +13050,10 @@ QualType ASTContext::mergeTypes(QualType LHS, QualType RHS, bool OfBlockPointer,
       RHSElem = RHSElem.getUnqualifiedType();
     }
 
-    QualType ResultType = mergeTypes(LHSElem, RHSElem, false, Unqualified);
+    QualType ResultType =
+        mergeTypes(LHSElem, RHSElem, false, Unqualified,
+                   /*BlockReturnType=*/false,
+                   /*IsConditionalOperator=*/false, DeferredObjC);
     if (ResultType.isNull())
       return {};
 
@@ -13036,7 +13118,8 @@ QualType ASTContext::mergeTypes(QualType LHS, QualType RHS, bool OfBlockPointer,
   }
   case Type::FunctionNoProto:
     return mergeFunctionTypes(LHS, RHS, OfBlockPointer, Unqualified,
-                              /*AllowCXX=*/false, IsConditionalOperator);
+                              /*AllowCXX=*/false, IsConditionalOperator,
+                              DeferredObjC);
   case Type::Record:
   case Type::Enum:
     return mergeTagDefinitions(LHS, RHS);
@@ -13061,12 +13144,27 @@ QualType ASTContext::mergeTypes(QualType LHS, QualType RHS, bool OfBlockPointer,
     // Check if the types are assignment compatible.
     // FIXME: This should be type compatibility, e.g. whether
     // "LHS x; RHS x;" at global scope is legal.
+    if (DeferredObjC) {
+      DeferredObjC->Checks.push_back(
+          {getObjCObjectPointerType(LHS)->castAs<ObjCObjectPointerType>(),
+           getObjCObjectPointerType(RHS)->castAs<ObjCObjectPointerType>(),
+           /*OfBlockPointer=*/false, /*BlockReturnType=*/false,
+           DeferredObjC->CurrentUnionMember});
+      return LHS;
+    }
     if (canAssignObjCInterfaces(LHS->castAs<ObjCObjectType>(),
                                 RHS->castAs<ObjCObjectType>()))
       return LHS;
     return {};
   }
   case Type::ObjCObjectPointer:
+    if (DeferredObjC) {
+      DeferredObjC->Checks.push_back({LHS->castAs<ObjCObjectPointerType>(),
+                                      RHS->castAs<ObjCObjectPointerType>(),
+                                      OfBlockPointer, BlockReturnType,
+                                      DeferredObjC->CurrentUnionMember});
+      return LHS;
+    }
     if (OfBlockPointer) {
       if (canAssignObjCInterfacesInBlockPointer(
               LHS->castAs<ObjCObjectPointerType>(),
