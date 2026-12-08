@@ -286,7 +286,7 @@ static ObjCMethodDecl *getNSNumberFactoryMethod(SemaObjC &S, SourceLocation Loc,
   }
 
   // Look for the appropriate method within NSNumber.
-  ObjCMethodDecl *Method = S.NSNumberDecl->lookupClassMethod(Sel);
+  ObjCMethodDecl *Method = S.LookupClassMethod(S.NSNumberDecl, Sel);
   if (!Method && S.getLangOpts().DebuggerObjCLiteral) {
     // create a stub definition this NSNumber factory method.
     TypeSourceInfo *ReturnTInfo = nullptr;
@@ -616,7 +616,7 @@ ExprResult SemaObjC::BuildObjCBoxedExpr(SourceRange SR, Expr *ValueExpr) {
         Selector stringWithUTF8String = Context.Selectors.getUnarySelector(II);
 
         // Look for the appropriate method within NSString.
-        BoxingMethod = NSStringDecl->lookupClassMethod(stringWithUTF8String);
+        BoxingMethod = LookupClassMethod(NSStringDecl, stringWithUTF8String);
         if (!BoxingMethod && getLangOpts().DebuggerObjCLiteral) {
           // Debugger needs to work even if NSString hasn't been defined.
           TypeSourceInfo *ReturnTInfo = nullptr;
@@ -722,7 +722,7 @@ ExprResult SemaObjC::BuildObjCBoxedExpr(SourceRange SR, Expr *ValueExpr) {
       Selector ValueWithBytesObjCType = Context.Selectors.getSelector(2, II);
 
       // Look for the appropriate method within NSValue.
-      BoxingMethod = NSValueDecl->lookupClassMethod(ValueWithBytesObjCType);
+      BoxingMethod = LookupClassMethod(NSValueDecl, ValueWithBytesObjCType);
       if (!BoxingMethod && getLangOpts().DebuggerObjCLiteral) {
         // Debugger needs to work even if NSValue hasn't been defined.
         TypeSourceInfo *ReturnTInfo = nullptr;
@@ -865,7 +865,7 @@ ExprResult SemaObjC::BuildObjCArrayLiteral(SourceRange SR,
   if (!ArrayWithObjectsMethod) {
     Selector
       Sel = NSAPIObj->getNSArraySelector(NSAPI::NSArr_arrayWithObjectsCount);
-    ObjCMethodDecl *Method = NSArrayDecl->lookupClassMethod(Sel);
+    ObjCMethodDecl *Method = LookupClassMethod(NSArrayDecl, Sel);
     if (!Method && getLangOpts().DebuggerObjCLiteral) {
       TypeSourceInfo *ReturnTInfo = nullptr;
       Method = ObjCMethodDecl::Create(
@@ -1091,7 +1091,7 @@ ExprResult SemaObjC::BuildObjCDictionaryLiteral(
   if (!DictionaryWithObjectsMethod) {
     Selector Sel = NSAPIObj->getNSDictionarySelector(
                                NSAPI::NSDict_dictionaryWithObjectsForKeysCount);
-    ObjCMethodDecl *Method = NSDictionaryDecl->lookupClassMethod(Sel);
+    ObjCMethodDecl *Method = LookupClassMethod(NSDictionaryDecl, Sel);
     if (!Method && getLangOpts().DebuggerObjCLiteral) {
       Method = ObjCMethodDecl::Create(
           Context, SourceLocation(), SourceLocation(), Sel, IdT,
@@ -1442,13 +1442,17 @@ static ObjCMethodDecl *findMethodInCurrentClass(Sema &S, Selector Sel) {
   // The language enforce that only one direct method is present in a given
   // class, so we just need to find one method in the current class to know
   // whether Sel is potentially direct in this context.
-  if (ObjCMethodDecl *MD = IFace->lookupMethod(Sel, /*isInstance=*/true))
+  if (ObjCMethodDecl *MD =
+          S.ObjC().LookupMethod(IFace, Sel, /*isInstance=*/true))
     return MD;
-  if (ObjCMethodDecl *MD = IFace->lookupPrivateMethod(Sel, /*Instance=*/true))
+  if (ObjCMethodDecl *MD =
+          S.ObjC().LookupPrivateMethod(IFace, Sel, /*Instance=*/true))
     return MD;
-  if (ObjCMethodDecl *MD = IFace->lookupMethod(Sel, /*isInstance=*/false))
+  if (ObjCMethodDecl *MD =
+          S.ObjC().LookupMethod(IFace, Sel, /*isInstance=*/false))
     return MD;
-  if (ObjCMethodDecl *MD = IFace->lookupPrivateMethod(Sel, /*Instance=*/false))
+  if (ObjCMethodDecl *MD =
+          S.ObjC().LookupPrivateMethod(IFace, Sel, /*Instance=*/false))
     return MD;
 
   return nullptr;
@@ -1774,7 +1778,7 @@ QualType SemaObjC::getMessageSendResultType(const Expr *Receiver,
 
 /// Look for an ObjC method whose result type exactly matches the given type.
 static const ObjCMethodDecl *
-findExplicitInstancetypeDeclarer(const ObjCMethodDecl *MD,
+findExplicitInstancetypeDeclarer(SemaObjC &ObjC, const ObjCMethodDecl *MD,
                                  QualType instancetype) {
   if (MD->getReturnType() == instancetype)
     return MD;
@@ -1786,21 +1790,22 @@ findExplicitInstancetypeDeclarer(const ObjCMethodDecl *MD,
     const ObjCContainerDecl *iface;
     if (const ObjCCategoryImplDecl *catImpl =
           dyn_cast<ObjCCategoryImplDecl>(impl)) {
-      iface = catImpl->getCategoryDecl();
+      iface = ObjC.GetCategoryDecl(catImpl);
     } else {
       iface = impl->getClassInterface();
     }
 
     const ObjCMethodDecl *ifaceMD =
-      iface->getMethod(MD->getSelector(), MD->isInstanceMethod());
-    if (ifaceMD) return findExplicitInstancetypeDeclarer(ifaceMD, instancetype);
+        ObjC.GetMethod(iface, MD->getSelector(), MD->isInstanceMethod());
+    if (ifaceMD)
+      return findExplicitInstancetypeDeclarer(ObjC, ifaceMD, instancetype);
   }
 
   SmallVector<const ObjCMethodDecl *, 4> overrides;
   MD->getOverriddenMethods(overrides);
   for (unsigned i = 0, e = overrides.size(); i != e; ++i) {
     if (const ObjCMethodDecl *result =
-          findExplicitInstancetypeDeclarer(overrides[i], instancetype))
+            findExplicitInstancetypeDeclarer(ObjC, overrides[i], instancetype))
       return result;
   }
 
@@ -1818,8 +1823,8 @@ void SemaObjC::EmitRelatedResultTypeNoteForReturn(QualType destType) {
 
   // Look for a method overridden by this method which explicitly uses
   // 'instancetype'.
-  if (const ObjCMethodDecl *overridden =
-        findExplicitInstancetypeDeclarer(MD, Context.getObjCInstanceType())) {
+  if (const ObjCMethodDecl *overridden = findExplicitInstancetypeDeclarer(
+          *this, MD, Context.getObjCInstanceType())) {
     SourceRange range = overridden->getReturnTypeSourceRange();
     SourceLocation loc = range.getBegin();
     if (loc.isInvalid())
@@ -1927,7 +1932,7 @@ bool SemaObjC::CheckMessageArgumentTypes(
         if (ObjCInterfaceDecl *ThisClass = ObjPT->getInterfaceDecl()) {
           Diag(ThisClass->getLocation(), diag::note_receiver_class_declared);
           if (!RecRange.isInvalid())
-            if (ThisClass->lookupClassMethod(Sel))
+            if (LookupClassMethod(ThisClass, Sel))
               Diag(RecRange.getBegin(), diag::note_receiver_expr_here)
                   << FixItHint::CreateReplacement(RecRange,
                                                   ThisClass->getNameAsString());
@@ -2096,18 +2101,18 @@ ObjCMethodDecl *SemaObjC::LookupMethodInObjectType(Selector sel, QualType type,
   const ObjCObjectType *objType = type->castAs<ObjCObjectType>();
   if (ObjCInterfaceDecl *iface = objType->getInterface()) {
     // Look it up in the main interface (and categories, etc.)
-    if (ObjCMethodDecl *method = iface->lookupMethod(sel, isInstance))
+    if (ObjCMethodDecl *method = LookupMethod(iface, sel, isInstance))
       return method;
 
     // Okay, look for "private" methods declared in any
     // @implementations we've seen.
-    if (ObjCMethodDecl *method = iface->lookupPrivateMethod(sel, isInstance))
+    if (ObjCMethodDecl *method = LookupPrivateMethod(iface, sel, isInstance))
       return method;
   }
 
   // Check qualifiers.
   for (const auto *I : objType->quals())
-    if (ObjCMethodDecl *method = I->lookupMethod(sel, isInstance))
+    if (ObjCMethodDecl *method = LookupMethod(I, sel, isInstance))
       return method;
 
   return nullptr;
@@ -2119,7 +2124,7 @@ ObjCMethodDecl *SemaObjC::LookupMethodInQualifiedType(
     Selector Sel, const ObjCObjectPointerType *OPT, bool Instance) {
   ObjCMethodDecl *MD = nullptr;
   for (const auto *PROTO : OPT->quals()) {
-    if ((MD = PROTO->lookupMethod(Sel, Instance))) {
+    if ((MD = LookupMethod(PROTO, Sel, Instance))) {
       return MD;
     }
   }
@@ -2152,8 +2157,8 @@ ExprResult SemaObjC::HandleExprPropertyRefExpr(
                                   MemberName, BaseRange))
     return ExprError();
 
-  if (ObjCPropertyDecl *PD = IFace->FindPropertyDeclaration(
-          Member, ObjCPropertyQueryKind::OBJC_PR_query_instance)) {
+  if (ObjCPropertyDecl *PD = FindPropertyDeclaration(
+          IFace, Member, ObjCPropertyQueryKind::OBJC_PR_query_instance)) {
     // Check whether we can reference this property.
     if (SemaRef.DiagnoseUseOfDecl(PD, MemberLoc))
       return ExprError();
@@ -2168,8 +2173,8 @@ ExprResult SemaObjC::HandleExprPropertyRefExpr(
   }
   // Check protocols on qualified interfaces.
   for (const auto *I : OPT->quals())
-    if (ObjCPropertyDecl *PD = I->FindPropertyDeclaration(
-            Member, ObjCPropertyQueryKind::OBJC_PR_query_instance)) {
+    if (ObjCPropertyDecl *PD = FindPropertyDeclaration(
+            I, Member, ObjCPropertyQueryKind::OBJC_PR_query_instance)) {
       // Check whether we can reference this property.
       if (SemaRef.DiagnoseUseOfDecl(PD, MemberLoc))
         return ExprError();
@@ -2190,7 +2195,7 @@ ExprResult SemaObjC::HandleExprPropertyRefExpr(
   // shared with the code in ActOnInstanceMessage.
 
   Selector Sel = SemaRef.PP.getSelectorTable().getNullarySelector(Member);
-  ObjCMethodDecl *Getter = IFace->lookupInstanceMethod(Sel);
+  ObjCMethodDecl *Getter = LookupInstanceMethod(IFace, Sel);
 
   // May be found in property's qualified list.
   if (!Getter)
@@ -2198,7 +2203,7 @@ ExprResult SemaObjC::HandleExprPropertyRefExpr(
 
   // If this reference is in an @implementation, check for 'private' methods.
   if (!Getter)
-    Getter = IFace->lookupPrivateMethod(Sel);
+    Getter = LookupPrivateMethod(IFace, Sel);
 
   if (Getter) {
     // Check if we can reference this property.
@@ -2209,7 +2214,7 @@ ExprResult SemaObjC::HandleExprPropertyRefExpr(
   // will look for the matching setter, in case it is needed.
   Selector SetterSel = SelectorTable::constructSetterSelector(
       SemaRef.PP.getIdentifierTable(), SemaRef.PP.getSelectorTable(), Member);
-  ObjCMethodDecl *Setter = IFace->lookupInstanceMethod(SetterSel);
+  ObjCMethodDecl *Setter = LookupInstanceMethod(IFace, SetterSel);
 
   // May be found in property's qualified list.
   if (!Setter)
@@ -2218,7 +2223,7 @@ ExprResult SemaObjC::HandleExprPropertyRefExpr(
   if (!Setter) {
     // If this reference is in an @implementation, also check for 'private'
     // methods.
-    Setter = IFace->lookupPrivateMethod(SetterSel);
+    Setter = LookupPrivateMethod(IFace, SetterSel);
   }
 
   if (Setter && SemaRef.DiagnoseUseOfDecl(Setter, MemberLoc))
@@ -2228,18 +2233,17 @@ ExprResult SemaObjC::HandleExprPropertyRefExpr(
   // does not use a property with same name; e.g. obj.X = ... for a property with
   // name 'x'.
   if (Setter && Setter->isImplicit() && Setter->isPropertyAccessor() &&
-      !IFace->FindPropertyDeclaration(
-          Member, ObjCPropertyQueryKind::OBJC_PR_query_instance)) {
-      if (const ObjCPropertyDecl *PDecl = Setter->findPropertyDecl()) {
-        // Do not warn if user is using property-dot syntax to make call to
-        // user named setter.
-        if (!(PDecl->getPropertyAttributes() &
-              ObjCPropertyAttribute::kind_setter))
-          Diag(MemberLoc,
-               diag::warn_property_access_suggest)
-          << MemberName << QualType(OPT, 0) << PDecl->getName()
-          << FixItHint::CreateReplacement(MemberLoc, PDecl->getName());
-      }
+      !FindPropertyDeclaration(IFace, Member,
+                               ObjCPropertyQueryKind::OBJC_PR_query_instance)) {
+    if (const ObjCPropertyDecl *PDecl = Setter->findPropertyDecl()) {
+      // Do not warn if user is using property-dot syntax to make call to
+      // user named setter.
+      if (!(PDecl->getPropertyAttributes() &
+            ObjCPropertyAttribute::kind_setter))
+        Diag(MemberLoc, diag::warn_property_access_suggest)
+            << MemberName << QualType(OPT, 0) << PDecl->getName()
+            << FixItHint::CreateReplacement(MemberLoc, PDecl->getName());
+    }
   }
 
   if (Getter || Setter) {
@@ -2287,7 +2291,7 @@ ExprResult SemaObjC::HandleExprPropertyRefExpr(
   }
   ObjCInterfaceDecl *ClassDeclared;
   if (ObjCIvarDecl *Ivar =
-      IFace->lookupInstanceVariable(Member, ClassDeclared)) {
+          LookupInstanceVariable(IFace, Member, ClassDeclared)) {
     QualType T = Ivar->getType();
     if (const ObjCObjectPointerType * OBJPT =
         T->getAsObjCInterfacePointerType()) {
@@ -2360,8 +2364,8 @@ ExprResult SemaObjC::ActOnClassPropertyRefExpr(
 
   Selector GetterSel;
   Selector SetterSel;
-  if (auto PD = IFace->FindPropertyDeclaration(
-          &propertyName, ObjCPropertyQueryKind::OBJC_PR_query_class)) {
+  if (auto PD = FindPropertyDeclaration(
+          IFace, &propertyName, ObjCPropertyQueryKind::OBJC_PR_query_class)) {
     GetterSel = PD->getGetterName();
     SetterSel = PD->getSetterName();
   } else {
@@ -2372,11 +2376,11 @@ ExprResult SemaObjC::ActOnClassPropertyRefExpr(
   }
 
   // Search for a declared property first.
-  ObjCMethodDecl *Getter = IFace->lookupClassMethod(GetterSel);
+  ObjCMethodDecl *Getter = LookupClassMethod(IFace, GetterSel);
 
   // If this reference is in an @implementation, check for 'private' methods.
   if (!Getter)
-    Getter = IFace->lookupPrivateClassMethod(GetterSel);
+    Getter = LookupPrivateClassMethod(IFace, GetterSel);
 
   if (Getter) {
     // FIXME: refactor/share with ActOnMemberReference().
@@ -2386,15 +2390,15 @@ ExprResult SemaObjC::ActOnClassPropertyRefExpr(
   }
 
   // Look for the matching setter, in case it is needed.
-  ObjCMethodDecl *Setter = IFace->lookupClassMethod(SetterSel);
+  ObjCMethodDecl *Setter = LookupClassMethod(IFace, SetterSel);
   if (!Setter) {
     // If this reference is in an @implementation, also check for 'private'
     // methods.
-    Setter = IFace->lookupPrivateClassMethod(SetterSel);
+    Setter = LookupPrivateClassMethod(IFace, SetterSel);
   }
   // Look through local category implementations associated with the class.
   if (!Setter)
-    Setter = IFace->getCategoryClassMethod(SetterSel);
+    Setter = GetCategoryClassMethod(IFace, SetterSel);
 
   if (Setter && SemaRef.DiagnoseUseOfDecl(Setter, propertyNameLoc))
     return ExprError();
@@ -2465,8 +2469,8 @@ SemaObjC::getObjCMessageKind(Scope *S, IdentifierInfo *Name,
       }
 
       ObjCInterfaceDecl *ClassDeclared;
-      if (Method->getClassInterface()->lookupInstanceVariable(Name,
-                                                              ClassDeclared))
+      if (LookupInstanceVariable(Method->getClassInterface(), Name,
+                                 ClassDeclared))
         return ObjCInstanceMessage;
     }
 
@@ -2663,19 +2667,20 @@ static void checkFoundationAPI(Sema &S, SourceLocation Loc,
     const auto *OPT = ReceiverType->getAs<ObjCObjectPointerType>();
     if (!OPT || !OPT->getInterfaceDecl())
       return;
-    ImpliedMethod =
-        OPT->getInterfaceDecl()->lookupInstanceMethod(SE->getSelector());
+    ImpliedMethod = S.ObjC().LookupInstanceMethod(OPT->getInterfaceDecl(),
+                                                  SE->getSelector());
     if (!ImpliedMethod)
-      ImpliedMethod =
-          OPT->getInterfaceDecl()->lookupPrivateMethod(SE->getSelector());
+      ImpliedMethod = S.ObjC().LookupPrivateMethod(OPT->getInterfaceDecl(),
+                                                   SE->getSelector());
   } else {
     const auto *IT = ReceiverType->getAs<ObjCInterfaceType>();
     if (!IT)
       return;
-    ImpliedMethod = IT->getDecl()->lookupClassMethod(SE->getSelector());
+    ImpliedMethod =
+        S.ObjC().LookupClassMethod(IT->getDecl(), SE->getSelector());
     if (!ImpliedMethod)
       ImpliedMethod =
-          IT->getDecl()->lookupPrivateClassMethod(SE->getSelector());
+          S.ObjC().LookupPrivateClassMethod(IT->getDecl(), SE->getSelector());
   }
   if (!ImpliedMethod)
     return;
@@ -2821,11 +2826,11 @@ ExprResult SemaObjC::BuildClassMessage(
           << Method->getDeclName();
     }
     if (!Method)
-      Method = Class->lookupClassMethod(Sel);
+      Method = LookupClassMethod(Class, Sel);
 
     // If we have an implementation in scope, check "private" methods.
     if (!Method)
-      Method = Class->lookupPrivateClassMethod(Sel);
+      Method = LookupPrivateClassMethod(Class, Sel);
 
     if (Method && SemaRef.DiagnoseUseOfDecl(Method, SelectorSlotLocs, nullptr,
                                             false, false, Class))
@@ -3149,10 +3154,10 @@ ExprResult SemaObjC::BuildInstanceMessage(
             // This very well may not produce the "right" method.
 
             // First check the public methods in the class interface.
-            Method = ClassDecl->lookupClassMethod(Sel);
+            Method = LookupClassMethod(ClassDecl, Sel);
 
             if (!Method)
-              Method = ClassDecl->lookupPrivateClassMethod(Sel);
+              Method = LookupPrivateClassMethod(ClassDecl, Sel);
 
             if (Method && SemaRef.DiagnoseUseOfDecl(Method, SelectorSlotLocs))
               return ExprError();
@@ -3227,7 +3232,7 @@ ExprResult SemaObjC::BuildInstanceMessage(
                diag::note_receiver_is_id);
           Method = nullptr;
         } else {
-          Method = ClassDecl->lookupInstanceMethod(Sel);
+          Method = LookupInstanceMethod(ClassDecl, Sel);
         }
 
         if (!Method)
@@ -3236,7 +3241,7 @@ ExprResult SemaObjC::BuildInstanceMessage(
 
         if (!Method) {
           // If we have implementations in scope, check "private" methods.
-          Method = ClassDecl->lookupPrivateMethod(Sel);
+          Method = LookupPrivateMethod(ClassDecl, Sel);
 
           if (!Method && getLangOpts().ObjCAutoRefCount) {
             Diag(SelLoc, diag::err_arc_may_not_respond)
@@ -3345,7 +3350,7 @@ ExprResult SemaObjC::BuildInstanceMessage(
           // Either we know this is a designated initializer or we
           // conservatively assume it because we don't know for sure.
           if (!ID->declaresOrInheritsDesignatedInitializers() ||
-              ID->isDesignatedInitializer(Sel)) {
+              IsDesignatedInitializer(ID, Sel)) {
             isDesignatedInitChain = true;
             DIFunctionScopeInfo->ObjCWarnForNoDesignatedInitChain = false;
           }
@@ -3357,7 +3362,7 @@ ExprResult SemaObjC::BuildInstanceMessage(
       auto *CurMD = SemaRef.getCurMethodDecl();
       assert(CurMD && "Current method declaration should not be null");
       bool isDesignated =
-          CurMD->isDesignatedInitializerForTheInterface(&InitMethod);
+          IsDesignatedInitializerForTheInterface(CurMD, &InitMethod);
       assert(isDesignated && InitMethod);
       (void)isDesignated;
       Diag(SelLoc, SuperLoc.isValid() ?
@@ -4279,8 +4284,8 @@ static bool CheckObjCBridgeCFCast(Sema &S, QualType castType, Expr *castExpr,
               }
               return false;
             } else if (castExpr->getType()->isObjCIdType() ||
-                       (S.Context.QIdProtocolsAdoptObjCObjectProtocols(
-                          castExpr->getType(), CastClass)))
+                       (S.ObjC().QIdProtocolsAdoptObjCObjectProtocols(
+                           castExpr->getType(), CastClass)))
               // ok to cast an 'id' expression to a CFtype.
               // ok to cast an 'id<plist>' expression to CFtype provided plist
               // adopts all of CFtype's ObjetiveC's class plist.
@@ -4443,7 +4448,7 @@ bool SemaObjC::checkObjCBridgeRelatedComponents(
   // Check for an existing class method with the given selector name.
   if (CfToNs && CMId) {
     Selector Sel = Context.Selectors.getUnarySelector(CMId);
-    ClassMethod = RelatedClass->lookupMethod(Sel, false);
+    ClassMethod = LookupMethod(RelatedClass, Sel, false);
     if (!ClassMethod) {
       if (Diagnose) {
         Diag(Loc, diag::err_objc_bridged_related_known_method)
@@ -4457,7 +4462,7 @@ bool SemaObjC::checkObjCBridgeRelatedComponents(
   // Check for an existing instance method with the given selector name.
   if (!CfToNs && IMId) {
     Selector Sel = Context.Selectors.getNullarySelector(IMId);
-    InstanceMethod = RelatedClass->lookupMethod(Sel, true);
+    InstanceMethod = LookupMethod(RelatedClass, Sel, true);
     if (!InstanceMethod) {
       if (Diagnose) {
         Diag(Loc, diag::err_objc_bridged_related_known_method)
@@ -4984,7 +4989,7 @@ DeclResult SemaObjC::LookupIvarInObjCMethod(LookupResult &Lookup, Scope *S,
     IFace = CurMethod->getClassInterface();
     ObjCInterfaceDecl *ClassDeclared;
     ObjCIvarDecl *IV = nullptr;
-    if (IFace && (IV = IFace->lookupInstanceVariable(II, ClassDeclared))) {
+    if (IFace && (IV = LookupInstanceVariable(IFace, II, ClassDeclared))) {
       // Diagnose using an ivar in a class method.
       if (IsClassMethod) {
         Diag(Loc, diag::err_ivar_use_in_class_method) << IV->getDeclName();
@@ -5004,7 +5009,7 @@ DeclResult SemaObjC::LookupIvarInObjCMethod(LookupResult &Lookup, Scope *S,
     // We should warn if a local variable hides an ivar.
     if (ObjCInterfaceDecl *IFace = CurMethod->getClassInterface()) {
       ObjCInterfaceDecl *ClassDeclared;
-      if (ObjCIvarDecl *IV = IFace->lookupInstanceVariable(II, ClassDeclared)) {
+      if (ObjCIvarDecl *IV = LookupInstanceVariable(IFace, II, ClassDeclared)) {
         if (IV->getAccessControl() != ObjCIvarDecl::Private ||
             declaresSameEntity(IFace, ClassDeclared))
           Diag(Loc, diag::warn_ivar_use_hidden) << IV->getDeclName();
@@ -5174,17 +5179,15 @@ QualType SemaObjC::FindCompositeObjCPointerType(ExprResult &LHS,
 
     // FIXME: Consider unifying with 'areComparableObjCPointerTypes'.
     // It could return the composite type.
-    if (!(compositeType = Context.areCommonBaseCompatible(LHSOPT, RHSOPT))
-             .isNull()) {
+    if (!(compositeType = areCommonBaseCompatible(LHSOPT, RHSOPT)).isNull()) {
       // Nothing more to do.
-    } else if (Context.canAssignObjCInterfaces(LHSOPT, RHSOPT)) {
+    } else if (canAssignObjCInterfaces(LHSOPT, RHSOPT)) {
       compositeType = RHSOPT->isObjCBuiltinType() ? RHSTy : LHSTy;
-    } else if (Context.canAssignObjCInterfaces(RHSOPT, LHSOPT)) {
+    } else if (canAssignObjCInterfaces(RHSOPT, LHSOPT)) {
       compositeType = LHSOPT->isObjCBuiltinType() ? LHSTy : RHSTy;
     } else if ((LHSOPT->isObjCQualifiedIdType() ||
                 RHSOPT->isObjCQualifiedIdType()) &&
-               Context.ObjCQualifiedIdTypesAreCompatible(LHSOPT, RHSOPT,
-                                                         true)) {
+               ObjCQualifiedIdTypesAreCompatible(LHSOPT, RHSOPT, true)) {
       // Need to handle "id<xx>" explicitly.
       // GCC allows qualified id and any Objective-C type to devolve to
       // id. Currently localizing to here until clear this should be
