@@ -658,6 +658,20 @@ public:
 
     MDC.handleImport(Imported);
   }
+
+  void EmbedDirective(SourceLocation HashLoc, StringRef FileName, bool IsAngled,
+                      OptionalFileEntryRef File,
+                      const LexEmbedParametersResult &Params) override {
+    assert(File);
+    MDC.addFileDep(File->getName());
+  }
+
+  void HasEmbed(SourceLocation Loc, StringRef FileName, bool IsAngled,
+                OptionalFileEntryRef File,
+                const LexEmbedParametersResult &Params) override {
+    if (File)
+      MDC.addFileDep(File->getName());
+  }
 };
 
 void ModuleDepCollector::handleImport(const Module *Imported) {

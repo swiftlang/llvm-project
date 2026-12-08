@@ -89,6 +89,11 @@ public:
 
   void handleHasIncludeCheck(Preprocessor &PP, bool Result);
 
+  void handleHasEmbedCheck(Preprocessor &PP, EmbedResult Result);
+
+  void handleEmbedDirective(Preprocessor &PP, SourceLocation AfterDirectiveLoc,
+                            FileEntryRef File);
+
   void moduleImport(Preprocessor &PP, const Module *M, SourceLocation EndLoc);
 
   void enteredSubmodule(Preprocessor &PP, Module *M, SourceLocation ImportLoc,
@@ -103,6 +108,7 @@ private:
     SmallVector<cas::IncludeTree::IncludeInfo, 6> Includes;
     std::optional<cas::ObjectRef> SubmoduleName;
     llvm::SmallBitVector HasIncludeChecks;
+    SmallVector<uint8_t, 0> HasEmbedResults;
   };
 
   Error addModuleInputs(ASTReader &Reader);
@@ -202,6 +208,26 @@ public:
                   OptionalFileEntryRef File,
                   SrcMgr::CharacteristicKind FileType) override {
     Builder.handleHasIncludeCheck(PP, File.has_value());
+  }
+
+  void HasEmbed(SourceLocation Loc, StringRef FileName, bool IsAngled,
+                OptionalFileEntryRef File,
+                const LexEmbedParametersResult &Params) override {
+    EmbedResult Result = EmbedResult::NotFound;
+    if (File)
+      Result = Params.getEffectiveOffsetAndSize(File->getSize()).second == 0
+                   ? EmbedResult::Empty
+                   : EmbedResult::Found;
+    Builder.handleHasEmbedCheck(PP, Result);
+  }
+
+  void EmbedDirective(SourceLocation HashLoc, StringRef FileName, bool IsAngled,
+                      OptionalFileEntryRef File,
+                      const LexEmbedParametersResult &Params) override {
+    assert(File && "expected to only be called when the file is found");
+    // The lexer is just after the directive, so use the current location.
+    auto *L = static_cast<Lexer *>(PP.getCurrentLexer());
+    Builder.handleEmbedDirective(PP, L->getSourceLocation(), *File);
   }
 
   void InclusionDirective(SourceLocation HashLoc, const Token &IncludeTok,
@@ -494,7 +520,8 @@ void IncludeTreeBuilder::enteredInclude(Preprocessor &PP, FileID FID) {
     return;
   const SrcMgr::FileInfo &FI =
       PP.getSourceManager().getSLocEntry(FID).getFile();
-  IncludeStack.push_back({FI.getFileCharacteristic(), *FileRef, {}, {}, {}});
+  IncludeStack.push_back(
+      {FI.getFileCharacteristic(), *FileRef, {}, {}, {}, {}});
 }
 
 void IncludeTreeBuilder::exitedInclude(Preprocessor &PP, FileID IncludedBy,
@@ -547,6 +574,37 @@ void IncludeTreeBuilder::handleHasIncludeCheck(Preprocessor &PP, bool Result) {
     return;
 
   IncludeStack.back().HasIncludeChecks.push_back(Result);
+}
+
+void IncludeTreeBuilder::handleHasEmbedCheck(Preprocessor &PP,
+                                             EmbedResult Result) {
+  if (hasErrorOccurred())
+    return;
+
+  assert(Result != EmbedResult::Invalid);
+  IncludeStack.back().HasEmbedResults.push_back(static_cast<uint8_t>(Result));
+}
+
+void IncludeTreeBuilder::handleEmbedDirective(Preprocessor &PP,
+                                              SourceLocation AfterDirectiveLoc,
+                                              FileEntryRef File) {
+  if (hasErrorOccurred())
+    return;
+
+  auto &FileRef = ObjectForFile[File];
+  if (!FileRef) {
+    FileRef = check(addToFileList(PP.getFileManager(), File));
+    if (!FileRef)
+      return;
+  }
+
+  SourceManager &SM = PP.getSourceManager();
+  assert(AfterDirectiveLoc.isFileID());
+  std::pair<FileID, unsigned> LocInfo = SM.getDecomposedLoc(AfterDirectiveLoc);
+  assert(*check(getObjectForFile(PP, LocInfo.first)) ==
+         IncludeStack.back().File);
+  IncludeStack.back().Includes.push_back(
+      {*FileRef, LocInfo.second, cas::IncludeTree::NodeKind::Embed});
 }
 
 void IncludeTreeBuilder::moduleImport(Preprocessor &PP, const Module *M,
@@ -950,9 +1008,9 @@ Expected<cas::ObjectRef> IncludeTreeBuilder::addToFileList(FileManager &FM,
 
 Expected<cas::IncludeTree>
 IncludeTreeBuilder::getCASTreeForFileIncludes(FilePPState &&PPState) {
-  return cas::IncludeTree::create(DB, PPState.FileCharacteristic, PPState.File,
-                                  PPState.Includes, PPState.SubmoduleName,
-                                  PPState.HasIncludeChecks);
+  return cas::IncludeTree::create(
+      DB, PPState.FileCharacteristic, PPState.File, PPState.Includes,
+      PPState.SubmoduleName, PPState.HasIncludeChecks, PPState.HasEmbedResults);
 }
 
 Expected<cas::IncludeTree::File>

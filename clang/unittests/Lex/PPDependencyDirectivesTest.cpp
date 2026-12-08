@@ -87,8 +87,8 @@ public:
     EmbeddedFiles.push_back(Filename);
   }
 
-  void HasEmbed(SourceLocation, StringRef, bool,
-                OptionalFileEntryRef File) override {
+  void HasEmbed(SourceLocation, StringRef, bool, OptionalFileEntryRef File,
+                const LexEmbedParametersResult &) override {
     if (!File)
       return;
     StringRef Filename =
