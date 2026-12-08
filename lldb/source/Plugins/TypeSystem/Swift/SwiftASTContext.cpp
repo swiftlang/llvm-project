@@ -9103,7 +9103,8 @@ bool SwiftASTContext::IsImportedType(opaque_compiler_type_t type,
           *original_type = CompilerType(
               TypeSystemClang::GetASTContext(&type_decl->getASTContext())
                   ->weak_from_this(),
-              clang::QualType::getFromOpaquePtr(type_decl->getTypeForDecl())
+              type_decl->getASTContext()
+                  .getTypeDeclType(type_decl)
                   .getAsOpaquePtr());
         } else {
           // TODO: any more cases that we care about?
