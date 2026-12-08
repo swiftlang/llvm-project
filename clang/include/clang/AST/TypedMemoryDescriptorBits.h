@@ -18,8 +18,9 @@ enum class TypedMemoryLayoutSemantics : uint16_t {
   SpatialBounds = 1 << 6,
   TaintedData = 1 << 7,
   GenericData = 1 << 8,
+  PtrAuthPointer = 1 << 9,
 
-  LLVM_MARK_AS_BITMASK_ENUM(/* LargestFlag = */ GenericData)
+  LLVM_MARK_AS_BITMASK_ENUM(/* LargestFlag = */ PtrAuthPointer)
 };
 
 // Represent inherent properties of a type, which are not tied to a specific
