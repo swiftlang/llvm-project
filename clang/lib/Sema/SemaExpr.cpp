@@ -39,6 +39,7 @@
 #include "clang/Basic/BuiltinTraits.h"
 #include "clang/Basic/Builtins.h"
 #include "clang/Basic/DiagnosticSema.h"
+#include "clang/Basic/DiagnosticUtils.h"
 #include "clang/Basic/PartialDiagnostic.h"
 #include "clang/Basic/SourceLocation.h"
 #include "clang/Basic/SourceManager.h"
@@ -27387,10 +27388,13 @@ ExprResult Sema::BuildForgePtrExpr(SourceLocation KWLoc,
     // FIXME: The diagnostic names the forge kind, not what the user wrote. For
     // example, a use of __builtin_unsafe_forge_single is reported as
     // '__unsafe_forge_single'. See rdar://193157103.
-    Diag(DiagLoc, SourceMgr.isInSystemHeader(DiagLoc)
-                      ? diag::warn_bounds_safety_unsafe_forge_sdk
-                      : diag::warn_bounds_safety_unsafe_forge)
-        << ForgeKind;
+    // These warnings identify unsafe constructs in adopted code and must be
+    // enabled explicitly; -Weverything alone does not turn them on.
+    unsigned ForgeDiagID = SourceMgr.isInSystemHeader(DiagLoc)
+                               ? diag::warn_bounds_safety_unsafe_forge_sdk
+                               : diag::warn_bounds_safety_unsafe_forge;
+    if (IsDiagEnabledExcludingWeverything(Diags, ForgeDiagID, DiagLoc))
+      Diag(DiagLoc, ForgeDiagID) << ForgeKind;
   }
 
   ExprValueKind VK = Expr::getValueKindForType(ResultType);
