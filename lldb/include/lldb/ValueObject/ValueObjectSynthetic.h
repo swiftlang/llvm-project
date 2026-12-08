@@ -111,8 +111,7 @@ public:
 
   lldb::ValueObjectSP
   GetSyntheticChildAtOffset(uint32_t offset, const CompilerType &type,
-                            bool can_create,
-                            llvm::StringRef name = {}) override {
+                            bool can_create, std::string name = {}) override {
     if (m_parent)
       return m_parent->GetSyntheticChildAtOffset(offset, type, can_create,
                                                  name);
