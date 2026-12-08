@@ -380,6 +380,35 @@
 /// the wrapper of the annotated method dispatches to the overrides.
 #define SWIFT_STABLE_VIEW __attribute__((swift_attr("stable_view")))
 
+/// Specifies that a parameter does not escape the function: the callee does
+/// not retain the pointer or object passed to it beyond the duration of the
+/// call. Swift imports such a parameter as it would one annotated with
+/// `[[clang::noescape]]`. Unlike `[[clang::noescape]]`, this annotation does
+/// not change the canonical C++ function type, its name mangling, or the code
+/// clang generates.
+///
+/// Swift already treats C++ reference parameters and the implicit `this`
+/// parameter of a member function as non-escaping, so this annotation is not
+/// needed on them, and Swift ignores it there. The exception is a reference to
+/// a block, where it makes the block non-escaping.
+///
+/// Place it after the parameter name. It must follow any `[[...]]` attributes
+/// in the same position. On an Objective-C method parameter, place it between
+/// the parenthesized type and the parameter name. Swift ignores it in other
+/// positions, such as before or within the parameter's type, where it
+/// annotates the type rather than the parameter. As a result, it cannot be
+/// applied to an unnamed parameter.
+///
+/// For example:
+///  ```c++
+///    void process(View v SWIFT_NOESCAPE);
+///
+///    struct Buffer {
+///      void consume(const int *p SWIFT_NOESCAPE) const;
+///    };
+///  ```
+#define SWIFT_NOESCAPE __attribute__((swift_attr("noescape")))
+
 #else  // #if _CXX_INTEROP_HAS_ATTRIBUTE(swift_attr)
 
 // Empty defines for compilers that don't support `attribute(swift_attr)`.
@@ -408,6 +437,7 @@
 #define SWIFT_SAFE
 #define SWIFT_NO_SAFE_WRAPPER
 #define SWIFT_STABLE_VIEW
+#define SWIFT_NOESCAPE
 
 #endif // #if _CXX_INTEROP_HAS_ATTRIBUTE(swift_attr)
 
