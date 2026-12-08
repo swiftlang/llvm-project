@@ -179,9 +179,10 @@ ModuleSP DynamicLoaderDarwin::FindTargetModuleForImageInfo(
   // We'll call Target::ModulesDidLoad after all the modules have been
   // added to the target, don't let it be called for every one.
   if (!module_sp || module_sp->GetObjectFile() == nullptr) {
-    llvm::Expected<ModuleSP> module_sp_or_err = m_process->ReadModuleFromMemory(
-        image_info.file_spec, image_info.address,
-        image_info.mh_and_load_cmd_size);
+    llvm::Expected<ModuleSP> module_sp_or_err =
+        m_process->ReadModuleFromMemoryWithCachedHeader(
+            image_info.file_spec, image_info.uuid, image_info.address,
+            image_info.mh_and_load_cmd_size);
     if (auto err = module_sp_or_err.takeError()) {
       LLDB_LOG_ERROR(GetLog(LLDBLog::DynamicLoader), std::move(err),
                      "Failed to load module from memory: {0}");
@@ -626,7 +627,8 @@ void DynamicLoaderDarwin::UpdateSpecialBinariesFromPreloadedModules(
       target.GetImages().AppendIfNeeded(exe_module_sp);
       UpdateImageLoadAddress(exe_module_sp.get(), images[exe_idx].first);
       if (exe_module_sp.get() != target.GetExecutableModulePointer())
-        target.SetExecutableModule(exe_module_sp, eLoadDependentsNo);
+        target.RebuildModuleListWithExecutable(exe_module_sp,
+                                               eLoadDependentsNo);
 
       // Update the target executable's arch if necessary.
       auto exe_triple = exe_module_sp->GetArchitecture().GetTriple();
