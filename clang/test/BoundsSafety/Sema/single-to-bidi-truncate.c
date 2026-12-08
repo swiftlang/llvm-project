@@ -7,7 +7,7 @@
 void concrete_to_incomplete(int *p) {
   // expected-note@+3{{cast to 'int *__bidi_indexable' first to keep bounds of 'p'}}
   // expected-note@+2{{silence by making the destination '__single'}}
-  // expected-warning@+1{{casting 'int *__single' to 'void *__bidi_indexable' creates a '__bidi_indexable' pointer with zero length due to 'void' having unknown size)}}
+  // expected-warning@+1{{casting 'int *__single' to 'void *__bidi_indexable' creates a '__bidi_indexable' pointer with zero length due to 'void' having unknown size}}
   void *l = p;
   // CHECK: fix-it:"{{.*}}":{[[@LINE-1]]:13-[[@LINE-1]]:13}:"(int *__bidi_indexable)"
 }
@@ -20,7 +20,7 @@ void concrete_to_incomplete_apply_fixit(int *p) {
 void concrete_to_incomplete_indi(int *p) {
   // expected-note@+4{{cast to 'int *__bidi_indexable' first to keep bounds of 'p'}}
   // expected-note@+3{{silence by making the destination '__single'}}
-  // expected-warning@+2{{casting 'int *__single' to 'void *__indexable' creates a '__indexable' pointer with zero length due to 'void' having unknown size)}}
+  // expected-warning@+2{{casting 'int *__single' to 'void *__indexable' creates a '__indexable' pointer with zero length due to 'void' having unknown size}}
   // expected-warning@+1{{initializing type 'void *__indexable' with an expression of type 'int *__single' results in an __indexable pointer that will trap if a non-zero offset is dereferenced. consider adding '__counted_by' to 'p'}}
   void *__indexable l = p;
   // CHECK: fix-it:"{{.*}}":{[[@LINE-1]]:25-[[@LINE-1]]:25}:"(int *__bidi_indexable)"
@@ -34,7 +34,7 @@ void concrete_to_incomplete_indi_apply_fixit(int *p) {
 void concrete_to_incomplete_bidi(int *p) {
   // expected-note@+4{{cast to 'int *__bidi_indexable' first to keep bounds of 'p'}}
   // expected-note@+3{{silence by making the destination '__single'}}
-  // expected-warning@+2{{casting 'int *__single' to 'void *__bidi_indexable' creates a '__bidi_indexable' pointer with zero length due to 'void' having unknown size)}}
+  // expected-warning@+2{{casting 'int *__single' to 'void *__bidi_indexable' creates a '__bidi_indexable' pointer with zero length due to 'void' having unknown size}}
   // expected-warning@+1{{initializing type 'void *__bidi_indexable' with an expression of type 'int *__single' results in a __bidi_indexable pointer that will trap if a non-zero offset is dereferenced. consider adding '__counted_by' to 'p'}}
   void *__bidi_indexable l = p;
   // CHECK: fix-it:"{{.*}}":{[[@LINE-1]]:30-[[@LINE-1]]:30}:"(int *__bidi_indexable)"
@@ -47,7 +47,7 @@ void concrete_to_incomplete_bidi_apply_fixit(int *p) {
 void concrete_to_incomplete_explicit_bidi(int *p) {
   // expected-note@+3{{cast to 'int *__bidi_indexable' first to keep bounds of 'p'}}
   // expected-note@+2{{silence by making the destination '__single'}}
-  // expected-warning@+1{{casting 'int *__single' to 'void *__bidi_indexable' creates a '__bidi_indexable' pointer with zero length due to 'void' having unknown size)}}
+  // expected-warning@+1{{casting 'int *__single' to 'void *__bidi_indexable' creates a '__bidi_indexable' pointer with zero length due to 'void' having unknown size}}
   void *l = (void *__bidi_indexable)p;
   // CHECK: fix-it:"{{.*}}":{[[@LINE-1]]:37-[[@LINE-1]]:37}:"(int *__bidi_indexable)"
 }
@@ -59,7 +59,7 @@ void concrete_to_incomplete_explicit_bidi_apply_fixit(int *p) {
 void concrete_to_incomplete_explicit_indi(int *p) {
   // expected-note@+3{{cast to 'int *__bidi_indexable' first to keep bounds of 'p'}}
   // expected-note@+2{{silence by making the destination '__single'}}
-  // expected-warning@+1{{casting 'int *__single' to 'void *__indexable' creates a '__indexable' pointer with zero length due to 'void' having unknown size)}}
+  // expected-warning@+1{{casting 'int *__single' to 'void *__indexable' creates a '__indexable' pointer with zero length due to 'void' having unknown size}}
   void *l = (void *__indexable)p;
   // CHECK: fix-it:"{{.*}}":{[[@LINE-1]]:32-[[@LINE-1]]:32}:"(int *__bidi_indexable)"
 }
@@ -71,7 +71,7 @@ void concrete_to_incomplete_explicit_indi_apply_fixit(int *p) {
 void concrete_to_incomplete_indi_explicit(int *p) {
   // expected-note@+3{{cast to 'int *__bidi_indexable' first to keep bounds of 'p'}}
   // expected-note@+2{{silence by making the destination '__single'}}
-  // expected-warning@+1{{casting 'int *__single' to 'void *__bidi_indexable' creates a '__bidi_indexable' pointer with zero length due to 'void' having unknown size)}}
+  // expected-warning@+1{{casting 'int *__single' to 'void *__bidi_indexable' creates a '__bidi_indexable' pointer with zero length due to 'void' having unknown size}}
   void *__indexable l = (void *__bidi_indexable)p;
   // CHECK: fix-it:"{{.*}}":{[[@LINE-1]]:49-[[@LINE-1]]:49}:"(int *__bidi_indexable)"
 }
@@ -83,7 +83,7 @@ void concrete_to_incomplete_indi_explicit_apply_fixit(int *p) {
 void concrete_to_incomplete_bidi_explicit(int *p) {
   // expected-note@+3{{cast to 'int *__bidi_indexable' first to keep bounds of 'p'}}
   // expected-note@+2{{silence by making the destination '__single'}}
-  // expected-warning@+1{{casting 'int *__single' to 'void *__bidi_indexable' creates a '__bidi_indexable' pointer with zero length due to 'void' having unknown size)}}
+  // expected-warning@+1{{casting 'int *__single' to 'void *__bidi_indexable' creates a '__bidi_indexable' pointer with zero length due to 'void' having unknown size}}
   void *__bidi_indexable l = (void *__bidi_indexable)p;
   // CHECK: fix-it:"{{.*}}":{[[@LINE-1]]:54-[[@LINE-1]]:54}:"(int *__bidi_indexable)"
 }
@@ -153,7 +153,7 @@ char *__bidi_indexable wider_to_narrower_ret_apply_fixit2(int *p) {
 
 // expected-note@+1{{pointer 'p' declared here}}
 void *__bidi_indexable concrete_to_incomplete_ret(int *__single p) {
-  // expected-warning@+4{{casting 'int *__single' to 'void *__bidi_indexable' creates a '__bidi_indexable' pointer with zero length due to 'void' having unknown size)}}
+  // expected-warning@+4{{casting 'int *__single' to 'void *__bidi_indexable' creates a '__bidi_indexable' pointer with zero length due to 'void' having unknown size}}
   // expected-warning@+3{{returning type 'int *__single' from a function with result type 'void *__bidi_indexable' results in a __bidi_indexable pointer that will trap if a non-zero offset is dereferenced. consider adding '__counted_by' to 'p'}}
   // expected-note@+2{{cast to 'int *__bidi_indexable' first to keep bounds of 'p'}}
   // expected-note@+1{{silence by making the destination '__single'}}
@@ -198,7 +198,7 @@ void opaque_to_concrete_explicit2(struct s *p) {
 void concrete_to_opaque(char *p) {
   // expected-note@+4{{cast to 'char *__bidi_indexable' first to keep bounds of 'p'}}
   // expected-note@+3{{silence by making the destination '__single'}}
-  // expected-warning@+2{{casting 'char *__single' to 'struct s *__bidi_indexable' creates a '__bidi_indexable' pointer with zero length due to 'struct s' having unknown size)}}
+  // expected-warning@+2{{casting 'char *__single' to 'struct s *__bidi_indexable' creates a '__bidi_indexable' pointer with zero length due to 'struct s' having unknown size}}
   // expected-error@+1{{incompatible pointer types initializing 'struct s *__bidi_indexable' with an expression of type 'char *__single'}}
   struct s *l = p;
 }
