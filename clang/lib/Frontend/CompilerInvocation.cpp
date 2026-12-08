@@ -5768,6 +5768,7 @@ CompilerInvocation::computeContextHash(DiagnosticsEngine &Diags) const {
     HBuilder.addRange(hsOpts.SystemHeaderPrefixes);
     HBuilder.addRange(hsOpts.UserEntries);
     HBuilder.addRange(hsOpts.VFSOverlayFiles);
+    HBuilder.addRange(ppOpts.EmbedEntries);
 
     const DiagnosticOptions &diagOpts = getDiagnosticOpts();
 #define DIAGOPT(Name, Bits, Default) HBuilder.add(diagOpts.Name);

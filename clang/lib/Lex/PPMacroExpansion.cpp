@@ -1327,38 +1327,25 @@ EmbedResult Preprocessor::EvaluateHasEmbed(Token &Tok, IdentifierInfo *II) {
 
   bool isAngled =
       this->GetIncludeFilenameSpelling(FilenameTok.getLocation(), Filename);
+
+  if (auto *CActions = getPPCachedActions())
+    return CActions->evaluateHasEmbed(*this);
+
   // If GetIncludeFilenameSpelling set the start ptr to null, there was an
   // error.
   OptionalFileEntryRef MaybeFileEntry =
       this->LookupEmbedFile(Filename, isAngled, false);
   if (Callbacks) {
-    Callbacks->HasEmbed(LParenLoc, Filename, isAngled, MaybeFileEntry);
+    Callbacks->HasEmbed(LParenLoc, Filename, isAngled, MaybeFileEntry, *Params);
   }
   if (!MaybeFileEntry)
     return EmbedResult::NotFound;
 
-  size_t FileSize = MaybeFileEntry->getSize();
-  // First, "offset" into the file (this reduces the amount of data we can read
-  // from the file).
-  if (Params->MaybeOffsetParam) {
-    if (Params->MaybeOffsetParam->Offset > FileSize)
-      FileSize = 0;
-    else
-      FileSize -= Params->MaybeOffsetParam->Offset;
-  }
+  // The size of a __has_embed'd file affects the value, so record it.
 
-  // Second, limit the data from the file (this also reduces the amount of data
-  // we can read from the file).
-  if (Params->MaybeLimitParam) {
-    if (Params->MaybeLimitParam->Limit > FileSize)
-      FileSize = 0;
-    else
-      FileSize = Params->MaybeLimitParam->Limit;
-  }
+  EmbeddedFiles.insert(*MaybeFileEntry);
 
-  // If we have no data left to read, the file is empty, otherwise we have the
-  // expected resource.
-  if (FileSize == 0)
+  if (Params->getEffectiveOffsetAndSize(MaybeFileEntry->getSize()).second == 0)
     return EmbedResult::Empty;
   return EmbedResult::Found;
 }
