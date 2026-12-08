@@ -2482,5 +2482,6 @@ lldb::ValueObjectSP Thread::GetSiginfoValue() {
 
   DataExtractor data_extractor{data.get()->getBufferStart(), data.get()->getBufferSize(),
     process_sp->GetByteOrder(), arch.GetAddressByteSize()};
-  return ValueObjectConstResult::Create(&target, type, ConstString("__lldb_siginfo"), data_extractor);
+  return ValueObjectConstResult::Create(&target, type, "__lldb_siginfo",
+                                        data_extractor);
 }
