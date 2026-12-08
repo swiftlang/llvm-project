@@ -17,3 +17,8 @@ void doThing(void *p) SWIFT_NAME(doThing(_:)) SWIFT_UNSAFE;
 
 template <class T>
 class Conforming {} SWIFT_CONFORMS_TO_PROTOCOL(SwiftModule.ProtocolName);
+
+void takesPointer(int *p SWIFT_NOESCAPE);
+struct WithMethod {
+  void method(const int *p SWIFT_NOESCAPE) const;
+};
