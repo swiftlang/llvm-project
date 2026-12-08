@@ -11,6 +11,7 @@
 
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/CAS/ObjectStore.h"
+#include "llvm/ADT/Enum.h"
 #include "llvm/MC/MCDirectives.h"
 #include "llvm/MC/MCMachOCASWriter.h"
 #include "llvm/MC/MCFixup.h"
@@ -63,6 +64,9 @@ protected: // Can only create subclasses.
   bool AllowAutoPadding = false;
   bool AllowEnhancedRelaxation = false;
   bool AllowBundling = false;
+
+  /// Map from target-specific .reloc names to their literal fixup kind.
+  EnumStrings<uint16_t> TargetRelocKinds;
 
 public:
   MCAsmBackend(const MCAsmBackend &) = delete;
@@ -118,7 +122,11 @@ public:
   /// @{
 
   /// Map a relocation name used in .reloc to a fixup kind.
-  virtual std::optional<MCFixupKind> getFixupKind(StringRef Name) const;
+  std::optional<MCFixupKind> getFixupKind(StringRef Name) const {
+    if (const auto *Entry = TargetRelocKinds.fromString(Name))
+      return FirstLiteralRelocationKind + Entry->value();
+    return std::nullopt;
+  }
 
   /// Get information on a fixup kind.
   virtual MCFixupKindInfo getFixupKindInfo(MCFixupKind Kind) const;
