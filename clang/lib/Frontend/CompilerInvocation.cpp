@@ -5896,6 +5896,8 @@ CompilerInvocation::computeContextHash(DiagnosticsEngine &Diags) const {
       HBuilder.add(UserEntry);
     }
 
+    HBuilder.addRange(ppOpts.EmbedEntries);
+
     HBuilder.addRange(getFrontendOpts().ModuleMapFiles);
 
     HBuilder.addRange(hsOpts.VFSOverlayFiles);
