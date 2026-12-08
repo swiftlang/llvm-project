@@ -14,6 +14,7 @@
 #ifndef LLVM_CLANG_LEX_PPCACHEDACTIONS_H
 #define LLVM_CLANG_LEX_PPCACHEDACTIONS_H
 
+#include "clang/Basic/FileEntry.h"
 #include "clang/Basic/IdentifierTable.h"
 #include "clang/Basic/SourceLocation.h"
 #include "llvm/ADT/SmallVector.h"
@@ -24,6 +25,7 @@ namespace clang {
 class IdentifierInfo;
 class Module;
 class Preprocessor;
+enum class EmbedResult;
 
 /// This interface provides a way to override the actions of the preprocessor as
 /// it does its thing.
@@ -67,6 +69,14 @@ public:
                        SpuriousImport>
   handleIncludeDirective(Preprocessor &PP, SourceLocation IncludeLoc,
                          SourceLocation AfterDirectiveLoc) = 0;
+
+  /// \returns the evaluation result for a \p __has_embed check.
+  virtual EmbedResult evaluateHasEmbed(Preprocessor &PP) = 0;
+
+  /// \returns the file that should be embedded for an \c #embed directive, or
+  /// \c std::nullopt indicates the directive should be skipped.
+  virtual OptionalFileEntryRef
+  handleEmbedDirective(Preprocessor &PP, SourceLocation AfterDirectiveLoc) = 0;
 
   /// Notifies the \p PPCachedActions implementation that the preprocessor
   /// finished lexing an include file.
