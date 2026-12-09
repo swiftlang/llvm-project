@@ -346,7 +346,9 @@ without using static initializers, do this manually:
 - Export an `int __llvm_profile_runtime` symbol from each instrumented shared
   library and executable. When the linker finds a definition of this symbol, it
   knows to skip loading the object which contains the profiling runtime's
-  static initializer.
+  static initializer. If adding such exports is difficult in your build system,
+  an alternative is to compile all instrumented code with
+  `-mllvm -instrprof-runtime-hook=false`.
 - Forward-declare `void __llvm_profile_initialize_file(void)` and call it
   once from each instrumented executable. This function parses
   `LLVM_PROFILE_FILE`, sets the output path, and truncates any existing files

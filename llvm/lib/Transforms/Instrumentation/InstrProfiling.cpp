@@ -112,6 +112,11 @@ cl::opt<double> NumCountersPerValueSite(
     // is usually smaller than 2.
     cl::init(1.0));
 
+cl::opt<bool> EmitRuntimeHook(
+    "instrprof-runtime-hook",
+    cl::desc("Emit a reference to __llvm_profile_runtime on platforms that use it"),
+    cl::init(true));
+
 cl::opt<bool> AtomicCounterUpdateAll(
     "instrprof-atomic-counter-update-all",
     cl::desc("Make all profile counter updates atomic (for testing only)"),
@@ -2457,6 +2462,10 @@ bool InstrLowerer::emitRuntimeHook() {
   // GPU profiling data is read directly by the host offload runtime. We do not
   // need the standard runtime hook.
   if (TT.isGPU())
+    return false;
+
+  // Don't add the hook if the user opted out.
+  if (!EmitRuntimeHook)
     return false;
 
   // We expect the linker to be invoked with -u<hook_var> flag for Linux
