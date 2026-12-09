@@ -1,0 +1,9 @@
+module Lib {
+  header "Lib.h"
+  export *
+}
+
+module Other {
+  header "Other.h"
+  export *
+}

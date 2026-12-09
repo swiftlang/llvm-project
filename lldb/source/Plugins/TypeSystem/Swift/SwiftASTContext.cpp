@@ -3991,6 +3991,11 @@ ThreadSafeASTContext SwiftASTContext::GetASTContext() {
   if (m_ast_context_up.get())
     return {m_ast_context_up.get(), m_ast_context_mutex};
 
+  // Match the compiler, which doesn't search for cross-import overlays in an
+  // explicit module build.
+  if (m_has_explicit_modules)
+    GetSearchPathOptions().DisableCrossImportOverlaySearch = true;
+
   m_ast_context_up.reset(swift::ASTContext::get(
       GetLanguageOptions(), GetTypeCheckerOptions(), GetSILOptions(),
       GetSearchPathOptions(), GetClangImporterOptions(),
