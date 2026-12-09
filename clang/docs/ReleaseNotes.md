@@ -1424,6 +1424,37 @@ features cannot lower the translation-unit ABI level;
 - The `unix.StdCLibraryFunctions` standard-library summaries were optimized for binary size. (#GH202662)
 - Fixed the alignment of entries printed by `clang -cc1 -analyzer-print-analyzer-options` / `-analyzer-help`. (#GH190570)
 - Improved the modeling of symbolic ranges in the engine when calculating the largest and smallest possible values for range sets involving the `+`, `-`, and `*` binary operators. (#GH173113)
+- The analyzer is faster and uses less memory. On a random sample of 20 LLVM
+  and Clang source files, analyzed with the default checkers of
+  `clang --analyze` on an Apple M2 Max, analysis takes 25% less time and 7%
+  less peak memory on average (geometric mean; 9-40% less time and 2-14% less
+  memory per file), with unchanged results. (#GH244626, #GH244655, #GH244659,
+  #GH244748, #GH244771, #GH244841, #GH244843, #GH244845, #GH244848, #GH244849,
+  #GH244863, #GH244865, #GH244866, #GH245070, #GH245071, #GH245166, #GH245167,
+  #GH245630, #GH245674, #GH245795, #GH245798, #GH246072, #GH246313, #GH246433,
+  #GH246441, #GH246446, #GH246458)
+
+- The user can opt in to analyze functions coming from files participating in
+  unity or jumbo builds as analysis entry points with
+  `-analyzer-config unitybuild-file-extensions=<file-extensions>`.
+  The default behavior is unchanged.
+
+- `[[clang::suppress("checker.Name")]]` now suppresses only reports from the
+  named checker or checker package (for example `"core"` or
+  `"core.NullDereference"`). Previously, string arguments were ignored and had
+  no effect. Code that already passes a string that happens to match a Static
+  Analyzer checker name will now have those reports suppressed. Bare
+  `[[clang::suppress]]` and `[[gsl::suppress]]` are unchanged.
+
+- `unix.StdCLibraryFunctions` now ignores `restrict` qualifiers in C library
+  declarations such as `fopen` when targeting MSVC to avoid false negatives in
+  C99 and later C standards.
+
+- The lock-order-reversal check in ``alpha.unix.PthreadLock`` is now disabled by default.
+  It can be re-enabled with the ``WarnOnLockOrderReversal`` option.
+
+- The CFG lifetime-end elements are now enabled by default. The analyzer models the end of
+  an object's lifetime without explicitly needing the `cfg-lifetime=true` flag. (#GH228228)
 
 #### Moved checkers
 
