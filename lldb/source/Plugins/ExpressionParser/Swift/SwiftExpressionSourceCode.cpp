@@ -129,15 +129,22 @@ CollectMetadataVariables(
 }
 
 struct MetadataInfo {
+  const SwiftASTManipulator::VariableInfo *variable;
   bool is_pack = false;
   unsigned depth;
   unsigned index;
   llvm::StringRef archetype_name;
 
-  MetadataInfo(bool is_pack, unsigned depth, unsigned index, llvm::StringRef archetype_name)
-      : is_pack(is_pack), depth(depth), index(index), archetype_name(archetype_name) {}
+  MetadataInfo(const SwiftASTManipulator::VariableInfo *variable, bool is_pack,
+               unsigned depth, unsigned index, llvm::StringRef archetype_name)
+      : variable(variable), is_pack(is_pack), depth(depth), index(index),
+        archetype_name(archetype_name) {}
 };
 
+/// Returns the metadata variables sorted by (depth, index). The frame lists
+/// them in the order the compiler materialized them, but $__lldb_context
+/// binds the context's generic parameters positionally, so the expression's
+/// generic parameters and metadata arguments must follow signature order.
 static llvm::Expected<llvm::SmallVector<MetadataInfo>> CollectMetadataInfos(
     llvm::ArrayRef<const SwiftASTManipulator::VariableInfo *>
         metadata_variables,
@@ -169,8 +176,13 @@ static llvm::Expected<llvm::SmallVector<MetadataInfo>> CollectMetadataInfos(
         is_pack = it->is_pack;
     }
 
-    metadata_info.emplace_back(is_pack, depth, index, archetype_name);
+    metadata_info.emplace_back(metadata_variables[i], is_pack, depth, index,
+                               archetype_name);
   }
+  llvm::sort(
+      metadata_info, [](const MetadataInfo &lhs, const MetadataInfo &rhs) {
+        return std::tie(lhs.depth, lhs.index) < std::tie(rhs.depth, rhs.index);
+      });
   return metadata_info;
 }
 
@@ -238,7 +250,8 @@ static llvm::Expected<CallsAndArgs> MakeGenericSignaturesAndCalls(
   llvm::raw_string_ostream s_generic_params(generic_params);
   llvm::raw_string_ostream s_generic_params_no_packs(generic_params_no_packs);
 
-  for (auto &[is_pack, depth, index, archetype_name] : metadata_infos) {
+  for (auto &[variable, is_pack, depth, index, archetype_name] :
+       metadata_infos) {
     llvm::SmallString<4> sig_archetype_name;
     llvm::raw_svector_ostream s_sig_archetype_name(sig_archetype_name);
     if (is_pack)
@@ -308,9 +321,9 @@ static llvm::Expected<CallsAndArgs> MakeGenericSignaturesAndCalls(
       sink_stream << ", _: $__lldb_builtin_int_t";
       call_stream << ", $pack_count_" << i;
     }
-  for (auto &var : metadata_variables) {
+  for (auto &info : metadata_infos) {
     sink_stream << ", _: $__lldb_builtin_ptr_t";
-    call_stream << ", " << var->GetName().str();
+    call_stream << ", " << info.variable->GetName().str();
   }
   sink_stream << ")";
   call_stream << ")";
