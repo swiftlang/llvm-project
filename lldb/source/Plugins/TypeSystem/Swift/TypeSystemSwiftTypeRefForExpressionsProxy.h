@@ -62,8 +62,9 @@ public:
     return m_real->SupportsLanguage(language);
   }
   Status IsCompatible() override { return m_real->IsCompatible(); }
-  plugin::dwarf::DWARFASTParser *GetDWARFParser() override {
-    return m_real->GetDWARFParser();
+  swift::reflection::DescriptorFinder *
+  GetDescriptorFinder(ExecutionContextScope *exe_scope = nullptr) override {
+    return m_real->GetDescriptorFinder(exe_scope);
   }
   npdb::PdbAstBuilder *GetNativePDBParser() override {
     return m_real->GetNativePDBParser();

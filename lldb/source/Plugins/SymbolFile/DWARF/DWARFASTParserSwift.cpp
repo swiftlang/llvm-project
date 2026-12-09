@@ -50,6 +50,17 @@ DWARFASTParserSwift::DWARFASTParserSwift(
 
 DWARFASTParserSwift::~DWARFASTParserSwift() {}
 
+std::unique_ptr<DWARFASTParser>
+DWARFASTParserSwift::CreateInstance(TypeSystem &type_system) {
+  auto *swift_ts = llvm::dyn_cast<TypeSystemSwift>(&type_system);
+  if (!swift_ts)
+    return nullptr;
+  if (TypeSystemSwiftTypeRefSP typeref_ts =
+          swift_ts->GetTypeSystemSwiftTypeRef())
+    return std::make_unique<DWARFASTParserSwift>(*typeref_ts);
+  return nullptr;
+}
+
 bool DWARFASTParserSwift::HasSwiftFlagAnnotation(
     const DWARFDIE &die, llvm::StringRef annotation_name) {
   for (DWARFDIE child : die.children()) {
