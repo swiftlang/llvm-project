@@ -28,7 +28,7 @@ config.clang = "@COMPILER_RT_RESOLVED_TEST_COMPILER@"
 config.python_executable = "@BOUNDS_SAFETY_PYTHON_EXECUTABLE@"
 # Setup test format.
 import lit
-config.test_format = lit.formats.ShTest(execute_external=False)
+config.test_format = lit.formats.ShTest()
 
 # Consume this configuration and setup subscriptions, features, etc.
 lit_config.load_config(config, "@BOUNDS_SAFETY_LIT_SOURCE_DIR@/lit.cfg.py")
