@@ -16,7 +16,7 @@ int main() {
     foo(a, n);
 }
 
-// IR:  %[[ONE_PAST_END:[a-z0-9.]+]] = getelementptr i32, ptr %[[PTR:[a-z0-9._]+]], i64 1, !dbg ![[LOC_10_14:[0-9]+]], !annotation ![[ANNOT_LE_UB:[0-9]+]]
+// IR:  %[[ONE_PAST_END:[a-z0-9.]+]] = getelementptr i8, ptr %[[PTR:[a-z0-9._]+]], i64 4, !dbg ![[LOC_10_14:[0-9]+]], !annotation ![[ANNOT_LE_UB:[0-9]+]]
 // IR-NEXT: %[[UPPER_CHECK:[a-z0-9.]+]] = icmp ule ptr %[[ONE_PAST_END]], %[[UPPER_BOUND:[a-z0-9._]+]], !dbg ![[LOC_10_14]], !annotation ![[ANNOT_LE_UB]]
 // IR-NEXT: br i1 %[[UPPER_CHECK]], label %[[FOO_LABEL_CONT_0:[a-z0-9.]+]], label %[[FOO_LABEL_TRAP_0:[a-z0-9.]+]], !dbg ![[LOC_10_14]], !prof ![[PROFILE_METADATA:[0-9]+]], !annotation ![[ANNOT_LE_UB]]
 //

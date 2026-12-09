@@ -12,9 +12,9 @@ struct Foo {
 
 int main(int argc, char **argv) {
   struct Foo f;
-// CHECK:  [[LEN:%.*]] = getelementptr inbounds nuw %struct.Foo, ptr [[STRUCT_F:%.*]], i32 0, i32 0
+// CHECK:  [[LEN:%.*]] = getelementptr inbounds nuw i8, ptr [[STRUCT_F:%.*]], i64 0
 // CHECK:  store i32 0, ptr [[LEN]], align 8, !annotation ![[ANNOT_ZEROINIT:[0-9]+]]
-// CHECK:  [[FOO_SINGLE_COUNTED_BY:%.*]] = getelementptr inbounds nuw %struct.Foo, ptr [[STRUCT_F]], i32 0, i32 1
+// CHECK:  [[FOO_SINGLE_COUNTED_BY:%.*]] = getelementptr inbounds nuw i8, ptr [[STRUCT_F]], i64 8
 // CHECK:  store ptr null, ptr [[FOO_SINGLE_COUNTED_BY]], align 8, !annotation ![[ANNOT_ZEROINIT]]
 // ...
 // CHECK:  ![[ANNOT_ZEROINIT]] = !{!"bounds-safety-zero-init"}

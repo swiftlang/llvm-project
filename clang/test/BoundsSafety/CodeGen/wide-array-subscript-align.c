@@ -26,7 +26,7 @@ struct bstr {
 // CHECK-NEXT:    call void @llvm.ubsantrap(i8 22) #[[ATTR3:[0-9]+]], {{!nosanitize ![0-9]+}}
 // CHECK-NEXT:    unreachable, {{!nosanitize ![0-9]+}}
 // CHECK:       [[CONT]]:
-// CHECK-NEXT:    [[LENGTH:%.*]] = getelementptr inbounds nuw [[STRUCT_BSTR:%.*]], ptr [[TMP0]], i32 0, i32 1
+// CHECK-NEXT:    [[LENGTH:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 8
 // CHECK-NEXT:    [[TMP4:%.*]] = ptrtoint ptr [[LENGTH]] to i64, {{!nosanitize ![0-9]+}}
 // CHECK-NEXT:    [[TMP5:%.*]] = and i64 [[TMP4]], 7, {{!nosanitize ![0-9]+}}
 // CHECK-NEXT:    [[TMP6:%.*]] = icmp eq i64 [[TMP5]], 0, {{!nosanitize ![0-9]+}}
@@ -44,7 +44,7 @@ struct bstr {
 // CHECK-NEXT:    call void @llvm.ubsantrap(i8 22) #[[ATTR3]], {{!nosanitize ![0-9]+}}
 // CHECK-NEXT:    unreachable, {{!nosanitize ![0-9]+}}
 // CHECK:       [[CONT4]]:
-// CHECK-NEXT:    [[DATA:%.*]] = getelementptr inbounds nuw [[STRUCT_BSTR]], ptr [[TMP0]], i32 0, i32 0
+// CHECK-NEXT:    [[DATA:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // CHECK-NEXT:    [[TMP11:%.*]] = ptrtoint ptr [[DATA]] to i64, {{!nosanitize ![0-9]+}}
 // CHECK-NEXT:    [[TMP12:%.*]] = and i64 [[TMP11]], 7, {{!nosanitize ![0-9]+}}
 // CHECK-NEXT:    [[TMP13:%.*]] = icmp eq i64 [[TMP12]], 0, {{!nosanitize ![0-9]+}}
@@ -57,18 +57,18 @@ struct bstr {
 // CHECK-NEXT:    [[CMP:%.*]] = icmp sge i64 [[TMP7]], 0
 // CHECK-NEXT:    call void @llvm.assume(i1 [[CMP]])
 // CHECK-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP14]], i64 [[TMP7]]
-// CHECK-NEXT:    [[TMP15:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// CHECK-NEXT:    [[TMP15:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // CHECK-NEXT:    store ptr [[TMP14]], ptr [[TMP15]], align 8
-// CHECK-NEXT:    [[TMP16:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// CHECK-NEXT:    [[TMP16:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // CHECK-NEXT:    store ptr [[ADD_PTR]], ptr [[TMP16]], align 8
-// CHECK-NEXT:    [[TMP17:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// CHECK-NEXT:    [[TMP17:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // CHECK-NEXT:    store ptr [[TMP14]], ptr [[TMP17]], align 8
-// CHECK-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// CHECK-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // CHECK-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
 // CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr i8, ptr [[WIDE_PTR_PTR]], i64 2
-// CHECK-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// CHECK-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // CHECK-NEXT:    [[WIDE_PTR_UB:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR]], align 8
-// CHECK-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// CHECK-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // CHECK-NEXT:    [[WIDE_PTR_LB:%.*]] = load ptr, ptr [[WIDE_PTR_LB_ADDR]], align 8
 // CHECK-NEXT:    [[TMP18:%.*]] = icmp ult ptr [[ARRAYIDX]], [[WIDE_PTR_UB]], {{!annotation ![0-9]+}}
 // CHECK-NEXT:    br i1 [[TMP18]], label %[[CONT8:.*]], label %[[TRAP7:.*]], {{!prof ![0-9]+}}, {{!annotation ![0-9]+}}

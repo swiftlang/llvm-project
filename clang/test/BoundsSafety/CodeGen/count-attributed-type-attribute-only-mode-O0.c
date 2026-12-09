@@ -38,7 +38,7 @@ int fn_deref(int *__counted_by(count) p, int count) {
 // CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[COUNT_ADDR]], align 4
 // CHECK-NEXT:    [[SUB:%.*]] = sub nsw i32 [[TMP1]], 1
 // CHECK-NEXT:    [[IDXPROM:%.*]] = sext i32 [[SUB]] to i64
-// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP0]], i64 [[IDXPROM]]
+// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP0]], i64 [[IDXPROM]]
 // CHECK-NEXT:    [[TMP2:%.*]] = load i32, ptr [[ARRAYIDX]], align 4
 // CHECK-NEXT:    ret i32 [[TMP2]]
 //
@@ -57,7 +57,7 @@ int fn_subscript(int *__counted_by(count) p, int count) {
 // CHECK-NEXT:    [[SUB:%.*]] = sub nsw i32 [[TMP0]], 42
 // CHECK-NEXT:    store i32 [[SUB]], ptr [[COUNT_ADDR]], align 4
 // CHECK-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[P_ADDR]], align 8
-// CHECK-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds i32, ptr [[TMP1]], i64 42
+// CHECK-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds i8, ptr [[TMP1]], i64 168
 // CHECK-NEXT:    store ptr [[ADD_PTR]], ptr [[P_ADDR]], align 8
 // CHECK-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[P_ADDR]], align 8
 // CHECK-NEXT:    ret ptr [[TMP2]]
@@ -79,7 +79,7 @@ struct bar {
 // CHECK-NEXT:    [[B_ADDR:%.*]] = alloca ptr, align 8
 // CHECK-NEXT:    store ptr [[B]], ptr [[B_ADDR]], align 8
 // CHECK-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[B_ADDR]], align 8
-// CHECK-NEXT:    [[Q:%.*]] = getelementptr inbounds nuw [[STRUCT_BAR:%.*]], ptr [[TMP0]], i32 0, i32 0
+// CHECK-NEXT:    [[Q:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // CHECK-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[Q]], align 8
 // CHECK-NEXT:    [[TMP2:%.*]] = load i32, ptr [[TMP1]], align 4
 // CHECK-NEXT:    ret i32 [[TMP2]]
@@ -94,14 +94,14 @@ int struct_deref(struct bar *b) {
 // CHECK-NEXT:    [[B_ADDR:%.*]] = alloca ptr, align 8
 // CHECK-NEXT:    store ptr [[B]], ptr [[B_ADDR]], align 8
 // CHECK-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[B_ADDR]], align 8
-// CHECK-NEXT:    [[Q:%.*]] = getelementptr inbounds nuw [[STRUCT_BAR:%.*]], ptr [[TMP0]], i32 0, i32 0
+// CHECK-NEXT:    [[Q:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // CHECK-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[Q]], align 8
 // CHECK-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[B_ADDR]], align 8
-// CHECK-NEXT:    [[SIZE:%.*]] = getelementptr inbounds nuw [[STRUCT_BAR]], ptr [[TMP2]], i32 0, i32 1
+// CHECK-NEXT:    [[SIZE:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP2]], i64 8
 // CHECK-NEXT:    [[TMP3:%.*]] = load i32, ptr [[SIZE]], align 8
 // CHECK-NEXT:    [[SUB:%.*]] = sub nsw i32 [[TMP3]], 1
 // CHECK-NEXT:    [[IDXPROM:%.*]] = sext i32 [[SUB]] to i64
-// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP1]], i64 [[IDXPROM]]
+// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP1]], i64 [[IDXPROM]]
 // CHECK-NEXT:    [[TMP4:%.*]] = load i32, ptr [[ARRAYIDX]], align 4
 // CHECK-NEXT:    ret i32 [[TMP4]]
 //
@@ -115,18 +115,18 @@ int struct_subscript(struct bar *b) {
 // CHECK-NEXT:    [[B_ADDR:%.*]] = alloca ptr, align 8
 // CHECK-NEXT:    store ptr [[B]], ptr [[B_ADDR]], align 8
 // CHECK-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[B_ADDR]], align 8
-// CHECK-NEXT:    [[SIZE:%.*]] = getelementptr inbounds nuw [[STRUCT_BAR:%.*]], ptr [[TMP0]], i32 0, i32 1
+// CHECK-NEXT:    [[SIZE:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 8
 // CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[SIZE]], align 8
 // CHECK-NEXT:    [[SUB:%.*]] = sub nsw i32 [[TMP1]], 42
 // CHECK-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[B_ADDR]], align 8
-// CHECK-NEXT:    [[SIZE1:%.*]] = getelementptr inbounds nuw [[STRUCT_BAR]], ptr [[TMP2]], i32 0, i32 1
+// CHECK-NEXT:    [[SIZE1:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP2]], i64 8
 // CHECK-NEXT:    store i32 [[SUB]], ptr [[SIZE1]], align 8
 // CHECK-NEXT:    [[TMP3:%.*]] = load ptr, ptr [[B_ADDR]], align 8
-// CHECK-NEXT:    [[Q:%.*]] = getelementptr inbounds nuw [[STRUCT_BAR]], ptr [[TMP3]], i32 0, i32 0
+// CHECK-NEXT:    [[Q:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP3]], i64 0
 // CHECK-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[Q]], align 8
-// CHECK-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds i32, ptr [[TMP4]], i64 42
+// CHECK-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds i8, ptr [[TMP4]], i64 168
 // CHECK-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[B_ADDR]], align 8
-// CHECK-NEXT:    [[Q2:%.*]] = getelementptr inbounds nuw [[STRUCT_BAR]], ptr [[TMP5]], i32 0, i32 0
+// CHECK-NEXT:    [[Q2:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP5]], i64 0
 // CHECK-NEXT:    store ptr [[ADD_PTR]], ptr [[Q2]], align 8
 // CHECK-NEXT:    ret void
 //

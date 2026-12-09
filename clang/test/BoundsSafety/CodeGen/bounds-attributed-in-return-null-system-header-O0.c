@@ -21,12 +21,12 @@ void consume(int* __bidi_indexable);
 // CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[COUNT_ADDR]], align 4
 // CHECK-NEXT:    [[CALL:%.*]] = call ptr @inline_header_func_unspecified_ptr(i32 noundef [[TMP0]])
 // CHECK-NEXT:    [[IDX_EXT:%.*]] = sext i32 [[TMP0]] to i64
-// CHECK-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds i32, ptr [[CALL]], i64 [[IDX_EXT]]
-// CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[PTR]], i32 0, i32 0
+// CHECK-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[CALL]], i64 [[IDX_EXT]]
+// CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[PTR]], i64 0
 // CHECK-NEXT:    store ptr [[CALL]], ptr [[TMP1]], align 8
-// CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[PTR]], i32 0, i32 1
+// CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[PTR]], i64 8
 // CHECK-NEXT:    store ptr [[ADD_PTR]], ptr [[TMP2]], align 8
-// CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[PTR]], i32 0, i32 2
+// CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[PTR]], i64 16
 // CHECK-NEXT:    store ptr [[CALL]], ptr [[TMP3]], align 8
 // CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[BYVAL_TEMP]], ptr align 8 [[PTR]], i64 24, i1 false)
 // CHECK-NEXT:    call void @consume(ptr nofreeobj noundef align 8 dead_on_return dereferenceable(24) [[BYVAL_TEMP]])
@@ -42,12 +42,12 @@ void consume(int* __bidi_indexable);
 // LEGACY-NEXT:    [[TMP0:%.*]] = load i32, ptr [[COUNT_ADDR]], align 4
 // LEGACY-NEXT:    [[CALL:%.*]] = call ptr @inline_header_func_unspecified_ptr(i32 noundef [[TMP0]])
 // LEGACY-NEXT:    [[IDX_EXT:%.*]] = sext i32 [[TMP0]] to i64
-// LEGACY-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds i32, ptr [[CALL]], i64 [[IDX_EXT]]
-// LEGACY-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[PTR]], i32 0, i32 0
+// LEGACY-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[CALL]], i64 [[IDX_EXT]]
+// LEGACY-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[PTR]], i64 0
 // LEGACY-NEXT:    store ptr [[CALL]], ptr [[TMP1]], align 8
-// LEGACY-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[PTR]], i32 0, i32 1
+// LEGACY-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[PTR]], i64 8
 // LEGACY-NEXT:    store ptr [[ADD_PTR]], ptr [[TMP2]], align 8
-// LEGACY-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[PTR]], i32 0, i32 2
+// LEGACY-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[PTR]], i64 16
 // LEGACY-NEXT:    store ptr [[CALL]], ptr [[TMP3]], align 8
 // LEGACY-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[BYVAL_TEMP]], ptr align 8 [[PTR]], i64 24, i1 false)
 // LEGACY-NEXT:    call void @consume(ptr nofreeobj noundef align 8 dead_on_return dereferenceable(24) [[BYVAL_TEMP]])
@@ -68,12 +68,12 @@ void use_inline_header_func_unspecified_ptr(int count) {
 // CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[COUNT_ADDR]], align 4
 // CHECK-NEXT:    [[CALL:%.*]] = call ptr @inline_header_func_unsafe_indexable_ptr(i32 noundef [[TMP0]])
 // CHECK-NEXT:    [[IDX_EXT:%.*]] = sext i32 [[TMP0]] to i64
-// CHECK-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds i32, ptr [[CALL]], i64 [[IDX_EXT]]
-// CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[PTR]], i32 0, i32 0
+// CHECK-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[CALL]], i64 [[IDX_EXT]]
+// CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[PTR]], i64 0
 // CHECK-NEXT:    store ptr [[CALL]], ptr [[TMP1]], align 8
-// CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[PTR]], i32 0, i32 1
+// CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[PTR]], i64 8
 // CHECK-NEXT:    store ptr [[ADD_PTR]], ptr [[TMP2]], align 8
-// CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[PTR]], i32 0, i32 2
+// CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[PTR]], i64 16
 // CHECK-NEXT:    store ptr [[CALL]], ptr [[TMP3]], align 8
 // CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[BYVAL_TEMP]], ptr align 8 [[PTR]], i64 24, i1 false)
 // CHECK-NEXT:    call void @consume(ptr nofreeobj noundef align 8 dead_on_return dereferenceable(24) [[BYVAL_TEMP]])
@@ -89,12 +89,12 @@ void use_inline_header_func_unspecified_ptr(int count) {
 // LEGACY-NEXT:    [[TMP0:%.*]] = load i32, ptr [[COUNT_ADDR]], align 4
 // LEGACY-NEXT:    [[CALL:%.*]] = call ptr @inline_header_func_unsafe_indexable_ptr(i32 noundef [[TMP0]])
 // LEGACY-NEXT:    [[IDX_EXT:%.*]] = sext i32 [[TMP0]] to i64
-// LEGACY-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds i32, ptr [[CALL]], i64 [[IDX_EXT]]
-// LEGACY-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[PTR]], i32 0, i32 0
+// LEGACY-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[CALL]], i64 [[IDX_EXT]]
+// LEGACY-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[PTR]], i64 0
 // LEGACY-NEXT:    store ptr [[CALL]], ptr [[TMP1]], align 8
-// LEGACY-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[PTR]], i32 0, i32 1
+// LEGACY-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[PTR]], i64 8
 // LEGACY-NEXT:    store ptr [[ADD_PTR]], ptr [[TMP2]], align 8
-// LEGACY-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[PTR]], i32 0, i32 2
+// LEGACY-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[PTR]], i64 16
 // LEGACY-NEXT:    store ptr [[CALL]], ptr [[TMP3]], align 8
 // LEGACY-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[BYVAL_TEMP]], ptr align 8 [[PTR]], i64 24, i1 false)
 // LEGACY-NEXT:    call void @consume(ptr nofreeobj noundef align 8 dead_on_return dereferenceable(24) [[BYVAL_TEMP]])

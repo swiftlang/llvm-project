@@ -15,9 +15,9 @@
 // X86_64-NEXT:  [[ENTRY:.*:]]
 // X86_64-NEXT:    [[RETVAL:%.*]] = alloca %"__bounds_safety::wide_ptr.indexable", align 8
 // X86_64-NEXT:    [[PTRARG:%.*]] = alloca %"__bounds_safety::wide_ptr.indexable", align 8
-// X86_64-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw { ptr, ptr }, ptr [[PTRARG]], i32 0, i32 0
+// X86_64-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[PTRARG]], i64 0
 // X86_64-NEXT:    store ptr [[PTRARG_COERCE0]], ptr [[TMP0]], align 8
-// X86_64-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { ptr, ptr }, ptr [[PTRARG]], i32 0, i32 1
+// X86_64-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[PTRARG]], i64 8
 // X86_64-NEXT:    store ptr [[PTRARG_COERCE1]], ptr [[TMP1]], align 8
 // X86_64-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[RETVAL]], ptr align 8 [[PTRARG]], i64 16, i1 false)
 // X86_64-NEXT:    [[TMP2:%.*]] = load { ptr, ptr }, ptr [[RETVAL]], align 8

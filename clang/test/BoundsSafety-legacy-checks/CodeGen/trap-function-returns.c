@@ -4,8 +4,8 @@
 
 #include <ptrcheck.h>
 
-// X86_64-LABEL: define dso_local i32 @foo
-// X86_64-SAME: (ptr noundef [[BAR:%.*]], i32 noundef [[COUNT:%.*]]) #[[ATTR0:[0-9]+]] {
+// X86_64-LABEL: define dso_local i32 @foo(
+// X86_64-SAME: ptr noundef [[BAR:%.*]], i32 noundef [[COUNT:%.*]]) #[[ATTR0:[0-9]+]] {
 // X86_64-NEXT:  entry:
 // X86_64-NEXT:    [[BAR_ADDR:%.*]] = alloca ptr, align 8
 // X86_64-NEXT:    [[COUNT_ADDR:%.*]] = alloca i32, align 4
@@ -15,39 +15,35 @@
 // X86_64-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[BAR_ADDR]], align 8
 // X86_64-NEXT:    [[TMP1:%.*]] = load i32, ptr [[COUNT_ADDR]], align 4
 // X86_64-NEXT:    [[IDX_EXT:%.*]] = zext i32 [[TMP1]] to i64
-// X86_64-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds nuw i32, ptr [[TMP0]], i64 [[IDX_EXT]]
-// X86_64-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// X86_64-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[TMP0]], i64 [[IDX_EXT]]
+// X86_64-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // X86_64-NEXT:    store ptr [[TMP0]], ptr [[TMP2]], align 8
-// X86_64-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// X86_64-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // X86_64-NEXT:    store ptr [[ADD_PTR]], ptr [[TMP3]], align 8
-// X86_64-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// X86_64-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // X86_64-NEXT:    store ptr [[TMP0]], ptr [[TMP4]], align 8
-// X86_64-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// X86_64-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // X86_64-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
-// X86_64-NEXT:    [[TMP5:%.*]] = getelementptr i32, ptr [[WIDE_PTR_PTR]], i64 1
-// X86_64-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// X86_64-NEXT:    [[ARRAYIDX:%.*]] = getelementptr i8, ptr [[WIDE_PTR_PTR]], i64 4
+// X86_64-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // X86_64-NEXT:    [[WIDE_PTR_UB:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR]], align 8
-// X86_64-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// X86_64-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // X86_64-NEXT:    [[WIDE_PTR_LB:%.*]] = load ptr, ptr [[WIDE_PTR_LB_ADDR]], align 8
-// X86_64-NEXT:    [[TMP6:%.*]] = icmp ult ptr [[TMP5]], [[WIDE_PTR_UB]], !annotation [[META2:![0-9]+]]
-// X86_64-NEXT:    br i1 [[TMP6]], label [[CONT:%.*]], label [[TRAP:%.*]], !annotation [[META2]]
+// X86_64-NEXT:    [[TMP5:%.*]] = icmp ult ptr [[ARRAYIDX]], [[WIDE_PTR_UB]], !annotation [[META1:![0-9]+]]
+// X86_64-NEXT:    br i1 [[TMP5]], label [[CONT:%.*]], label [[TRAP:%.*]], !prof [[PROF2:![0-9]+]], !annotation [[META1]]
 // X86_64:       trap:
-// X86_64-NEXT:    call void @fb_trap(i8 25) #[[ATTR1:[0-9]+]], !annotation [[META2]]
-// X86_64-NEXT:    br label [[CONT]], !annotation [[META2]]
+// X86_64-NEXT:    call void @fb_trap(i8 25) #[[ATTR1:[0-9]+]], !annotation [[META1]]
+// X86_64-NEXT:    br label [[CONT]], !annotation [[META1]]
 // X86_64:       cont:
-// X86_64-NEXT:    [[TMP7:%.*]] = icmp uge ptr [[TMP5]], [[WIDE_PTR_LB]], !annotation [[META3:![0-9]+]]
-// X86_64-NEXT:    br i1 [[TMP7]], label [[CONT2:%.*]], label [[TRAP1:%.*]], !annotation [[META3]]
+// X86_64-NEXT:    [[TMP6:%.*]] = icmp uge ptr [[ARRAYIDX]], [[WIDE_PTR_LB]], !annotation [[META3:![0-9]+]]
+// X86_64-NEXT:    br i1 [[TMP6]], label [[CONT2:%.*]], label [[TRAP1:%.*]], !prof [[PROF2]], !annotation [[META3]]
 // X86_64:       trap1:
 // X86_64-NEXT:    call void @fb_trap(i8 25) #[[ATTR1]], !annotation [[META3]]
 // X86_64-NEXT:    br label [[CONT2]], !annotation [[META3]]
 // X86_64:       cont2:
-// X86_64-NEXT:    [[TMP8:%.*]] = load i32, ptr [[TMP5]], align 4
-// X86_64-NEXT:    ret i32 [[TMP8]]
+// X86_64-NEXT:    [[TMP7:%.*]] = load i32, ptr [[ARRAYIDX]], align 4
+// X86_64-NEXT:    ret i32 [[TMP7]]
 //
 int foo(int *__counted_by(count) bar, unsigned count) {
     return bar[1];
 }
-//.
-// X86_64: [[META2]] = !{!"bounds-safety-check-ptr-lt-upper-bound"}
-// X86_64: [[META3]] = !{!"bounds-safety-check-ptr-ge-lower-bound"}
-//.

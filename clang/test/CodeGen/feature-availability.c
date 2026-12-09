@@ -10,7 +10,6 @@
 // RUN: %clang_cc1 -triple arm64-apple-macosx -fblocks -emit-pch -o %t -DUSE_DOMAIN -DALWAYS_ENABLED %s
 // RUN: %clang_cc1 -triple arm64-apple-macosx -fblocks -include-pch %t -emit-llvm -o - -DUSE_DOMAIN -DALWAYS_ENABLED %s | FileCheck --check-prefixes=CHECK,DOMAIN %s
 
-// CHECK: %[[STRUCT_S0:.*]] = type { i32 }
 // CHECK: @g0 = external global i32, align 4
 // CHECK-NOT: @g1
 // CHECK-NOT: @g2
@@ -79,7 +78,7 @@ void test2(void) {
 }
 
 // CHECK-LABEL: define void @test3(
-// CHECK: %[[D0:.*]] = getelementptr inbounds nuw %[[STRUCT_S0]], ptr %{{.*}}, i32 0, i32 0
+// CHECK: %[[D0:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
 // CHECK: store i32 134, ptr %[[D0]], align 4
 __attribute__((availability(domain:feature1, AVAIL)))
 void test3(struct S0 *s0) {
