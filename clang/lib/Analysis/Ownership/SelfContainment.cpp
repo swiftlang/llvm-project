@@ -22,6 +22,7 @@
 #include "clang/Basic/LLVM.h"
 #include "clang/Basic/SourceLocation.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/GraphTraits.h"
 #include "llvm/ADT/SCCIterator.h"
 #include "llvm/ADT/STLExtras.h"
@@ -132,6 +133,13 @@ conditionalSelfContainedParams(const RecordDecl *D) {
   return Names;
 }
 
+static bool hasSelfContainedIf(const RecordDecl *D) {
+  return llvm::any_of(D->specific_attrs<SwiftAttrAttr>(),
+                      [](const SwiftAttrAttr *A) {
+                        return A->getAttribute().starts_with("escapable_if:");
+                      });
+}
+
 /// The template parameters that the conditional annotation of \p Spec names,
 /// and the arguments bound to them.
 /// A partial specialization has parameters of its own.
@@ -154,21 +162,84 @@ findSelfContainedIfTypeParam(const TemplateParameterList &Params,
   return It == TypeParams.end() ? nullptr : *It;
 }
 
+namespace {
+/// Reports malformed conditional annotations.
+/// Every instantiation inherits the attribute of its pattern, so each mistake
+/// is reported once, where it's written.
+class SelfContainedIfReporter {
+public:
+  explicit SelfContainedIfReporter(DiagnosticsEngine &Diags) : Diags(Diags) {}
+
+  void reportNotATemplate(const RecordDecl *RD) {
+    report(RD, diag::warn_type_ownership_escapable_if_not_template);
+  }
+  void reportEmpty(const RecordDecl *RD) {
+    report(RD, diag::warn_type_ownership_escapable_if_empty);
+  }
+  /// \p Name matches no type parameter in \p Params.
+  void reportUnknownParam(const RecordDecl *RD, StringRef Name,
+                          const TemplateParameterList &Params) {
+    bool NamesOtherParam = llvm::any_of(
+        Params, [&](const NamedDecl *P) { return P->getName() == Name; });
+    report(RD, diag::warn_type_ownership_escapable_if_unknown_param, Name,
+           NamesOtherParam);
+  }
+
+private:
+  void report(const RecordDecl *RD, unsigned DiagID, StringRef Name = {},
+              std::optional<unsigned> Select = std::nullopt);
+
+  DiagnosticsEngine &Diags;
+  llvm::DenseSet<std::pair<const RecordDecl *, StringRef>> Reported;
+};
+} // namespace
+
+void SelfContainedIfReporter::report(const RecordDecl *RD, unsigned DiagID,
+                                     StringRef Name,
+                                     std::optional<unsigned> Select) {
+  const RecordDecl *Written = RD;
+  if (const auto *Class = dyn_cast<CXXRecordDecl>(RD)) {
+    if (const CXXRecordDecl *Pattern = Class->getTemplateInstantiationPattern())
+      Written = Pattern;
+  }
+  if (!Reported.insert({Written, Name}).second)
+    return;
+
+  SourceLocation Loc = Written->getLocation();
+  if (!IsDiagEnabledExcludingWeverything(Diags, DiagID, Loc))
+    return;
+  auto Diag = Diags.Report(Loc, DiagID);
+  if (!Name.empty())
+    Diag << Name;
+  if (Select)
+    Diag << *Select;
+}
+
 /// The type arguments that the conditional annotation of \p RD resolves to,
 /// each paired with the parameter that named it.
-/// Names that match no type parameter, or one bound to a non-type argument, are
-/// dropped.
+/// Names that match no type parameter are reported, and dropped like the ones
+/// bound to a non-type argument.
 static SmallVector<std::pair<const TemplateTypeParmDecl *, QualType>, 2>
-resolveSelfContainedIfArgs(const RecordDecl *RD, ArrayRef<StringRef> Names) {
+resolveSelfContainedIfArgs(const RecordDecl *RD, ArrayRef<StringRef> Names,
+                           SelfContainedIfReporter &Reporter) {
   SmallVector<std::pair<const TemplateTypeParmDecl *, QualType>, 2> Args;
-  const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(RD);
-  if (!Spec)
+  if (Names.empty()) {
+    if (hasSelfContainedIf(RD))
+      Reporter.reportEmpty(RD);
     return Args;
+  }
+  const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(RD);
+  if (!Spec) {
+    Reporter.reportNotATemplate(RD);
+    return Args;
+  }
   auto [Params, TArgs] = getSelfContainedIfParamsAndArgs(Spec);
   for (StringRef Name : Names) {
     const TemplateTypeParmDecl *P = findSelfContainedIfTypeParam(*Params, Name);
-    if (!P)
+    if (!P) {
+      Reporter.reportUnknownParam(RD, Name, *Params);
       continue;
+    }
     const TemplateArgument &Arg = TArgs->get(P->getIndex());
     if (Arg.getKind() == TemplateArgument::Type)
       Args.emplace_back(P, Arg.getAsType());
@@ -494,7 +565,8 @@ struct Edge {
 using Item = std::variant<State, Edge>;
 } // namespace
 
-static SmallVector<Item> decompose(const RecordDecl *Def);
+static SmallVector<Item> decompose(const RecordDecl *Def,
+                                   SelfContainedIfReporter &Reporter);
 
 namespace {
 /// The records that a record transitively depends on, for finding their
@@ -511,8 +583,9 @@ public:
   };
 
   DependencyGraph(const RecordDecl *Root,
-                  const DenseMap<const RecordDecl *, State> &Finished)
-      : Finished{Finished}, Root{getOrCreate(Root)} {}
+                  const DenseMap<const RecordDecl *, State> &Finished,
+                  SelfContainedIfReporter &Reporter)
+      : Finished{Finished}, Reporter{Reporter}, Root{getOrCreate(Root)} {}
 
   RecordNode *getRoot() const { return Root; }
 
@@ -535,12 +608,13 @@ private:
     auto [It, Inserted] = Nodes.try_emplace(Def);
     if (Inserted) {
       It->second = new (Allocator.Allocate())
-          RecordNode{*this, Def, decompose(Def), std::nullopt};
+          RecordNode{*this, Def, decompose(Def, Reporter), std::nullopt};
     }
     return It->second;
   }
 
   const DenseMap<const RecordDecl *, State> &Finished;
+  SelfContainedIfReporter &Reporter;
   SpecificBumpPtrAllocator<RecordNode> Allocator;
   DenseMap<const RecordDecl *, RecordNode *> Nodes;
   RecordNode *Root;
@@ -600,6 +674,8 @@ private:
 
   /// The final inference result of each record definition we have seen.
   DenseMap<const RecordDecl *, State> Cache;
+
+  SelfContainedIfReporter Reporter{Diags};
 };
 } // namespace
 
@@ -823,9 +899,11 @@ handleRawPointerFields(const RecordDecl *Def,
 /// Decompose the conditional annotation of \p Def into its template arguments.
 static void
 decomposeConditionalSelfContainedParams(const RecordDecl *Def,
-                                        SmallVectorImpl<Item> &Items) {
+                                        SmallVectorImpl<Item> &Items,
+                                        SelfContainedIfReporter &Reporter) {
   SmallVector<StringRef> Names = conditionalSelfContainedParams(Def);
-  for (const auto &[Param, Arg] : resolveSelfContainedIfArgs(Def, Names)) {
+  for (const auto &[Param, Arg] :
+       resolveSelfContainedIfArgs(Def, Names, Reporter)) {
     QualType Ty = getTransitiveElementOrValueType(Arg);
     auto Constant = [&Items, Param = Param, Arg = Arg](Result Outcome) {
       Items.emplace_back(
@@ -857,7 +935,8 @@ decomposeConditionalSelfContainedParams(const RecordDecl *Def,
 /// bases, fields, the raw-pointer verdict, the pointees, then the template
 /// arguments named by the conditional annotation.
 /// This doesn't infer other records.
-static SmallVector<Item> decompose(const RecordDecl *Def) {
+static SmallVector<Item> decompose(const RecordDecl *Def,
+                                   SelfContainedIfReporter &Reporter) {
   assert(Def->isThisDeclarationADefinition());
   SmallVector<Item> Items;
 
@@ -885,7 +964,7 @@ static SmallVector<Item> decompose(const RecordDecl *Def) {
   for (const FieldDecl *F : RawPointerFields)
     addPointee(Items, F);
 
-  decomposeConditionalSelfContainedParams(Def, Items);
+  decomposeConditionalSelfContainedParams(Def, Items, Reporter);
 
   return Items;
 }
@@ -997,7 +1076,7 @@ const State &SelfContainmentAnalysis::inferDefinition(const RecordDecl *Def) {
   if (auto It = Cache.find(Def); It != Cache.end())
     return It->second;
 
-  DependencyGraph Graph{Def, Cache};
+  DependencyGraph Graph{Def, Cache, Reporter};
 
   // The components come in post-order, so every dependency outside of a
   // component is finished by the time we get to it.
@@ -1018,7 +1097,10 @@ bool ownership::shouldRunSelfContainmentInference(
       diag::warn_type_ownership_suggest_self_contained,
       diag::warn_type_ownership_suggest_view,
       diag::warn_type_ownership_could_not_infer_self_containment,
-      diag::warn_type_ownership_annotation_mismatch};
+      diag::warn_type_ownership_annotation_mismatch,
+      diag::warn_type_ownership_escapable_if_not_template,
+      diag::warn_type_ownership_escapable_if_empty,
+      diag::warn_type_ownership_escapable_if_unknown_param};
   // Don't enable this via -Weverything - see rdar://190623069.
   for (unsigned DiagID : DiagIDs)
     if (IsDiagEnabledExcludingWeverything(Diags, DiagID, SourceLocation()))

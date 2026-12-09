@@ -805,6 +805,8 @@ def TypeOwnershipAnnotationMismatch
     : DiagGroup<"type-ownership-annotation-mismatch">;
 def TypeOwnershipFailedToInfer
     : DiagGroup<"type-ownership-failed-to-infer">;
+def TypeOwnershipMalformedAnnotation
+    : DiagGroup<"type-ownership-malformed-annotation">;
 def TypeOwnershipSuggestTriviallySelfContained
     : DiagGroup<"type-ownership-suggest-trivially-self-contained">;
 def TypeOwnershipSuggestSelfContained
@@ -818,7 +820,8 @@ def TypeOwnershipSuggestions
                  TypeOwnershipSuggestView]>;
 def TypeOwnership
     : DiagGroup<"type-ownership", [TypeOwnershipAnnotationMismatch,
-                                   TypeOwnershipFailedToInfer]>;
+                                   TypeOwnershipFailedToInfer,
+                                   TypeOwnershipMalformedAnnotation]>;
 
 def DistributedObjectModifiers : DiagGroup<"distributed-object-modifiers">;
 def DllexportExplicitInstantiationDecl : DiagGroup<"dllexport-explicit-instantiation-decl">;

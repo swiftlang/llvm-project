@@ -11437,6 +11437,17 @@ def note_type_ownership_decomposed_template_argument : Note<
   "decomposed into template argument %0 of type %1 that "
   "%select{was inferred as '%3'|was annotated as '%3'|could not be inferred}2">;
 
+def warn_type_ownership_escapable_if_not_template : Warning<
+  "conditional self-containment may only be declared on a class template">,
+  InGroup<TypeOwnershipMalformedAnnotation>, DefaultIgnore;
+def warn_type_ownership_escapable_if_empty : Warning<
+  "empty conditional self-containment is ignored">,
+  InGroup<TypeOwnershipMalformedAnnotation>, DefaultIgnore;
+def warn_type_ownership_escapable_if_unknown_param : Warning<
+  "'%0' %select{does not name a template parameter of this template|"
+  "is not a type template parameter}1">,
+  InGroup<TypeOwnershipMalformedAnnotation>, DefaultIgnore;
+
 // For non-floating point, expressions of the form x == x or x != x
 // should result in a warning, since these always evaluate to a constant.
 // Array comparisons have similar warnings
