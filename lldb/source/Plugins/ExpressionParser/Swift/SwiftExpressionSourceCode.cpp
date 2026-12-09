@@ -179,9 +179,12 @@ static llvm::Expected<llvm::SmallVector<MetadataInfo>> CollectMetadataInfos(
 /// For every outermost metadata pointer in scope ($τ_0_0, $τ_0_1, etc), we want
 /// to generate:
 ///
-/// - A $__lldb_user_expr signature that takes in that many metadata pointers:
+/// - A $__lldb_user_expr_<counter> signature that takes in that many metadata
+///   pointers. The name is unique to the expression: the wrappers of earlier
+///   expressions remain members of the same extended type, and a call must
+///   never resolve to one of them.
 ///
-/// func $__lldb_user_expr<T0, T1, ..., Tn>
+/// func $__lldb_user_expr_<counter><T0, T1, ..., Tn>
 ///     (_ $__lldb_arg: UnsafeMutablePointer<(T0, T1, ..., Tn)>)
 ///
 ///   With \p inherit_context_generic_params -- an instance method in an
@@ -191,7 +194,7 @@ static llvm::Expected<llvm::SmallVector<MetadataInfo>> CollectMetadataInfos(
 ///   requirements, so the list is omitted and $__lldb_arg's tuple refers to
 ///   the context's parameters:
 ///
-/// func $__lldb_user_expr
+/// func $__lldb_user_expr_<counter>
 ///     (_ $__lldb_arg: UnsafeMutablePointer<(T0, T1, ..., Tn)>)
 ///
 /// - An optional $__lldb_trampoline signature, which always declares the
@@ -218,7 +221,8 @@ static llvm::Expected<llvm::SmallVector<MetadataInfo>> CollectMetadataInfos(
 static llvm::Expected<CallsAndArgs> MakeGenericSignaturesAndCalls(
     llvm::ArrayRef<SwiftASTManipulator::VariableInfo> local_variables,
     const std::optional<SwiftLanguageRuntime::GenericSignature> &generic_sig,
-    bool needs_object_ptr, bool inherit_context_generic_params) {
+    bool needs_object_ptr, bool inherit_context_generic_params,
+    unsigned counter) {
   auto metadata_variables = CollectMetadataVariables(local_variables);
   // The number of metadata variables could be > if the function is in
   // a generic context.
@@ -257,7 +261,7 @@ static llvm::Expected<CallsAndArgs> MakeGenericSignaturesAndCalls(
 
   std::string user_expr;
   llvm::raw_string_ostream user_expr_stream(user_expr);
-  user_expr_stream << "func $__lldb_user_expr";
+  user_expr_stream << "func $__lldb_user_expr_" << counter;
   if (!inherit_context_generic_params)
     user_expr_stream << "<" << generic_params << ">";
   user_expr_stream << "(_ $__lldb_arg: UnsafeMutablePointer<("
@@ -510,9 +514,9 @@ do {
       // only `Wrapped` is in scope, so there the parameters have to be
       // redeclared.
       bool inherit_context_generic_params = needs_object_ptr && !weak_self;
-      auto c = MakeGenericSignaturesAndCalls(local_variables, generic_sig,
-                                             needs_object_ptr,
-                                             inherit_context_generic_params);
+      auto c = MakeGenericSignaturesAndCalls(
+          local_variables, generic_sig, needs_object_ptr,
+          inherit_context_generic_params, current_counter);
       if (!c) {
         status = Status::FromError(c.takeError());
         return status;
@@ -529,7 +533,7 @@ extension %s$__lldb_context {
 @LLDBDebuggerFunction %s
 %s {
   do {
-    $__lldb_injected_self.$__lldb_user_expr(
+    $__lldb_injected_self.$__lldb_user_expr_%u(
       $__lldb_arg
     )
   }
@@ -548,7 +552,7 @@ func $__lldb_expr(_ $__lldb_arg : UnsafeMutablePointer<Any>) {
 )",
           optional_extension, availability.c_str(), func_decorator,
           c->lldb_user_expr.c_str(), wrapped_expr_text.GetData(),
-          availability.c_str(), c->lldb_trampoline.c_str(),
+          availability.c_str(), c->lldb_trampoline.c_str(), current_counter,
           availability.c_str(), c->lldb_sink.c_str(), availability.c_str(),
           c->lldb_call.c_str());
 
@@ -581,7 +585,7 @@ func $__lldb_expr(_ $__lldb_arg : UnsafeMutablePointer<Any>) {
     // them itself.
     auto c = MakeGenericSignaturesAndCalls(
         local_variables, generic_sig, needs_object_ptr,
-        /*inherit_context_generic_params=*/false);
+        /*inherit_context_generic_params=*/false, current_counter);
     if (!c) {
       status = Status::FromError(c.takeError());
       return status;

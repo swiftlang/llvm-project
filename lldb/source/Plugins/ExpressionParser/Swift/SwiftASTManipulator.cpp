@@ -134,7 +134,7 @@ void SwiftASTManipulatorBase::DoInitialization() {
         entrypoint_decl = FD;
       else if (FD->getNameStr() == "$__lldb_sink")
         sink_decl = FD;
-      else if (FD->getNameStr() == "$__lldb_user_expr")
+      else if (FD->getNameStr().starts_with("$__lldb_user_expr_"))
         user_expr_decl = FD;
       return Action::SkipChildren();
     }
