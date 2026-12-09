@@ -28,7 +28,7 @@ int main(int argc, const char **__counted_by(argc) argv) {
     result = bad_read(local, 1);
   } else if (argc == 2) {
     result = bad_read(local, -1);
-  } else {
+  } else if (argc == 3) {
     result = bad_read(local, 2);
   }
   printf("result: %d\n", result);
