@@ -7,9 +7,10 @@
 // FIXME: With soft-traps in optimized builds LLVM can detect that the lower bound
 // access leads to UB and emits a trap (rdar://183581715).
 // XFAIL: soft-traps && optimized
+#include "soft_trap_runtime_impl.h"
 #include <ptrcheck.h>
 #include <stdio.h>
-#include "soft_trap_runtime_impl.h"
+#include <stdlib.h>
 
 // lower-trap-merged{bad_read}
 // upper-trap-merged{bad_read}
@@ -25,7 +26,9 @@ int main(int argc, const char **__counted_by(argc) argv) {
   int pad2;
   int result = 0;
   if (argc == 1) {
-    result = bad_read(local, 1);
+    // Add a call to rand() here to prevent GVN folding this case with the other
+    // two branches (that evaluate to undef).
+    result = bad_read(local, 1) + rand();
   } else if (argc == 2) {
     result = bad_read(local, -1);
   } else {
