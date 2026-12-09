@@ -1103,7 +1103,8 @@ RegsForValue::getRegsAndSizes() const {
 
 void SelectionDAGBuilder::init(GCFunctionInfo *gfi, BatchAAResults *aa,
                                AssumptionCache *ac, const TargetLibraryInfo *li,
-                               const TargetTransformInfo &TTI) {
+                               const TargetTransformInfo &TTI,
+                               OptimizationRemarkEmitter &ORE) {
   BatchAA = aa;
   AC = ac;
   GFI = gfi;
@@ -1111,6 +1112,7 @@ void SelectionDAGBuilder::init(GCFunctionInfo *gfi, BatchAAResults *aa,
   Context = DAG.getContext();
   LPadToCallSiteMap.clear();
   this->TTI = &TTI;
+  this->ORE = &ORE;
   SL->init(DAG.getTargetLoweringInfo(), TM, DAG.getDataLayout());
   AssignmentTrackingEnabled = isAssignmentTrackingEnabled(
       *DAG.getMachineFunction().getFunction().getParent());
@@ -9506,6 +9508,7 @@ void SelectionDAGBuilder::LowerCallTo(const CallBase &CB, SDValue Callee,
   }
 
   std::pair<SDValue, SDValue> Result = lowerInvokable(CLI, EHPadBB);
+  reportTailCallLowering(*ORE, "sdagisel", CB, DAG.getTarget(), CLI.IsTailCall);
 
   if (Result.first.getNode()) {
     Result.first = lowerRangeToAssertZExt(DAG, CB, Result.first);

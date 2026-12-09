@@ -2886,6 +2886,8 @@ bool IRTranslator::translateCall(const User &U, MachineIRBuilder &MIRBuilder) {
   if (!F || ID == Intrinsic::not_intrinsic) {
     if (translateCallBase(CI, MIRBuilder)) {
       diagnoseDontCall(CI);
+      reportTailCallLowering(*ORE, "gisel-ir-translator", CI, MF->getTarget(),
+                             HasTailCall);
       return true;
     }
     return false;

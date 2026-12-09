@@ -435,6 +435,7 @@ Performance enhancements:
 
 ### Changes to the CodeGen infrastructure
 
+
 * Renamed ISD::CTLZ_ZERO_UNDEF to ISD::CTLZ_ZERO_POISON opcode to make it clear that
   a zero input results in poison.
 
@@ -445,6 +446,12 @@ Performance enhancements:
   ``TargetFeatures`` TableGen field. SelectionDAG and GlobalISel use this
   metadata to reject unsupported target intrinsics generically, so targets do
   not need custom lowering checks for each annotated intrinsic.
+
+* SelectionDAG and GlobalISel now emit optimization remarks for tail calls.
+  Calls lowered as tail calls get a `TailCall` remark (`-pass-remarks=sdagisel`
+  or `-pass-remarks=gisel-ir-translator`; `-Rpass=isel` in Clang). Calls
+  marked `tail` that are in tail position but could not be lowered as tail
+  calls get a `NoTailCall` missed-optimization remark.
 
 ### Changes to the GlobalISel infrastructure
 
