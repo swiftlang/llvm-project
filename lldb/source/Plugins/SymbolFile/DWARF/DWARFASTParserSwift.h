@@ -40,6 +40,11 @@ public:
 
   virtual ~DWARFASTParserSwift();
 
+  /// Returns a new parser for \p type_system if it is a Swift type system.
+  /// SwiftASTContext parses DWARF with its TypeSystemSwiftTypeRef.
+  static std::unique_ptr<DWARFASTParser>
+  CreateInstance(lldb_private::TypeSystem &type_system);
+
   static std::pair<lldb::TypeSP, lldb_private::CompilerType>
   ResolveTypeAlias(lldb_private::CompilerType alias);
   lldb::TypeSP ParseTypeFromDWARF(const lldb_private::SymbolContext &sc,
