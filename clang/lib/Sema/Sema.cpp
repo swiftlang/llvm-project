@@ -484,6 +484,7 @@ Sema::Sema(Preprocessor &pp, ASTContext &ctxt, ASTConsumer &consumer,
   /* TO_UPSTREAM(BoundsSafety) OFF*/
 
   CurFPFeatures.setFPEvalMethod(PP.getCurrentFPEvalMethod());
+  DefaultFPFeatures = CurFPFeatures;
 }
 
 // Anchor Sema's type info to this TU.
