@@ -50,11 +50,6 @@ void StackID::SetPC(lldb::addr_t pc, Process *process) {
   m_pc = process ? process->FixCodeAddress(pc) : pc;
 }
 
-void StackID::SetCFA(lldb::addr_t cfa, Process *process) {
-  m_cfa_with_metadata = cfa;
-  m_cfa = process ? process->FixDataAddress(cfa) : cfa;
-}
-
 void StackID::Dump(Stream *s) {
   s->Printf("StackID (pc = 0x%16.16" PRIx64 ", cfa = 0x%16.16" PRIx64
             ", cfa_on_stack = %d, symbol_scope = %p",
