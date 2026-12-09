@@ -3741,6 +3741,36 @@ GetFrameSetupInfo(const UnwindPlan &unwind_plan, RegisterContext &regctx) {
                         fp_locs[next_row_idx].GetOffset()};
 }
 
+/// If \p unwind_plan says that, at \p pc_offset, the entry value of the async
+/// register has been saved to the stack, reads it from there.
+static std::optional<addr_t>
+ReadSavedAsyncContextRegister(Process &process, RegisterContext &regctx,
+                              addr_t pc_offset, const UnwindPlan &unwind_plan,
+                              AsyncUnwindRegisterNumbers regnums) {
+  uint32_t async_regnum;
+  if (!regctx.ConvertBetweenRegisterKinds(
+          regnums.GetRegisterKind(), regnums.async_ctx_regnum,
+          unwind_plan.GetRegisterKind(), async_regnum))
+    return {};
+  const UnwindPlan::Row *row = unwind_plan.GetRowForFunctionOffset(pc_offset);
+  UnwindPlan::Row::AbstractRegisterLocation regloc;
+  if (!row || !row->GetRegisterInfo(async_regnum, regloc) ||
+      !regloc.IsAtCFAPlusOffset())
+    return {};
+  llvm::Expected<addr_t> cfa = GetCFA(process, regctx, pc_offset, unwind_plan);
+  if (!cfa) {
+    LLDB_LOG_ERROR(GetLog(LLDBLog::Unwind), cfa.takeError(), "{0}");
+    return {};
+  }
+  llvm::Expected<addr_t> async_reg = ReadPtrFromAddr(
+      process, process.FixDataAddress(*cfa + regloc.GetOffset()));
+  if (!async_reg) {
+    LLDB_LOG_ERROR(GetLog(LLDBLog::Unwind), async_reg.takeError(), "{0}");
+    return {};
+  }
+  return *async_reg;
+}
+
 /// Reads the async register from its ABI-guaranteed stack-slot, or directly
 /// from the register depending on where pc is relative to the start of the
 /// function.
@@ -3759,9 +3789,20 @@ static llvm::Expected<addr_t> ReadAsyncContextRegisterFromUnwind(
   // Is PC before the frame formation? If so, use async register directly.
   // This handles frameless functions, as frame_setup_func_offset is INT_MAX.
   addr_t pc_offset = pc.GetFileAddress() - func_start_addr.GetFileAddress();
-  if ((int64_t)pc_offset < frame_setup->frame_setup_func_offset)
+  if ((int64_t)pc_offset < frame_setup->frame_setup_func_offset) {
+    // A frameless funclet has no ABI-guaranteed slot for the async context,
+    // and it may reuse the async register after spilling it to the stack,
+    // e.g. on Windows, where funclets that don't need the slot are emitted
+    // without a frame record. The assembly unwind plan only records a save of
+    // a register that still holds its entry value, so prefer that.
+    if (frame_setup->frame_setup_func_offset ==
+        std::numeric_limits<int64_t>::max())
+      if (std::optional<addr_t> saved_async_reg = ReadSavedAsyncContextRegister(
+              process, regctx, pc_offset, **unwind_plan, regnums))
+        return *saved_async_reg;
     return ReadRegisterAsAddress(regctx, regnums.GetRegisterKind(),
                                  regnums.async_ctx_regnum);
+  }
 
   // A frame was formed, and FP was saved at a CFA offset. Compute CFA and read
   // the location beneath where FP was saved.
