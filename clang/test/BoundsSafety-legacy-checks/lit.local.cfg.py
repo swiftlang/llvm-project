@@ -1,9 +1,7 @@
 import lit
 import os
 
-# clang/test uses external shell by default, but all tests in clang/test/BoundsSafety
-# support lit's internal shell, so use that instead
-config.test_format = lit.formats.ShTest(False)
+config.test_format = lit.formats.ShTest()
 
 cc1_substituted = [ False ]
 clang_substituted = [ False ]

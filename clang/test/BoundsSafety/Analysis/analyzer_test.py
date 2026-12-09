@@ -4,8 +4,8 @@ import lit.TestRunner
 # Custom format class for static analyzer tests
 class AnalyzerTest(lit.formats.ShTest):
 
-    def __init__(self, execute_external, use_z3_solver=False):
-        super(AnalyzerTest, self).__init__(execute_external)
+    def __init__(self, use_z3_solver=False):
+        super(AnalyzerTest, self).__init__()
         self.use_z3_solver = use_z3_solver
 
     def execute(self, test, litConfig):
@@ -41,8 +41,7 @@ class AnalyzerTest(lit.formats.ShTest):
     def executeWithAnalyzeSubstitution(self, test, litConfig, substitution):
         saved_substitutions = list(test.config.substitutions)
         test.config.substitutions.append(('%analyze', substitution))
-        result = lit.TestRunner.executeShTest(test, litConfig,
-            self.execute_external)
+        result = lit.TestRunner.executeShTest(test, litConfig)
         test.config.substitutions = saved_substitutions
 
         return result
