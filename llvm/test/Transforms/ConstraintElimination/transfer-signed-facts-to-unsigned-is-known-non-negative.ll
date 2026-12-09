@@ -143,8 +143,6 @@ exit.1:
   ret void
 }
 
-; TODO: The slt exit keeps %iv from wrapping, so the signed facts could be
-; transferred to the unsigned system.
 define void @iv_nuw_only_slt_variable_trip_count(i8 %N) {
 ; CHECK-LABEL: @iv_nuw_only_slt_variable_trip_count(
 ; CHECK-NEXT:  entry:
