@@ -26,6 +26,7 @@
 #include "llvm/ADT/SCCIterator.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/iterator_range.h"
 #include "llvm/Support/Allocator.h"
 #include "llvm/Support/ErrorHandling.h"
@@ -110,6 +111,71 @@ static std::optional<Result> getOwnershipAnnotation(const RecordDecl *R) {
   return std::nullopt;
 }
 
+/// <swift/bridging.h> spells the conditional annotation as
+/// `SWIFT_SELF_CONTAINED_IF(T1, T2, ...)`, which expands to
+/// `swift_attr("escapable_if:T1, T2, ...")`.
+/// Returns the named parameters as written, comma-split and trimmed.
+/// Empty when \p D has no conditional annotation.
+static SmallVector<StringRef>
+conditionalSelfContainedParams(const RecordDecl *D) {
+  auto Trim = [](StringRef Part) { return Part.trim(); };
+  auto NotEmpty = std::not_fn(&StringRef::empty);
+
+  SmallVector<StringRef> Names;
+  for (const auto *A : D->specific_attrs<SwiftAttrAttr>()) {
+    StringRef Text = A->getAttribute();
+    if (!Text.consume_front("escapable_if:"))
+      continue;
+    auto Trimmed = map_range(split(Text, ','), Trim);
+    llvm::append_range(Names, llvm::make_filter_range(Trimmed, NotEmpty));
+  }
+  return Names;
+}
+
+/// The template parameters that the conditional annotation of \p Spec names,
+/// and the arguments bound to them.
+/// A partial specialization has parameters of its own.
+static std::pair<const TemplateParameterList *, const TemplateArgumentList *>
+getSelfContainedIfParamsAndArgs(const ClassTemplateSpecializationDecl *Spec) {
+  auto From = Spec->getSpecializedTemplateOrPartial();
+  if (const auto *PS = dyn_cast<ClassTemplatePartialSpecializationDecl *>(From))
+    return {PS->getTemplateParameters(), &Spec->getTemplateInstantiationArgs()};
+  return {cast<ClassTemplateDecl *>(From)->getTemplateParameters(),
+          &Spec->getTemplateArgs()};
+}
+
+static const TemplateTypeParmDecl *
+findSelfContainedIfTypeParam(const TemplateParameterList &Params,
+                             StringRef Name) {
+  auto TypeParams = llvm::make_isa_range<TemplateTypeParmDecl>(Params);
+  auto It = llvm::find_if(TypeParams, [&](const TemplateTypeParmDecl *P) {
+    return P->getName() == Name;
+  });
+  return It == TypeParams.end() ? nullptr : *It;
+}
+
+/// The type arguments that the conditional annotation of \p RD resolves to,
+/// each paired with the parameter that named it.
+/// Names that match no type parameter, or one bound to a non-type argument, are
+/// dropped.
+static SmallVector<std::pair<const TemplateTypeParmDecl *, QualType>, 2>
+resolveSelfContainedIfArgs(const RecordDecl *RD, ArrayRef<StringRef> Names) {
+  SmallVector<std::pair<const TemplateTypeParmDecl *, QualType>, 2> Args;
+  const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(RD);
+  if (!Spec)
+    return Args;
+  auto [Params, TArgs] = getSelfContainedIfParamsAndArgs(Spec);
+  for (StringRef Name : Names) {
+    const TemplateTypeParmDecl *P = findSelfContainedIfTypeParam(*Params, Name);
+    if (!P)
+      continue;
+    const TemplateArgument &Arg = TArgs->get(P->getIndex());
+    if (Arg.getKind() == TemplateArgument::Type)
+      Args.emplace_back(P, Arg.getAsType());
+  }
+  return Args;
+}
+
 // Return the natural spelling of the field unless it's a lambda, in which case
 // use the name of the capture.
 static StringRef fieldDisplayName(const FieldDecl *F) {
@@ -120,6 +186,26 @@ static StringRef fieldDisplayName(const FieldDecl *F) {
   }
 
   return F->getName();
+}
+
+static QualType getElementOrValueTypeSingleStep(QualType T) {
+  if (const auto *AT = T->getAsCanonical<ArrayType>())
+    return AT->getElementType();
+  if (const auto *CT = T->getAsCanonical<ComplexType>())
+    return CT->getElementType();
+  if (const auto *VT = T->getAsCanonical<VectorType>())
+    return VT->getElementType();
+  if (const auto *AT = T->getAsCanonical<AtomicType>())
+    return AT->getValueType();
+  return T->getCanonicalTypeUnqualified();
+}
+static QualType getTransitiveElementOrValueType(QualType Ty) {
+  while (true) {
+    QualType Curr = getElementOrValueTypeSingleStep(Ty);
+    if (Curr == Ty)
+      return Ty;
+    Ty = Curr;
+  }
 }
 
 namespace {
@@ -177,6 +263,16 @@ struct NotInstantiatedDestructor {
   void report(DiagnosticsEngine &Diags) const;
 };
 
+/// The conditional annotation decomposed the record into this template
+/// argument, which the template parameter \p Param is bound to.
+struct DecomposedTemplateArgument {
+  const TemplateTypeParmDecl *Param;
+  QualType Arg;
+  Result Outcome;
+
+  void report(DiagnosticsEngine &Diags) const;
+};
+
 struct OpaqueUserDeclaredDestructor {
   const CXXDestructorDecl *Dtor;
   void report(DiagnosticsEngine &Diags) const;
@@ -198,11 +294,13 @@ void HoldsUnmanagedRawPtrField::report(DiagnosticsEngine &Diags) const {
       << SourceRange(Loc);
 }
 
-// How a note spells the outcome of a base or a field type.
+// How a note spells the outcome of a base, a field, a pointee or a template
+// argument type.
 // The order matches the selectors of the notes.
+// \p R is null if the outcome is not about a record, e.g. a pointer type.
 static unsigned spellOutcome(const RecordDecl *R, Result Outcome) {
   enum { Inferred, Annotated, FailedToInfer };
-  if (getOwnershipAnnotation(R))
+  if (R && getOwnershipAnnotation(R))
     return Annotated;
   return Outcome == Result::Unknown ? FailedToInfer : Inferred;
 }
@@ -245,6 +343,17 @@ void PointsToOpaque::report(DiagnosticsEngine &Diags) const {
       << fieldDisplayName(Field) << Pointee << K << SourceRange(Loc);
 }
 
+// decomposed into template argument % of type % that {was inferred as %|was
+// annotated as %|could not be inferred}
+void DecomposedTemplateArgument::report(DiagnosticsEngine &Diags) const {
+  SourceLocation Loc = Param->getLocation();
+  const RecordDecl *ArgRecord =
+      getTransitiveElementOrValueType(Arg)->getAsRecordDecl();
+  Diags.Report(Loc, diag::note_type_ownership_decomposed_template_argument)
+      << Param << Arg << spellOutcome(ArgRecord, Outcome) << asString(Outcome)
+      << SourceRange(Loc);
+}
+
 // destructor was not instantiated for this specialization
 void NotInstantiatedDestructor::report(DiagnosticsEngine &Diags) const {
   SourceLocation Loc = Dtor->getLocation();
@@ -267,6 +376,7 @@ public:
   /*implicit*/ Note(HoldsField R) : Data{std::move(R)} {}
   /*implicit*/ Note(PointsTo R) : Data{std::move(R)} {}
   /*implicit*/ Note(PointsToOpaque R) : Data{std::move(R)} {}
+  /*implicit*/ Note(DecomposedTemplateArgument R) : Data{std::move(R)} {}
   /*implicit*/ Note(NotInstantiatedDestructor R) : Data{std::move(R)} {}
   /*implicit*/ Note(OpaqueUserDeclaredDestructor R) : Data{std::move(R)} {}
 
@@ -276,8 +386,8 @@ public:
 
 private:
   std::variant<HoldsReferenceField, HoldsUnmanagedRawPtrField, DerivesFrom,
-               HoldsField, PointsTo, PointsToOpaque, NotInstantiatedDestructor,
-               OpaqueUserDeclaredDestructor>
+               HoldsField, PointsTo, PointsToOpaque, DecomposedTemplateArgument,
+               NotInstantiatedDestructor, OpaqueUserDeclaredDestructor>
       Data;
 };
 } // namespace
@@ -318,26 +428,6 @@ struct State {
 };
 } // namespace
 
-static QualType getElementOrValueTypeSingleStep(QualType T) {
-  if (const auto *AT = T->getAsCanonical<ArrayType>())
-    return AT->getElementType();
-  if (const auto *CT = T->getAsCanonical<ComplexType>())
-    return CT->getElementType();
-  if (const auto *VT = T->getAsCanonical<VectorType>())
-    return VT->getElementType();
-  if (const auto *AT = T->getAsCanonical<AtomicType>())
-    return AT->getValueType();
-  return T->getCanonicalTypeUnqualified();
-}
-static QualType getTransitiveElementOrValueType(QualType Ty) {
-  while (true) {
-    QualType Curr = getElementOrValueTypeSingleStep(Ty);
-    if (Curr == Ty)
-      return Ty;
-    Ty = Curr;
-  }
-}
-
 /// The reference counterpart of Type::isObjectPointerType().
 static bool isObjectReferenceType(QualType Ty) {
   return Ty->isReferenceType() && !Ty->isFunctionReferenceType();
@@ -374,8 +464,12 @@ struct Edge {
   struct ViaPointee {
     const FieldDecl *Field;
   };
+  struct ViaTemplateArgument {
+    const TemplateTypeParmDecl *Param;
+    QualType Arg;
+  };
 
-  std::variant<ViaBase, ViaField, ViaPointee> Via;
+  std::variant<ViaBase, ViaField, ViaPointee, ViaTemplateArgument> Via;
   const RecordDecl *DependsOn; ///< The definition we depend on.
 
   Note makeNote(Result Outcome) const {
@@ -387,6 +481,9 @@ struct Edge {
             },
             [&](ViaPointee P) -> Note {
               return PointsTo{P.Field, DependsOn, Outcome};
+            },
+            [&](ViaTemplateArgument A) -> Note {
+              return DecomposedTemplateArgument{A.Param, A.Arg, Outcome};
             }),
         Via);
   }
@@ -723,8 +820,42 @@ handleRawPointerFields(const RecordDecl *Def,
                              OpaqueUserDeclaredDestructor{Dtor});
 }
 
+/// Decompose the conditional annotation of \p Def into its template arguments.
+static void
+decomposeConditionalSelfContainedParams(const RecordDecl *Def,
+                                        SmallVectorImpl<Item> &Items) {
+  SmallVector<StringRef> Names = conditionalSelfContainedParams(Def);
+  for (const auto &[Param, Arg] : resolveSelfContainedIfArgs(Def, Names)) {
+    QualType Ty = getTransitiveElementOrValueType(Arg);
+    auto Constant = [&Items, Param = Param, Arg = Arg](Result Outcome) {
+      Items.emplace_back(
+          State{Outcome, {DecomposedTemplateArgument{Param, Arg, Outcome}}});
+    };
+
+    if (isObjectReferenceType(Ty) || Ty->isObjectPointerType()) {
+      Constant(Result::View);
+      continue;
+    }
+
+    const RecordDecl *RD = Ty->getAsRecordDecl();
+    if (!RD) {
+      Constant(Result::TriviallySelfContained);
+      continue;
+    }
+
+    // The argument may be incomplete, unlike a base or a field.
+    if (const RecordDecl *ArgDef = RD->getDefinition()) {
+      addEdge(Items, Edge{Edge::ViaTemplateArgument{Param, Arg}, ArgDef});
+      continue;
+    }
+    Constant(getOwnershipAnnotation(RD->getMostRecentDecl())
+                 .value_or(Result::Unknown));
+  }
+}
+
 /// Decompose the definition \p Def into its contributions, in the order of
-/// bases, fields, the raw-pointer verdict, then the pointees.
+/// bases, fields, the raw-pointer verdict, the pointees, then the template
+/// arguments named by the conditional annotation.
 /// This doesn't infer other records.
 static SmallVector<Item> decompose(const RecordDecl *Def) {
   assert(Def->isThisDeclarationADefinition());
@@ -753,6 +884,9 @@ static SmallVector<Item> decompose(const RecordDecl *Def) {
   // Either way, our outcome is at least as bad as the pointees'.
   for (const FieldDecl *F : RawPointerFields)
     addPointee(Items, F);
+
+  decomposeConditionalSelfContainedParams(Def, Items);
+
   return Items;
 }
 
