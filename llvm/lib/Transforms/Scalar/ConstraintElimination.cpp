@@ -14,6 +14,7 @@
 #include "llvm/Transforms/Scalar/ConstraintElimination.h"
 #include "llvm/ADT/PointerIntPair.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/SmallVector.h"
@@ -2628,6 +2629,70 @@ static RowTy getDecompositionLinkRow(Value *V, const ConstraintTy &C,
   return NewVariables.empty() ? Row : RowTy();
 }
 
+/// Upper bound on the number of distinct signed min/max calls split per query.
+/// Each one costs several decompositions and constraint system queries, so this
+/// keeps compile time bounded on inputs with many min/max in a single
+/// expression.
+static constexpr unsigned MaxMinMaxSplitsPerQuery = 4;
+
+/// Checks the signed relation \p A \p Pred \p B, splitting signed min/max
+/// results across their respective operands.
+static bool isSignedMinMaxCmpKnownTrue(CmpInst::Predicate Pred, Value *A,
+                                       Value *B, ConstraintInfo &Info) {
+  if (!A->getType()->isIntegerTy())
+    return false;
+
+  // Canonicalize to "<" and "<=".
+  if (Pred == CmpInst::ICMP_SGT || Pred == CmpInst::ICMP_SGE) {
+    Pred = CmpInst::getSwappedPredicate(Pred);
+    std::swap(A, B);
+  }
+
+  if (Pred != CmpInst::ICMP_SLT && Pred != CmpInst::ICMP_SLE)
+    return false;
+
+  Decomposition D = decompose(A, Info, /*IsSigned=*/true, Info.getState());
+  if (D.sub(decompose(B, Info, /*IsSigned=*/true, Info.getState())))
+    return false;
+
+  const auto &Value2Index = Info.getValue2Index(/*Signed=*/true);
+
+  SmallPtrSet<Value *, 4> TriedMinMax;
+  for (const DecompEntry &E : D.Vars) {
+    auto *MM = dyn_cast<MinMaxIntrinsic>(E.Variable);
+    if (!MM || !MM->isSigned() || !TriedMinMax.insert(MM).second)
+      continue;
+    if (TriedMinMax.size() > MaxMinMaxSplitsPerQuery)
+      return false;
+    Decomposition Rest(D.Offset);
+    int64_t Coefficient = 0;
+    for (const DecompEntry &Other : D.Vars) {
+      if (Other.Variable != MM)
+        Rest.Vars.push_back(Other);
+      else if (AddOverflow(Coefficient, Other.Coefficient, Coefficient))
+        return false;
+    }
+    if (Coefficient == 0)
+      continue;
+    auto IsKnown = [&](Value *Op) {
+      Decomposition Side = decompose(Op, Info, /*IsSigned=*/true, Info.getState());
+      if (Side.mul(Coefficient) || Side.add(Rest))
+        return false;
+      SmallVector<Value *> NewVariables;
+      RowTy R = getRowForLessEqual(
+          Side, Decomposition((Pred == CmpInst::ICMP_SLT) ? -1 : 0),
+          Value2Index, NewVariables);
+      return !R.empty() && R.back().Id <= Value2Index.size() &&
+             Info.getCS(/*Signed=*/true).isConditionImpliedInSubSystem(R);
+    };
+    if ((MM->isMax() == (Coefficient > 0)) ? all_of(MM->args(), IsKnown)
+                                           : any_of(MM->args(), IsKnown))
+      return true;
+  }
+
+  return false;
+}
+
 static std::optional<bool> checkCondition(CmpInst::Predicate Pred, Value *A,
                                           Value *B, Instruction *CheckInst,
                                           ConstraintInfo &Info) {
@@ -2695,6 +2760,21 @@ static std::optional<bool> checkCondition(CmpInst::Predicate Pred, Value *A,
     }
   }
 
+  // TODO: check the inverse predicate, to prove the condition is false.
+  // TODO: try supporting unsigned min/max
+  if (isSignedMinMaxCmpKnownTrue(Pred, A, B, Info)) {
+    if (!DebugCounter::shouldExecute(EliminatedCounter))
+      return std::nullopt;
+
+    LLVM_DEBUG({
+      dbgs() << "Condition ";
+      dumpUnpackedICmp(dbgs(), Pred, A, B);
+      dbgs() << " implied by signed min/max operand decomposition\n";
+      Info.getCS(/*IsSigned*/ true).dump();
+    });
+    return true;
+  }
+
   /* TO_UPSTREAM(BoundsSafety) ON*/
   // Failed to prove the condition; record a missed optimization when the
   // condition could not be decomposed for a bounds-safety-annotated check.
@@ -2703,6 +2783,7 @@ static std::optional<bool> checkCondition(CmpInst::Predicate Pred, Value *A,
                                     cast<CmpInst>(CheckInst)->isSigned(),
                                     MaxAnalysisRecursionDepth - 1);
   /* TO_UPSTREAM(BoundsSafety) OFF*/
+
   return std::nullopt;
 }
 
