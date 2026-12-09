@@ -338,12 +338,17 @@ static QualType getTransitiveElementOrValueType(QualType Ty) {
   }
 }
 
+/// The reference counterpart of Type::isObjectPointerType().
+static bool isObjectReferenceType(QualType Ty) {
+  return Ty->isReferenceType() && !Ty->isFunctionReferenceType();
+}
+
 /// Look through every level of pointers and of element or value types.
 /// E.g. for `T *const (*)[4]` this yields `T`.
 static QualType getTransitivePointeeType(QualType Ty) {
   while (true) {
     QualType T = getTransitiveElementOrValueType(Ty);
-    if (!T->isPointerType() || T->isFunctionPointerType())
+    if (!T->isObjectPointerType())
       return T;
     Ty = T->getPointeeType();
   }
@@ -634,14 +639,14 @@ decomposeFields(const RecordDecl *Def, SmallVectorImpl<Item> &Items,
     QualType Ty = getTransitiveElementOrValueType(F->getType());
 
     // Reference fields are not self-contained.
-    if (Ty->isReferenceType() && !Ty->isFunctionReferenceType()) {
+    if (isObjectReferenceType(Ty)) {
       Items.emplace_back(State{Result::View, {HoldsReferenceField{F}}});
       continue;
     }
 
     // Pointer fields might or might not be self-contained.
     // It depends on whether they are properly managed, so check them later.
-    if (Ty->isPointerType() && !Ty->isFunctionPointerType()) {
+    if (Ty->isObjectPointerType()) {
       RawPointerFields.push_back(F);
       continue;
     }
