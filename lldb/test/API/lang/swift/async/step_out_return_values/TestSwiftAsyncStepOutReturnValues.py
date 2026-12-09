@@ -56,6 +56,9 @@ class TestCase(lldbtest.TestBase):
     @swiftTest
     @skipEmbeddedSwift
     @skipIf(archs=["x86_64"], bugnumber="rdar://192464251")
+    # PDB has no linkage names for the async funclets, which are not public
+    # symbols either, so lldb can't tell that they are funclets.
+    @expectedFailureAll(debug_info=["pdb"])
     def test(self):
         """Test the type and the return value of async funclets"""
         self.build()
@@ -90,6 +93,9 @@ class TestCase(lldbtest.TestBase):
     @swiftTest
     @skipEmbeddedSwift
     @skipIf(archs=["x86_64"], bugnumber="rdar://192464251")
+    # PDB has no linkage names for the async funclets, which are not public
+    # symbols either, so lldb can't tell that they are funclets.
+    @expectedFailureAll(debug_info=["pdb"])
     def test_thrown_error(self):
         """Test the error thrown by an async function"""
         self.build()
@@ -103,6 +109,9 @@ class TestCase(lldbtest.TestBase):
     @swiftTest
     @skipEmbeddedSwift
     @skipIf(archs=["x86_64"], bugnumber="rdar://192464251")
+    # PDB has no linkage names for the async funclets, which are not public
+    # symbols either, so lldb can't tell that they are funclets.
+    @expectedFailureAll(debug_info=["pdb"])
     def test_values(self):
         """Test the values returned by async functions"""
         functions = [
