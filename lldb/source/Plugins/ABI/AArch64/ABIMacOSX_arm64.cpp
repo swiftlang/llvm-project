@@ -575,6 +575,47 @@ static bool LoadValueFromConsecutiveGPRRegisters(
   return true;
 }
 
+/// Swift reports a function type as pointer-sized, but a thick function is a
+/// function pointer and a context, which Swift returns in x0 and x1 and which
+/// ValueObject shows as two children, the context past that size. Read both
+/// registers, so that the context child isn't read past the end of the data.
+static ValueObjectSP GetSwiftThickFunctionReturnValue(
+    Thread &thread, ExecutionContext &exe_ctx, RegisterContext &reg_ctx,
+    CompilerType &type, uint32_t type_flags, uint64_t byte_size) {
+  Process &process = exe_ctx.GetProcessRef();
+  // Swift function types are flagged as pointers with a value but no children
+  // (unlike classes, structs and the scalar builtin pointers).
+  if (!(type_flags & eTypeIsSwift) || !(type_flags & eTypeIsPointer) ||
+      (type_flags & (eTypeIsScalar | eTypeHasChildren)) ||
+      byte_size != process.GetAddressByteSize())
+    return {};
+  llvm::Expected<uint32_t> num_children =
+      type.GetNumChildren(/*omit_empty_base_classes=*/true, &exe_ctx);
+  if (!num_children) {
+    llvm::consumeError(num_children.takeError());
+    return {};
+  }
+  if (*num_children != 2)
+    return {};
+
+  const ByteOrder byte_order = process.GetByteOrder();
+  auto heap_data_up = std::make_unique<DataBufferHeap>(2 * byte_size, 0);
+  for (uint32_t i = 0; i < 2; ++i) {
+    const RegisterInfo *reg_info = reg_ctx.GetRegisterInfo(
+        eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG1 + i);
+    RegisterValue reg_value;
+    Status error;
+    if (!reg_info || !reg_ctx.ReadRegister(reg_info, reg_value) ||
+        reg_value.GetAsMemoryData(*reg_info,
+                                  heap_data_up->GetBytes() + i * byte_size,
+                                  byte_size, byte_order, error) != byte_size)
+      return {};
+  }
+  DataExtractor data(DataBufferSP(heap_data_up.release()), byte_order,
+                     process.GetAddressByteSize());
+  return ValueObjectConstResult::Create(&thread, type, ConstString(""), data);
+}
+
 ValueObjectSP ABIMacOSX_arm64::GetReturnValueObjectImpl(
     Thread &thread, CompilerType &return_compiler_type) const {
   ValueObjectSP return_valobj_sp;
@@ -597,6 +638,10 @@ ValueObjectSP ABIMacOSX_arm64::GetReturnValueObjectImpl(
     return return_valobj_sp;
 
   const uint32_t type_flags = return_compiler_type.GetTypeInfo(nullptr);
+  if (ValueObjectSP thick_function_sp = GetSwiftThickFunctionReturnValue(
+          thread, exe_ctx, *reg_ctx, return_compiler_type, type_flags,
+          *byte_size))
+    return thick_function_sp;
   if (type_flags & eTypeIsScalar || type_flags & eTypeIsPointer) {
     value.SetValueType(Value::ValueType::Scalar);
 
