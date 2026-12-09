@@ -21,16 +21,16 @@ struct Foo {
 // NEW-NEXT:    store ptr [[PTR]], ptr [[PTR_INDIRECT_ADDR]], align 8
 // NEW-NEXT:    store i32 [[IDX]], ptr [[IDX_ADDR]], align 4
 // NEW-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[AGG_TEMP]], ptr align 8 [[PTR]], i64 24, i1 false)
-// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // NEW-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
 // NEW-NEXT:    [[TMP0:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // NEW-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP0]] to i64
-// NEW-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
-// NEW-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// NEW-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [8 x i8], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
+// NEW-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // NEW-NEXT:    [[WIDE_PTR_UB:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR]], align 8
-// NEW-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// NEW-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // NEW-NEXT:    [[WIDE_PTR_LB:%.*]] = load ptr, ptr [[WIDE_PTR_LB_ADDR]], align 8
-// NEW-NEXT:    [[TMP1:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[ARRAYIDX]], i64 1, !annotation [[META1:![0-9]+]]
+// NEW-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[ARRAYIDX]], i64 8, !annotation [[META1:![0-9]+]]
 // NEW-NEXT:    [[TMP2:%.*]] = icmp ule ptr [[TMP1]], [[WIDE_PTR_UB]], !annotation [[META1]]
 // NEW-NEXT:    br i1 [[TMP2]], label %[[CONT:.*]], label %[[TRAP:.*]], {{!prof ![0-9]+}}, !annotation [[META1]]
 // NEW:       [[TRAP]]:
@@ -63,11 +63,11 @@ struct Foo {
 // LEGACY-NEXT:    store ptr [[PTR]], ptr [[PTR_INDIRECT_ADDR]], align 8
 // LEGACY-NEXT:    store i32 [[IDX]], ptr [[IDX_ADDR]], align 4
 // LEGACY-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[AGG_TEMP]], ptr align 8 [[PTR]], i64 24, i1 false)
-// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // LEGACY-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
 // LEGACY-NEXT:    [[TMP0:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // LEGACY-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP0]] to i64
-// LEGACY-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
+// LEGACY-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [8 x i8], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
 // LEGACY-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[RETVAL]], ptr align 4 [[ARRAYIDX]], i64 8, i1 false)
 // LEGACY-NEXT:    [[TMP1:%.*]] = load i64, ptr [[RETVAL]], align 4
 // LEGACY-NEXT:    ret i64 [[TMP1]]
@@ -87,26 +87,26 @@ struct Foo access_Foo_bi(struct Foo* __bidi_indexable ptr, int idx) {
 // NEW-NEXT:    store [2 x i64] [[PTR_COERCE]], ptr [[PTR]], align 8
 // NEW-NEXT:    store i32 [[IDX]], ptr [[IDX_ADDR]], align 4
 // NEW-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[AGG_TEMP1]], ptr align 8 [[PTR]], i64 16, i1 false)
-// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.indexable", ptr [[AGG_TEMP1]], i32 0, i32 0
+// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP1]], i64 0
 // NEW-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
-// NEW-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.indexable", ptr [[AGG_TEMP1]], i32 0, i32 1
+// NEW-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP1]], i64 8
 // NEW-NEXT:    [[WIDE_PTR_UB:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR]], align 8
-// NEW-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// NEW-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // NEW-NEXT:    store ptr [[WIDE_PTR_PTR]], ptr [[TMP0]], align 8
-// NEW-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// NEW-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // NEW-NEXT:    store ptr [[WIDE_PTR_UB]], ptr [[TMP1]], align 8
-// NEW-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// NEW-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // NEW-NEXT:    store ptr [[WIDE_PTR_PTR]], ptr [[TMP2]], align 8
-// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR2:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // NEW-NEXT:    [[WIDE_PTR_PTR3:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR2]], align 8
 // NEW-NEXT:    [[TMP3:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // NEW-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP3]] to i64
-// NEW-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[WIDE_PTR_PTR3]], i64 [[IDXPROM]]
-// NEW-NEXT:    [[WIDE_PTR_UB_ADDR4:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// NEW-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [8 x i8], ptr [[WIDE_PTR_PTR3]], i64 [[IDXPROM]]
+// NEW-NEXT:    [[WIDE_PTR_UB_ADDR4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // NEW-NEXT:    [[WIDE_PTR_UB5:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR4]], align 8
-// NEW-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// NEW-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // NEW-NEXT:    [[WIDE_PTR_LB:%.*]] = load ptr, ptr [[WIDE_PTR_LB_ADDR]], align 8
-// NEW-NEXT:    [[TMP4:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[ARRAYIDX]], i64 1, !annotation [[META1]]
+// NEW-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[ARRAYIDX]], i64 8, !annotation [[META1]]
 // NEW-NEXT:    [[TMP5:%.*]] = icmp ule ptr [[TMP4]], [[WIDE_PTR_UB5]], !annotation [[META1]]
 // NEW-NEXT:    br i1 [[TMP5]], label %[[CONT:.*]], label %[[TRAP:.*]], {{!prof ![0-9]+}}, !annotation [[META1]]
 // NEW:       [[TRAP]]:
@@ -140,21 +140,21 @@ struct Foo access_Foo_bi(struct Foo* __bidi_indexable ptr, int idx) {
 // LEGACY-NEXT:    store [2 x i64] [[PTR_COERCE]], ptr [[PTR]], align 8
 // LEGACY-NEXT:    store i32 [[IDX]], ptr [[IDX_ADDR]], align 4
 // LEGACY-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[AGG_TEMP1]], ptr align 8 [[PTR]], i64 16, i1 false)
-// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.indexable", ptr [[AGG_TEMP1]], i32 0, i32 0
+// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP1]], i64 0
 // LEGACY-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
-// LEGACY-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.indexable", ptr [[AGG_TEMP1]], i32 0, i32 1
+// LEGACY-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP1]], i64 8
 // LEGACY-NEXT:    [[WIDE_PTR_UB:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR]], align 8
-// LEGACY-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// LEGACY-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // LEGACY-NEXT:    store ptr [[WIDE_PTR_PTR]], ptr [[TMP0]], align 8
-// LEGACY-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// LEGACY-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // LEGACY-NEXT:    store ptr [[WIDE_PTR_UB]], ptr [[TMP1]], align 8
-// LEGACY-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// LEGACY-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // LEGACY-NEXT:    store ptr [[WIDE_PTR_PTR]], ptr [[TMP2]], align 8
-// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR2:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // LEGACY-NEXT:    [[WIDE_PTR_PTR3:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR2]], align 8
 // LEGACY-NEXT:    [[TMP3:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // LEGACY-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP3]] to i64
-// LEGACY-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[WIDE_PTR_PTR3]], i64 [[IDXPROM]]
+// LEGACY-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [8 x i8], ptr [[WIDE_PTR_PTR3]], i64 [[IDXPROM]]
 // LEGACY-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[RETVAL]], ptr align 4 [[ARRAYIDX]], i64 8, i1 false)
 // LEGACY-NEXT:    [[TMP4:%.*]] = load i64, ptr [[RETVAL]], align 4
 // LEGACY-NEXT:    ret i64 [[TMP4]]
@@ -177,23 +177,23 @@ struct Foo access_Foo_idx(struct Foo* __indexable ptr, int idx) {
 // NEW-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 8
 // NEW-NEXT:    [[TMP1:%.*]] = load i32, ptr [[COUNT_ADDR]], align 4
 // NEW-NEXT:    [[IDX_EXT:%.*]] = sext i32 [[TMP1]] to i64
-// NEW-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds [[STRUCT_FOO]], ptr [[TMP0]], i64 [[IDX_EXT]]
-// NEW-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// NEW-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds [8 x i8], ptr [[TMP0]], i64 [[IDX_EXT]]
+// NEW-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // NEW-NEXT:    store ptr [[TMP0]], ptr [[TMP2]], align 8
-// NEW-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// NEW-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // NEW-NEXT:    store ptr [[ADD_PTR]], ptr [[TMP3]], align 8
-// NEW-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// NEW-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // NEW-NEXT:    store ptr [[TMP0]], ptr [[TMP4]], align 8
-// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // NEW-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
 // NEW-NEXT:    [[TMP5:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // NEW-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP5]] to i64
-// NEW-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
-// NEW-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// NEW-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [8 x i8], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
+// NEW-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // NEW-NEXT:    [[WIDE_PTR_UB:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR]], align 8
-// NEW-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// NEW-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // NEW-NEXT:    [[WIDE_PTR_LB:%.*]] = load ptr, ptr [[WIDE_PTR_LB_ADDR]], align 8
-// NEW-NEXT:    [[TMP6:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[ARRAYIDX]], i64 1, !annotation [[META1]]
+// NEW-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[ARRAYIDX]], i64 8, !annotation [[META1]]
 // NEW-NEXT:    [[TMP7:%.*]] = icmp ule ptr [[TMP6]], [[WIDE_PTR_UB]], !annotation [[META1]]
 // NEW-NEXT:    br i1 [[TMP7]], label %[[CONT:.*]], label %[[TRAP:.*]], {{!prof ![0-9]+}}, !annotation [[META1]]
 // NEW:       [[TRAP]]:
@@ -230,18 +230,18 @@ struct Foo access_Foo_idx(struct Foo* __indexable ptr, int idx) {
 // LEGACY-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 8
 // LEGACY-NEXT:    [[TMP1:%.*]] = load i32, ptr [[COUNT_ADDR]], align 4
 // LEGACY-NEXT:    [[IDX_EXT:%.*]] = sext i32 [[TMP1]] to i64
-// LEGACY-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds [[STRUCT_FOO]], ptr [[TMP0]], i64 [[IDX_EXT]]
-// LEGACY-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// LEGACY-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds [8 x i8], ptr [[TMP0]], i64 [[IDX_EXT]]
+// LEGACY-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // LEGACY-NEXT:    store ptr [[TMP0]], ptr [[TMP2]], align 8
-// LEGACY-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// LEGACY-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // LEGACY-NEXT:    store ptr [[ADD_PTR]], ptr [[TMP3]], align 8
-// LEGACY-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// LEGACY-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // LEGACY-NEXT:    store ptr [[TMP0]], ptr [[TMP4]], align 8
-// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // LEGACY-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
 // LEGACY-NEXT:    [[TMP5:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // LEGACY-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP5]] to i64
-// LEGACY-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
+// LEGACY-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [8 x i8], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
 // LEGACY-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[RETVAL]], ptr align 4 [[ARRAYIDX]], i64 8, i1 false)
 // LEGACY-NEXT:    [[TMP6:%.*]] = load i64, ptr [[RETVAL]], align 4
 // LEGACY-NEXT:    ret i64 [[TMP6]]
@@ -267,33 +267,33 @@ struct Foo access_Foo_cb(struct Foo* __counted_by(count) ptr, int idx, int count
 // NEW-NEXT:    br i1 [[TMP2]], label %[[BOUNDSCHECK_NOTNULL:.*]], label %[[BOUNDSCHECK_NULL:.*]], !annotation [[META4]]
 // NEW:       [[BOUNDSCHECK_NOTNULL]]:
 // NEW-NEXT:    [[IDX_EXT:%.*]] = sext i32 [[TMP1]] to i64
-// NEW-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds [[STRUCT_FOO]], ptr [[TMP0]], i64 [[IDX_EXT]]
-// NEW-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// NEW-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds [8 x i8], ptr [[TMP0]], i64 [[IDX_EXT]]
+// NEW-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // NEW-NEXT:    store ptr [[TMP0]], ptr [[TMP3]], align 8
-// NEW-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// NEW-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // NEW-NEXT:    store ptr [[ADD_PTR]], ptr [[TMP4]], align 8
-// NEW-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// NEW-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // NEW-NEXT:    store ptr [[TMP0]], ptr [[TMP5]], align 8
 // NEW-NEXT:    br label %[[BOUNDSCHECK_CONT:.*]]
 // NEW:       [[BOUNDSCHECK_NULL]]:
-// NEW-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// NEW-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // NEW-NEXT:    store ptr null, ptr [[TMP6]], align 8
-// NEW-NEXT:    [[TMP7:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// NEW-NEXT:    [[TMP7:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // NEW-NEXT:    store ptr null, ptr [[TMP7]], align 8
-// NEW-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// NEW-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // NEW-NEXT:    store ptr null, ptr [[TMP8]], align 8
 // NEW-NEXT:    br label %[[BOUNDSCHECK_CONT]]
 // NEW:       [[BOUNDSCHECK_CONT]]:
-// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // NEW-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
 // NEW-NEXT:    [[TMP9:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // NEW-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP9]] to i64
-// NEW-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
-// NEW-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// NEW-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [8 x i8], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
+// NEW-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // NEW-NEXT:    [[WIDE_PTR_UB:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR]], align 8
-// NEW-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// NEW-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // NEW-NEXT:    [[WIDE_PTR_LB:%.*]] = load ptr, ptr [[WIDE_PTR_LB_ADDR]], align 8
-// NEW-NEXT:    [[TMP10:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[ARRAYIDX]], i64 1, !annotation [[META1]]
+// NEW-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[ARRAYIDX]], i64 8, !annotation [[META1]]
 // NEW-NEXT:    [[TMP11:%.*]] = icmp ule ptr [[TMP10]], [[WIDE_PTR_UB]], !annotation [[META1]]
 // NEW-NEXT:    br i1 [[TMP11]], label %[[CONT:.*]], label %[[TRAP:.*]], {{!prof ![0-9]+}}, !annotation [[META1]]
 // NEW:       [[TRAP]]:
@@ -333,28 +333,28 @@ struct Foo access_Foo_cb(struct Foo* __counted_by(count) ptr, int idx, int count
 // LEGACY-NEXT:    br i1 [[TMP2]], label %[[BOUNDSCHECK_NOTNULL:.*]], label %[[BOUNDSCHECK_NULL:.*]], !annotation [[META1]]
 // LEGACY:       [[BOUNDSCHECK_NOTNULL]]:
 // LEGACY-NEXT:    [[IDX_EXT:%.*]] = sext i32 [[TMP1]] to i64
-// LEGACY-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds [[STRUCT_FOO]], ptr [[TMP0]], i64 [[IDX_EXT]]
-// LEGACY-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// LEGACY-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds [8 x i8], ptr [[TMP0]], i64 [[IDX_EXT]]
+// LEGACY-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // LEGACY-NEXT:    store ptr [[TMP0]], ptr [[TMP3]], align 8
-// LEGACY-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// LEGACY-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // LEGACY-NEXT:    store ptr [[ADD_PTR]], ptr [[TMP4]], align 8
-// LEGACY-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// LEGACY-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // LEGACY-NEXT:    store ptr [[TMP0]], ptr [[TMP5]], align 8
 // LEGACY-NEXT:    br label %[[BOUNDSCHECK_CONT:.*]]
 // LEGACY:       [[BOUNDSCHECK_NULL]]:
-// LEGACY-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// LEGACY-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // LEGACY-NEXT:    store ptr null, ptr [[TMP6]], align 8
-// LEGACY-NEXT:    [[TMP7:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// LEGACY-NEXT:    [[TMP7:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // LEGACY-NEXT:    store ptr null, ptr [[TMP7]], align 8
-// LEGACY-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// LEGACY-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // LEGACY-NEXT:    store ptr null, ptr [[TMP8]], align 8
 // LEGACY-NEXT:    br label %[[BOUNDSCHECK_CONT]]
 // LEGACY:       [[BOUNDSCHECK_CONT]]:
-// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // LEGACY-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
 // LEGACY-NEXT:    [[TMP9:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // LEGACY-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP9]] to i64
-// LEGACY-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
+// LEGACY-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [8 x i8], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
 // LEGACY-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[RETVAL]], ptr align 4 [[ARRAYIDX]], i64 8, i1 false)
 // LEGACY-NEXT:    [[TMP10:%.*]] = load i64, ptr [[RETVAL]], align 4
 // LEGACY-NEXT:    ret i64 [[TMP10]]
@@ -378,22 +378,22 @@ struct Foo access_Foo_cbon(struct Foo* __counted_by_or_null(count) ptr, int idx,
 // NEW-NEXT:    [[TMP1:%.*]] = load i32, ptr [[COUNT_ADDR]], align 4
 // NEW-NEXT:    [[IDX_EXT:%.*]] = sext i32 [[TMP1]] to i64
 // NEW-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i64 [[IDX_EXT]]
-// NEW-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// NEW-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // NEW-NEXT:    store ptr [[TMP0]], ptr [[TMP2]], align 8
-// NEW-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// NEW-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // NEW-NEXT:    store ptr [[ADD_PTR]], ptr [[TMP3]], align 8
-// NEW-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// NEW-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // NEW-NEXT:    store ptr [[TMP0]], ptr [[TMP4]], align 8
-// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // NEW-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
 // NEW-NEXT:    [[TMP5:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // NEW-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP5]] to i64
-// NEW-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
-// NEW-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// NEW-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [8 x i8], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
+// NEW-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // NEW-NEXT:    [[WIDE_PTR_UB:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR]], align 8
-// NEW-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// NEW-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // NEW-NEXT:    [[WIDE_PTR_LB:%.*]] = load ptr, ptr [[WIDE_PTR_LB_ADDR]], align 8
-// NEW-NEXT:    [[TMP6:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[ARRAYIDX]], i64 1, !annotation [[META1]]
+// NEW-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[ARRAYIDX]], i64 8, !annotation [[META1]]
 // NEW-NEXT:    [[TMP7:%.*]] = icmp ule ptr [[TMP6]], [[WIDE_PTR_UB]], !annotation [[META1]]
 // NEW-NEXT:    br i1 [[TMP7]], label %[[CONT:.*]], label %[[TRAP:.*]], {{!prof ![0-9]+}}, !annotation [[META1]]
 // NEW:       [[TRAP]]:
@@ -431,17 +431,17 @@ struct Foo access_Foo_cbon(struct Foo* __counted_by_or_null(count) ptr, int idx,
 // LEGACY-NEXT:    [[TMP1:%.*]] = load i32, ptr [[COUNT_ADDR]], align 4
 // LEGACY-NEXT:    [[IDX_EXT:%.*]] = sext i32 [[TMP1]] to i64
 // LEGACY-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i64 [[IDX_EXT]]
-// LEGACY-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// LEGACY-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // LEGACY-NEXT:    store ptr [[TMP0]], ptr [[TMP2]], align 8
-// LEGACY-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// LEGACY-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // LEGACY-NEXT:    store ptr [[ADD_PTR]], ptr [[TMP3]], align 8
-// LEGACY-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// LEGACY-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // LEGACY-NEXT:    store ptr [[TMP0]], ptr [[TMP4]], align 8
-// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // LEGACY-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
 // LEGACY-NEXT:    [[TMP5:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // LEGACY-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP5]] to i64
-// LEGACY-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
+// LEGACY-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [8 x i8], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
 // LEGACY-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[RETVAL]], ptr align 4 [[ARRAYIDX]], i64 8, i1 false)
 // LEGACY-NEXT:    [[TMP6:%.*]] = load i64, ptr [[RETVAL]], align 4
 // LEGACY-NEXT:    ret i64 [[TMP6]]
@@ -468,32 +468,32 @@ struct Foo access_Foo_sb(struct Foo* __sized_by(count) ptr, int idx, int count) 
 // NEW:       [[BOUNDSCHECK_NOTNULL]]:
 // NEW-NEXT:    [[IDX_EXT:%.*]] = sext i32 [[TMP1]] to i64
 // NEW-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i64 [[IDX_EXT]]
-// NEW-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// NEW-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // NEW-NEXT:    store ptr [[TMP0]], ptr [[TMP3]], align 8
-// NEW-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// NEW-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // NEW-NEXT:    store ptr [[ADD_PTR]], ptr [[TMP4]], align 8
-// NEW-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// NEW-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // NEW-NEXT:    store ptr [[TMP0]], ptr [[TMP5]], align 8
 // NEW-NEXT:    br label %[[BOUNDSCHECK_CONT:.*]]
 // NEW:       [[BOUNDSCHECK_NULL]]:
-// NEW-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// NEW-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // NEW-NEXT:    store ptr null, ptr [[TMP6]], align 8
-// NEW-NEXT:    [[TMP7:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// NEW-NEXT:    [[TMP7:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // NEW-NEXT:    store ptr null, ptr [[TMP7]], align 8
-// NEW-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// NEW-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // NEW-NEXT:    store ptr null, ptr [[TMP8]], align 8
 // NEW-NEXT:    br label %[[BOUNDSCHECK_CONT]]
 // NEW:       [[BOUNDSCHECK_CONT]]:
-// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // NEW-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
 // NEW-NEXT:    [[TMP9:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // NEW-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP9]] to i64
-// NEW-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
-// NEW-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// NEW-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [8 x i8], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
+// NEW-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // NEW-NEXT:    [[WIDE_PTR_UB:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR]], align 8
-// NEW-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// NEW-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // NEW-NEXT:    [[WIDE_PTR_LB:%.*]] = load ptr, ptr [[WIDE_PTR_LB_ADDR]], align 8
-// NEW-NEXT:    [[TMP10:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[ARRAYIDX]], i64 1, !annotation [[META1]]
+// NEW-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[ARRAYIDX]], i64 8, !annotation [[META1]]
 // NEW-NEXT:    [[TMP11:%.*]] = icmp ule ptr [[TMP10]], [[WIDE_PTR_UB]], !annotation [[META1]]
 // NEW-NEXT:    br i1 [[TMP11]], label %[[CONT:.*]], label %[[TRAP:.*]], {{!prof ![0-9]+}}, !annotation [[META1]]
 // NEW:       [[TRAP]]:
@@ -534,27 +534,27 @@ struct Foo access_Foo_sb(struct Foo* __sized_by(count) ptr, int idx, int count) 
 // LEGACY:       [[BOUNDSCHECK_NOTNULL]]:
 // LEGACY-NEXT:    [[IDX_EXT:%.*]] = sext i32 [[TMP1]] to i64
 // LEGACY-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i64 [[IDX_EXT]]
-// LEGACY-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// LEGACY-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // LEGACY-NEXT:    store ptr [[TMP0]], ptr [[TMP3]], align 8
-// LEGACY-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// LEGACY-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // LEGACY-NEXT:    store ptr [[ADD_PTR]], ptr [[TMP4]], align 8
-// LEGACY-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// LEGACY-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // LEGACY-NEXT:    store ptr [[TMP0]], ptr [[TMP5]], align 8
 // LEGACY-NEXT:    br label %[[BOUNDSCHECK_CONT:.*]]
 // LEGACY:       [[BOUNDSCHECK_NULL]]:
-// LEGACY-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// LEGACY-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // LEGACY-NEXT:    store ptr null, ptr [[TMP6]], align 8
-// LEGACY-NEXT:    [[TMP7:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// LEGACY-NEXT:    [[TMP7:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // LEGACY-NEXT:    store ptr null, ptr [[TMP7]], align 8
-// LEGACY-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// LEGACY-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // LEGACY-NEXT:    store ptr null, ptr [[TMP8]], align 8
 // LEGACY-NEXT:    br label %[[BOUNDSCHECK_CONT]]
 // LEGACY:       [[BOUNDSCHECK_CONT]]:
-// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // LEGACY-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
 // LEGACY-NEXT:    [[TMP9:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // LEGACY-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP9]] to i64
-// LEGACY-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
+// LEGACY-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [8 x i8], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
 // LEGACY-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[RETVAL]], ptr align 4 [[ARRAYIDX]], i64 8, i1 false)
 // LEGACY-NEXT:    [[TMP10:%.*]] = load i64, ptr [[RETVAL]], align 4
 // LEGACY-NEXT:    ret i64 [[TMP10]]
@@ -579,23 +579,23 @@ struct Foo access_Foo_sbon(struct Foo* __sized_by_or_null(count) ptr, int idx, i
 // NEW-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[PTR_ADDR]], align 8
 // NEW-NEXT:    [[TMP3:%.*]] = load i32, ptr [[COUNT_ADDR]], align 4
 // NEW-NEXT:    [[IDX_EXT:%.*]] = sext i32 [[TMP3]] to i64
-// NEW-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds [[STRUCT_FOO]], ptr [[TMP2]], i64 [[IDX_EXT]]
-// NEW-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// NEW-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds [8 x i8], ptr [[TMP2]], i64 [[IDX_EXT]]
+// NEW-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // NEW-NEXT:    store ptr [[TMP2]], ptr [[TMP4]], align 8
-// NEW-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// NEW-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // NEW-NEXT:    store ptr [[ADD_PTR]], ptr [[TMP5]], align 8
-// NEW-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// NEW-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // NEW-NEXT:    store ptr [[TMP2]], ptr [[TMP6]], align 8
-// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // NEW-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
 // NEW-NEXT:    [[TMP7:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // NEW-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP7]] to i64
-// NEW-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
-// NEW-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// NEW-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [8 x i8], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
+// NEW-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // NEW-NEXT:    [[WIDE_PTR_UB:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR]], align 8
-// NEW-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// NEW-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // NEW-NEXT:    [[WIDE_PTR_LB:%.*]] = load ptr, ptr [[WIDE_PTR_LB_ADDR]], align 8
-// NEW-NEXT:    [[TMP8:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[ARRAYIDX]], i64 1, !annotation [[META1]]
+// NEW-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[ARRAYIDX]], i64 8, !annotation [[META1]]
 // NEW-NEXT:    [[TMP9:%.*]] = icmp ule ptr [[TMP8]], [[WIDE_PTR_UB]], !annotation [[META1]]
 // NEW-NEXT:    br i1 [[TMP9]], label %[[CONT:.*]], label %[[TRAP:.*]], {{!prof ![0-9]+}}, !annotation [[META1]]
 // NEW:       [[TRAP]]:
@@ -634,18 +634,18 @@ struct Foo access_Foo_sbon(struct Foo* __sized_by_or_null(count) ptr, int idx, i
 // LEGACY-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[PTR_ADDR]], align 8
 // LEGACY-NEXT:    [[TMP3:%.*]] = load i32, ptr [[COUNT_ADDR]], align 4
 // LEGACY-NEXT:    [[IDX_EXT:%.*]] = sext i32 [[TMP3]] to i64
-// LEGACY-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds [[STRUCT_FOO]], ptr [[TMP2]], i64 [[IDX_EXT]]
-// LEGACY-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// LEGACY-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds [8 x i8], ptr [[TMP2]], i64 [[IDX_EXT]]
+// LEGACY-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // LEGACY-NEXT:    store ptr [[TMP2]], ptr [[TMP4]], align 8
-// LEGACY-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// LEGACY-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // LEGACY-NEXT:    store ptr [[ADD_PTR]], ptr [[TMP5]], align 8
-// LEGACY-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// LEGACY-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // LEGACY-NEXT:    store ptr [[TMP2]], ptr [[TMP6]], align 8
-// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // LEGACY-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
 // LEGACY-NEXT:    [[TMP7:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // LEGACY-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP7]] to i64
-// LEGACY-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
+// LEGACY-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [8 x i8], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
 // LEGACY-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[RETVAL]], ptr align 4 [[ARRAYIDX]], i64 8, i1 false)
 // LEGACY-NEXT:    [[TMP8:%.*]] = load i64, ptr [[RETVAL]], align 4
 // LEGACY-NEXT:    ret i64 [[TMP8]]
@@ -664,23 +664,23 @@ struct Foo access_Foo_var_array_size(int count, struct Foo ptr[count], int idx) 
 // NEW-NEXT:    store ptr [[PTR]], ptr [[PTR_ADDR]], align 8
 // NEW-NEXT:    store i32 [[IDX]], ptr [[IDX_ADDR]], align 4
 // NEW-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 8
-// NEW-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds [[STRUCT_FOO]], ptr [[TMP0]], i64 5
-// NEW-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// NEW-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i64 40
+// NEW-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // NEW-NEXT:    store ptr [[TMP0]], ptr [[TMP1]], align 8
-// NEW-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// NEW-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // NEW-NEXT:    store ptr [[ADD_PTR]], ptr [[TMP2]], align 8
-// NEW-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// NEW-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // NEW-NEXT:    store ptr [[TMP0]], ptr [[TMP3]], align 8
-// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // NEW-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
 // NEW-NEXT:    [[TMP4:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // NEW-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP4]] to i64
-// NEW-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
-// NEW-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// NEW-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [8 x i8], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
+// NEW-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // NEW-NEXT:    [[WIDE_PTR_UB:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR]], align 8
-// NEW-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// NEW-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // NEW-NEXT:    [[WIDE_PTR_LB:%.*]] = load ptr, ptr [[WIDE_PTR_LB_ADDR]], align 8
-// NEW-NEXT:    [[TMP5:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[ARRAYIDX]], i64 1, !annotation [[META1]]
+// NEW-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[ARRAYIDX]], i64 8, !annotation [[META1]]
 // NEW-NEXT:    [[TMP6:%.*]] = icmp ule ptr [[TMP5]], [[WIDE_PTR_UB]], !annotation [[META1]]
 // NEW-NEXT:    br i1 [[TMP6]], label %[[CONT:.*]], label %[[TRAP:.*]], {{!prof ![0-9]+}}, !annotation [[META1]]
 // NEW:       [[TRAP]]:
@@ -713,18 +713,18 @@ struct Foo access_Foo_var_array_size(int count, struct Foo ptr[count], int idx) 
 // LEGACY-NEXT:    store ptr [[PTR]], ptr [[PTR_ADDR]], align 8
 // LEGACY-NEXT:    store i32 [[IDX]], ptr [[IDX_ADDR]], align 4
 // LEGACY-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 8
-// LEGACY-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds [[STRUCT_FOO]], ptr [[TMP0]], i64 5
-// LEGACY-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// LEGACY-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i64 40
+// LEGACY-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // LEGACY-NEXT:    store ptr [[TMP0]], ptr [[TMP1]], align 8
-// LEGACY-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// LEGACY-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // LEGACY-NEXT:    store ptr [[ADD_PTR]], ptr [[TMP2]], align 8
-// LEGACY-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// LEGACY-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // LEGACY-NEXT:    store ptr [[TMP0]], ptr [[TMP3]], align 8
-// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // LEGACY-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
 // LEGACY-NEXT:    [[TMP4:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // LEGACY-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP4]] to i64
-// LEGACY-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
+// LEGACY-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [8 x i8], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
 // LEGACY-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[RETVAL]], ptr align 4 [[ARRAYIDX]], i64 8, i1 false)
 // LEGACY-NEXT:    [[TMP5:%.*]] = load i64, ptr [[RETVAL]], align 4
 // LEGACY-NEXT:    ret i64 [[TMP5]]
@@ -745,7 +745,7 @@ struct Foo access_Foo_const_array_size(struct Foo ptr[5], int idx) {
 // NEW-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 8
 // NEW-NEXT:    [[TMP1:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // NEW-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP1]] to i64
-// NEW-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [[STRUCT_FOO]], ptr [[TMP0]], i64 [[IDXPROM]]
+// NEW-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[TMP0]], i64 [[IDXPROM]]
 // NEW-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[RETVAL]], ptr align 4 [[ARRAYIDX]], i64 8, i1 false)
 // NEW-NEXT:    [[TMP2:%.*]] = load i64, ptr [[RETVAL]], align 4
 // NEW-NEXT:    ret i64 [[TMP2]]
@@ -761,7 +761,7 @@ struct Foo access_Foo_const_array_size(struct Foo ptr[5], int idx) {
 // LEGACY-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 8
 // LEGACY-NEXT:    [[TMP1:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // LEGACY-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP1]] to i64
-// LEGACY-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [[STRUCT_FOO]], ptr [[TMP0]], i64 [[IDXPROM]]
+// LEGACY-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[TMP0]], i64 [[IDXPROM]]
 // LEGACY-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[RETVAL]], ptr align 4 [[ARRAYIDX]], i64 8, i1 false)
 // LEGACY-NEXT:    [[TMP2:%.*]] = load i64, ptr [[RETVAL]], align 4
 // LEGACY-NEXT:    ret i64 [[TMP2]]
@@ -778,7 +778,7 @@ struct Foo access_Foo_unsafe_indexable(struct Foo* __unsafe_indexable ptr, int i
 // NEW-NEXT:    [[PTR_ADDR:%.*]] = alloca ptr, align 8
 // NEW-NEXT:    store ptr [[PTR]], ptr [[PTR_ADDR]], align 8
 // NEW-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 8
-// NEW-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [[STRUCT_FOO]], ptr [[TMP0]], i64 0
+// NEW-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i64 0
 // NEW-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[RETVAL]], ptr align 4 [[ARRAYIDX]], i64 8, i1 false)
 // NEW-NEXT:    [[TMP1:%.*]] = load i64, ptr [[RETVAL]], align 4
 // NEW-NEXT:    ret i64 [[TMP1]]
@@ -790,7 +790,7 @@ struct Foo access_Foo_unsafe_indexable(struct Foo* __unsafe_indexable ptr, int i
 // LEGACY-NEXT:    [[PTR_ADDR:%.*]] = alloca ptr, align 8
 // LEGACY-NEXT:    store ptr [[PTR]], ptr [[PTR_ADDR]], align 8
 // LEGACY-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 8
-// LEGACY-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [[STRUCT_FOO]], ptr [[TMP0]], i64 0
+// LEGACY-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i64 0
 // LEGACY-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[RETVAL]], ptr align 4 [[ARRAYIDX]], i64 8, i1 false)
 // LEGACY-NEXT:    [[TMP1:%.*]] = load i64, ptr [[RETVAL]], align 4
 // LEGACY-NEXT:    ret i64 [[TMP1]]
@@ -815,13 +815,13 @@ struct NestedArrayOfStructs {
 // NEW-NEXT:    store ptr [[NAOS]], ptr [[NAOS_ADDR]], align 8
 // NEW-NEXT:    store i32 [[IDX]], ptr [[IDX_ADDR]], align 4
 // NEW-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[NAOS_ADDR]], align 8
-// NEW-NEXT:    [[ARR:%.*]] = getelementptr inbounds nuw [[STRUCT_NESTEDARRAYOFSTRUCTS:%.*]], ptr [[TMP0]], i32 0, i32 0
-// NEW-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds [5 x [[STRUCT_FOO]]], ptr [[ARR]], i64 0, i64 0
-// NEW-NEXT:    [[UPPER:%.*]] = getelementptr inbounds [[STRUCT_FOO]], ptr [[ARRAYDECAY]], i64 5
+// NEW-NEXT:    [[ARR:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
+// NEW-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds i8, ptr [[ARR]], i64 0
+// NEW-NEXT:    [[UPPER:%.*]] = getelementptr inbounds i8, ptr [[ARRAYDECAY]], i64 40
 // NEW-NEXT:    [[TMP1:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // NEW-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP1]] to i64
-// NEW-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[ARRAYDECAY]], i64 [[IDXPROM]]
-// NEW-NEXT:    [[TMP2:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[ARRAYIDX]], i64 1, !annotation [[META1]]
+// NEW-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [8 x i8], ptr [[ARRAYDECAY]], i64 [[IDXPROM]]
+// NEW-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[ARRAYIDX]], i64 8, !annotation [[META1]]
 // NEW-NEXT:    [[TMP3:%.*]] = icmp ule ptr [[TMP2]], [[UPPER]], !annotation [[META1]]
 // NEW-NEXT:    br i1 [[TMP3]], label %[[CONT:.*]], label %[[TRAP:.*]], {{!prof ![0-9]+}}, !annotation [[META1]]
 // NEW:       [[TRAP]]:
@@ -853,12 +853,12 @@ struct NestedArrayOfStructs {
 // LEGACY-NEXT:    store ptr [[NAOS]], ptr [[NAOS_ADDR]], align 8
 // LEGACY-NEXT:    store i32 [[IDX]], ptr [[IDX_ADDR]], align 4
 // LEGACY-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[NAOS_ADDR]], align 8
-// LEGACY-NEXT:    [[ARR:%.*]] = getelementptr inbounds nuw [[STRUCT_NESTEDARRAYOFSTRUCTS:%.*]], ptr [[TMP0]], i32 0, i32 0
-// LEGACY-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds [5 x [[STRUCT_FOO]]], ptr [[ARR]], i64 0, i64 0
-// LEGACY-NEXT:    [[UPPER:%.*]] = getelementptr inbounds [[STRUCT_FOO]], ptr [[ARRAYDECAY]], i64 5
+// LEGACY-NEXT:    [[ARR:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
+// LEGACY-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds i8, ptr [[ARR]], i64 0
+// LEGACY-NEXT:    [[UPPER:%.*]] = getelementptr inbounds i8, ptr [[ARRAYDECAY]], i64 40
 // LEGACY-NEXT:    [[TMP1:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // LEGACY-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP1]] to i64
-// LEGACY-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[ARRAYDECAY]], i64 [[IDXPROM]]
+// LEGACY-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [8 x i8], ptr [[ARRAYDECAY]], i64 [[IDXPROM]]
 // LEGACY-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[RETVAL]], ptr align 4 [[ARRAYIDX]], i64 8, i1 false)
 // LEGACY-NEXT:    [[TMP2:%.*]] = load i64, ptr [[RETVAL]], align 4
 // LEGACY-NEXT:    ret i64 [[TMP2]]
@@ -887,13 +887,13 @@ struct HasFAM {
 // NEW-NEXT:    store ptr [[HAS_FAM]], ptr [[HAS_FAM_INDIRECT_ADDR]], align 8
 // NEW-NEXT:    store i32 [[IDX]], ptr [[IDX_ADDR]], align 4
 // NEW-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[AGG_TEMP1]], ptr align 8 [[HAS_FAM]], i64 24, i1 false)
-// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable.0", ptr [[AGG_TEMP1]], i32 0, i32 0
+// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP1]], i64 0
 // NEW-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
-// NEW-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable.0", ptr [[AGG_TEMP1]], i32 0, i32 1
+// NEW-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP1]], i64 8
 // NEW-NEXT:    [[WIDE_PTR_UB:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR]], align 8
-// NEW-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable.0", ptr [[AGG_TEMP1]], i32 0, i32 2
+// NEW-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP1]], i64 16
 // NEW-NEXT:    [[WIDE_PTR_LB:%.*]] = load ptr, ptr [[WIDE_PTR_LB_ADDR]], align 8
-// NEW-NEXT:    [[TMP0:%.*]] = getelementptr [[STRUCT_HASFAM:%.*]], ptr [[WIDE_PTR_PTR]], i64 1
+// NEW-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[WIDE_PTR_PTR]], i64 4
 // NEW-NEXT:    [[TMP1:%.*]] = icmp ule ptr [[TMP0]], [[WIDE_PTR_UB]], !annotation [[META5:![0-9]+]]
 // NEW-NEXT:    br i1 [[TMP1]], label %[[CONT:.*]], label %[[TRAP:.*]], {{!prof ![0-9]+}}, !annotation [[META5]]
 // NEW:       [[TRAP]]:
@@ -906,31 +906,31 @@ struct HasFAM {
 // NEW-NEXT:    call void @llvm.ubsantrap(i8 25) #[[ATTR3]], !annotation [[META3]]
 // NEW-NEXT:    unreachable, !annotation [[META3]]
 // NEW:       [[CONT3]]:
-// NEW-NEXT:    [[FAM:%.*]] = getelementptr inbounds nuw [[STRUCT_HASFAM]], ptr [[WIDE_PTR_PTR]], i32 0, i32 1
-// NEW-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds [0 x [[STRUCT_FOO]]], ptr [[FAM]], i64 0, i64 0
+// NEW-NEXT:    [[FAM:%.*]] = getelementptr inbounds nuw i8, ptr [[WIDE_PTR_PTR]], i64 4
+// NEW-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds i8, ptr [[FAM]], i64 0
 // NEW-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[AGG_TEMP4]], ptr align 8 [[HAS_FAM]], i64 24, i1 false)
-// NEW-NEXT:    [[WIDE_PTR_UB_ADDR5:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable.0", ptr [[AGG_TEMP4]], i32 0, i32 1
+// NEW-NEXT:    [[WIDE_PTR_UB_ADDR5:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP4]], i64 8
 // NEW-NEXT:    [[WIDE_PTR_UB6:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR5]], align 8
-// NEW-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable.0", ptr [[AGG_TEMP4]], i32 0, i32 0
+// NEW-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP4]], i64 0
 // NEW-NEXT:    store ptr [[WIDE_PTR_UB6]], ptr [[TMP3]], align 8
-// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR7:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable.0", ptr [[AGG_TEMP4]], i32 0, i32 0
+// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR7:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP4]], i64 0
 // NEW-NEXT:    [[WIDE_PTR_PTR8:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR7]], align 8
-// NEW-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// NEW-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // NEW-NEXT:    store ptr [[ARRAYDECAY]], ptr [[TMP4]], align 8
-// NEW-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// NEW-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // NEW-NEXT:    store ptr [[WIDE_PTR_PTR8]], ptr [[TMP5]], align 8
-// NEW-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// NEW-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // NEW-NEXT:    store ptr [[ARRAYDECAY]], ptr [[TMP6]], align 8
-// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR9:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR9:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // NEW-NEXT:    [[WIDE_PTR_PTR10:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR9]], align 8
 // NEW-NEXT:    [[TMP7:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // NEW-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP7]] to i64
-// NEW-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[WIDE_PTR_PTR10]], i64 [[IDXPROM]]
-// NEW-NEXT:    [[WIDE_PTR_UB_ADDR11:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// NEW-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [8 x i8], ptr [[WIDE_PTR_PTR10]], i64 [[IDXPROM]]
+// NEW-NEXT:    [[WIDE_PTR_UB_ADDR11:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // NEW-NEXT:    [[WIDE_PTR_UB12:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR11]], align 8
-// NEW-NEXT:    [[WIDE_PTR_LB_ADDR13:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// NEW-NEXT:    [[WIDE_PTR_LB_ADDR13:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // NEW-NEXT:    [[WIDE_PTR_LB14:%.*]] = load ptr, ptr [[WIDE_PTR_LB_ADDR13]], align 8
-// NEW-NEXT:    [[TMP8:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[ARRAYIDX]], i64 1, !annotation [[META1]]
+// NEW-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[ARRAYIDX]], i64 8, !annotation [[META1]]
 // NEW-NEXT:    [[TMP9:%.*]] = icmp ule ptr [[TMP8]], [[WIDE_PTR_UB12]], !annotation [[META1]]
 // NEW-NEXT:    br i1 [[TMP9]], label %[[CONT16:.*]], label %[[TRAP15:.*]], {{!prof ![0-9]+}}, !annotation [[META1]]
 // NEW:       [[TRAP15]]:
@@ -965,13 +965,13 @@ struct HasFAM {
 // LEGACY-NEXT:    store ptr [[HAS_FAM]], ptr [[HAS_FAM_INDIRECT_ADDR]], align 8
 // LEGACY-NEXT:    store i32 [[IDX]], ptr [[IDX_ADDR]], align 4
 // LEGACY-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[AGG_TEMP1]], ptr align 8 [[HAS_FAM]], i64 24, i1 false)
-// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable.0", ptr [[AGG_TEMP1]], i32 0, i32 0
+// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP1]], i64 0
 // LEGACY-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
-// LEGACY-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable.0", ptr [[AGG_TEMP1]], i32 0, i32 1
+// LEGACY-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP1]], i64 8
 // LEGACY-NEXT:    [[WIDE_PTR_UB:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR]], align 8
-// LEGACY-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable.0", ptr [[AGG_TEMP1]], i32 0, i32 2
+// LEGACY-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP1]], i64 16
 // LEGACY-NEXT:    [[WIDE_PTR_LB:%.*]] = load ptr, ptr [[WIDE_PTR_LB_ADDR]], align 8
-// LEGACY-NEXT:    [[TMP0:%.*]] = getelementptr [[STRUCT_HASFAM:%.*]], ptr [[WIDE_PTR_PTR]], i64 1
+// LEGACY-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[WIDE_PTR_PTR]], i64 4
 // LEGACY-NEXT:    [[TMP1:%.*]] = icmp ule ptr [[TMP0]], [[WIDE_PTR_UB]], !annotation [[META2:![0-9]+]]
 // LEGACY-NEXT:    br i1 [[TMP1]], label %[[CONT:.*]], label %[[TRAP:.*]], {{!prof ![0-9]+}}, !annotation [[META2]]
 // LEGACY:       [[TRAP]]:
@@ -984,26 +984,26 @@ struct HasFAM {
 // LEGACY-NEXT:    call void @llvm.ubsantrap(i8 25) #[[ATTR3]], !annotation [[META4]]
 // LEGACY-NEXT:    unreachable, !annotation [[META4]]
 // LEGACY:       [[CONT3]]:
-// LEGACY-NEXT:    [[FAM:%.*]] = getelementptr inbounds nuw [[STRUCT_HASFAM]], ptr [[WIDE_PTR_PTR]], i32 0, i32 1
-// LEGACY-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds [0 x [[STRUCT_FOO]]], ptr [[FAM]], i64 0, i64 0
+// LEGACY-NEXT:    [[FAM:%.*]] = getelementptr inbounds nuw i8, ptr [[WIDE_PTR_PTR]], i64 4
+// LEGACY-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds i8, ptr [[FAM]], i64 0
 // LEGACY-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[AGG_TEMP4]], ptr align 8 [[HAS_FAM]], i64 24, i1 false)
-// LEGACY-NEXT:    [[WIDE_PTR_UB_ADDR5:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable.0", ptr [[AGG_TEMP4]], i32 0, i32 1
+// LEGACY-NEXT:    [[WIDE_PTR_UB_ADDR5:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP4]], i64 8
 // LEGACY-NEXT:    [[WIDE_PTR_UB6:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR5]], align 8
-// LEGACY-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable.0", ptr [[AGG_TEMP4]], i32 0, i32 0
+// LEGACY-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP4]], i64 0
 // LEGACY-NEXT:    store ptr [[WIDE_PTR_UB6]], ptr [[TMP3]], align 8
-// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR7:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable.0", ptr [[AGG_TEMP4]], i32 0, i32 0
+// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR7:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP4]], i64 0
 // LEGACY-NEXT:    [[WIDE_PTR_PTR8:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR7]], align 8
-// LEGACY-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// LEGACY-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // LEGACY-NEXT:    store ptr [[ARRAYDECAY]], ptr [[TMP4]], align 8
-// LEGACY-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// LEGACY-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // LEGACY-NEXT:    store ptr [[WIDE_PTR_PTR8]], ptr [[TMP5]], align 8
-// LEGACY-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// LEGACY-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // LEGACY-NEXT:    store ptr [[ARRAYDECAY]], ptr [[TMP6]], align 8
-// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR9:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR9:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // LEGACY-NEXT:    [[WIDE_PTR_PTR10:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR9]], align 8
 // LEGACY-NEXT:    [[TMP7:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // LEGACY-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP7]] to i64
-// LEGACY-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[WIDE_PTR_PTR10]], i64 [[IDXPROM]]
+// LEGACY-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [8 x i8], ptr [[WIDE_PTR_PTR10]], i64 [[IDXPROM]]
 // LEGACY-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[RETVAL]], ptr align 4 [[ARRAYIDX]], i64 8, i1 false)
 // LEGACY-NEXT:    [[TMP8:%.*]] = load i64, ptr [[RETVAL]], align 4
 // LEGACY-NEXT:    ret i64 [[TMP8]]
@@ -1028,22 +1028,22 @@ struct Foo access_Foo_from_HasFAM(struct HasFAM* __bidi_indexable has_fam, int i
 // NEW-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[START_ADDR]], align 8
 // NEW-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[START_ADDR]], align 8
 // NEW-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[END_ADDR]], align 8
-// NEW-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// NEW-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // NEW-NEXT:    store ptr [[TMP0]], ptr [[TMP3]], align 8
-// NEW-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// NEW-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // NEW-NEXT:    store ptr [[TMP2]], ptr [[TMP4]], align 8
-// NEW-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// NEW-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // NEW-NEXT:    store ptr [[TMP1]], ptr [[TMP5]], align 8
-// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // NEW-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
 // NEW-NEXT:    [[TMP6:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // NEW-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP6]] to i64
-// NEW-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
-// NEW-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// NEW-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [8 x i8], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
+// NEW-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // NEW-NEXT:    [[WIDE_PTR_UB:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR]], align 8
-// NEW-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// NEW-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // NEW-NEXT:    [[WIDE_PTR_LB:%.*]] = load ptr, ptr [[WIDE_PTR_LB_ADDR]], align 8
-// NEW-NEXT:    [[TMP7:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[ARRAYIDX]], i64 1, !annotation [[META1]]
+// NEW-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[ARRAYIDX]], i64 8, !annotation [[META1]]
 // NEW-NEXT:    [[TMP8:%.*]] = icmp ule ptr [[TMP7]], [[WIDE_PTR_UB]], !annotation [[META1]]
 // NEW-NEXT:    br i1 [[TMP8]], label %[[CONT:.*]], label %[[TRAP:.*]], {{!prof ![0-9]+}}, !annotation [[META1]]
 // NEW:       [[TRAP]]:
@@ -1080,17 +1080,17 @@ struct Foo access_Foo_from_HasFAM(struct HasFAM* __bidi_indexable has_fam, int i
 // LEGACY-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[START_ADDR]], align 8
 // LEGACY-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[START_ADDR]], align 8
 // LEGACY-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[END_ADDR]], align 8
-// LEGACY-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// LEGACY-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // LEGACY-NEXT:    store ptr [[TMP0]], ptr [[TMP3]], align 8
-// LEGACY-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// LEGACY-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // LEGACY-NEXT:    store ptr [[TMP2]], ptr [[TMP4]], align 8
-// LEGACY-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// LEGACY-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // LEGACY-NEXT:    store ptr [[TMP1]], ptr [[TMP5]], align 8
-// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // LEGACY-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
 // LEGACY-NEXT:    [[TMP6:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // LEGACY-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP6]] to i64
-// LEGACY-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
+// LEGACY-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [8 x i8], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
 // LEGACY-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[RETVAL]], ptr align 4 [[ARRAYIDX]], i64 8, i1 false)
 // LEGACY-NEXT:    [[TMP7:%.*]] = load i64, ptr [[RETVAL]], align 4
 // LEGACY-NEXT:    ret i64 [[TMP7]]
@@ -1108,16 +1108,16 @@ struct Foo access_Foo_eb(struct Foo* __ended_by(end) start, int idx, struct Foo*
 // NEW-NEXT:    store ptr [[PTR]], ptr [[PTR_INDIRECT_ADDR]], align 8
 // NEW-NEXT:    store i32 [[IDX]], ptr [[IDX_ADDR]], align 4
 // NEW-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[AGG_TEMP]], ptr align 8 [[PTR]], i64 24, i1 false)
-// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // NEW-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
 // NEW-NEXT:    [[TMP0:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // NEW-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP0]] to i64
-// NEW-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [[STRUCT_FOO:%.*]], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
-// NEW-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// NEW-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [8 x i8], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
+// NEW-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // NEW-NEXT:    [[WIDE_PTR_UB:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR]], align 8
-// NEW-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// NEW-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // NEW-NEXT:    [[WIDE_PTR_LB:%.*]] = load ptr, ptr [[WIDE_PTR_LB_ADDR]], align 8
-// NEW-NEXT:    [[TMP1:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[ARRAYIDX]], i64 1, !annotation [[META1]]
+// NEW-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[ARRAYIDX]], i64 8, !annotation [[META1]]
 // NEW-NEXT:    [[TMP2:%.*]] = icmp ule ptr [[TMP1]], [[WIDE_PTR_UB]], !annotation [[META1]]
 // NEW-NEXT:    br i1 [[TMP2]], label %[[CONT:.*]], label %[[TRAP:.*]], {{!prof ![0-9]+}}, !annotation [[META1]]
 // NEW:       [[TRAP]]:
@@ -1136,7 +1136,7 @@ struct Foo access_Foo_eb(struct Foo* __ended_by(end) start, int idx, struct Foo*
 // NEW-NEXT:    call void @llvm.ubsantrap(i8 25) #[[ATTR3]], !annotation [[META3]]
 // NEW-NEXT:    unreachable, !annotation [[META3]]
 // NEW:       [[CONT4]]:
-// NEW-NEXT:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_FOO]], ptr [[ARRAYIDX]], i32 0, i32 0
+// NEW-NEXT:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[ARRAYIDX]], i64 0
 // NEW-NEXT:    [[TMP5:%.*]] = load i32, ptr [[X]], align 4
 // NEW-NEXT:    ret i32 [[TMP5]]
 //
@@ -1149,14 +1149,14 @@ struct Foo access_Foo_eb(struct Foo* __ended_by(end) start, int idx, struct Foo*
 // LEGACY-NEXT:    store ptr [[PTR]], ptr [[PTR_INDIRECT_ADDR]], align 8
 // LEGACY-NEXT:    store i32 [[IDX]], ptr [[IDX_ADDR]], align 4
 // LEGACY-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[AGG_TEMP]], ptr align 8 [[PTR]], i64 24, i1 false)
-// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // LEGACY-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
 // LEGACY-NEXT:    [[TMP0:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // LEGACY-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP0]] to i64
-// LEGACY-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [[STRUCT_FOO:%.*]], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
-// LEGACY-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// LEGACY-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [8 x i8], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
+// LEGACY-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // LEGACY-NEXT:    [[WIDE_PTR_UB:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR]], align 8
-// LEGACY-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// LEGACY-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // LEGACY-NEXT:    [[WIDE_PTR_LB:%.*]] = load ptr, ptr [[WIDE_PTR_LB_ADDR]], align 8
 // LEGACY-NEXT:    [[TMP1:%.*]] = icmp ult ptr [[ARRAYIDX]], [[WIDE_PTR_UB]], !annotation [[META2]]
 // LEGACY-NEXT:    br i1 [[TMP1]], label %[[CONT:.*]], label %[[TRAP:.*]], {{!prof ![0-9]+}}, !annotation [[META2]]
@@ -1170,7 +1170,7 @@ struct Foo access_Foo_eb(struct Foo* __ended_by(end) start, int idx, struct Foo*
 // LEGACY-NEXT:    call void @llvm.ubsantrap(i8 25) #[[ATTR3]], !annotation [[META4]]
 // LEGACY-NEXT:    unreachable, !annotation [[META4]]
 // LEGACY:       [[CONT2]]:
-// LEGACY-NEXT:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_FOO]], ptr [[ARRAYIDX]], i32 0, i32 0
+// LEGACY-NEXT:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[ARRAYIDX]], i64 0
 // LEGACY-NEXT:    [[TMP3:%.*]] = load i32, ptr [[X]], align 4
 // LEGACY-NEXT:    ret i32 [[TMP3]]
 //
@@ -1188,26 +1188,26 @@ int access_Foo_member_bi(struct Foo* __bidi_indexable ptr, int idx) {
 // NEW-NEXT:    store [2 x i64] [[PTR_COERCE]], ptr [[PTR]], align 8
 // NEW-NEXT:    store i32 [[IDX]], ptr [[IDX_ADDR]], align 4
 // NEW-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[AGG_TEMP1]], ptr align 8 [[PTR]], i64 16, i1 false)
-// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.indexable", ptr [[AGG_TEMP1]], i32 0, i32 0
+// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP1]], i64 0
 // NEW-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
-// NEW-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.indexable", ptr [[AGG_TEMP1]], i32 0, i32 1
+// NEW-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP1]], i64 8
 // NEW-NEXT:    [[WIDE_PTR_UB:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR]], align 8
-// NEW-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// NEW-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // NEW-NEXT:    store ptr [[WIDE_PTR_PTR]], ptr [[TMP0]], align 8
-// NEW-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// NEW-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // NEW-NEXT:    store ptr [[WIDE_PTR_UB]], ptr [[TMP1]], align 8
-// NEW-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// NEW-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // NEW-NEXT:    store ptr [[WIDE_PTR_PTR]], ptr [[TMP2]], align 8
-// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR2:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // NEW-NEXT:    [[WIDE_PTR_PTR3:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR2]], align 8
 // NEW-NEXT:    [[TMP3:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // NEW-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP3]] to i64
-// NEW-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [[STRUCT_FOO:%.*]], ptr [[WIDE_PTR_PTR3]], i64 [[IDXPROM]]
-// NEW-NEXT:    [[WIDE_PTR_UB_ADDR4:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// NEW-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [8 x i8], ptr [[WIDE_PTR_PTR3]], i64 [[IDXPROM]]
+// NEW-NEXT:    [[WIDE_PTR_UB_ADDR4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // NEW-NEXT:    [[WIDE_PTR_UB5:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR4]], align 8
-// NEW-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// NEW-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // NEW-NEXT:    [[WIDE_PTR_LB:%.*]] = load ptr, ptr [[WIDE_PTR_LB_ADDR]], align 8
-// NEW-NEXT:    [[TMP4:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[ARRAYIDX]], i64 1, !annotation [[META1]]
+// NEW-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[ARRAYIDX]], i64 8, !annotation [[META1]]
 // NEW-NEXT:    [[TMP5:%.*]] = icmp ule ptr [[TMP4]], [[WIDE_PTR_UB5]], !annotation [[META1]]
 // NEW-NEXT:    br i1 [[TMP5]], label %[[CONT:.*]], label %[[TRAP:.*]], {{!prof ![0-9]+}}, !annotation [[META1]]
 // NEW:       [[TRAP]]:
@@ -1226,7 +1226,7 @@ int access_Foo_member_bi(struct Foo* __bidi_indexable ptr, int idx) {
 // NEW-NEXT:    call void @llvm.ubsantrap(i8 25) #[[ATTR3]], !annotation [[META3]]
 // NEW-NEXT:    unreachable, !annotation [[META3]]
 // NEW:       [[CONT9]]:
-// NEW-NEXT:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_FOO]], ptr [[ARRAYIDX]], i32 0, i32 0
+// NEW-NEXT:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[ARRAYIDX]], i64 0
 // NEW-NEXT:    [[TMP8:%.*]] = load i32, ptr [[X]], align 4
 // NEW-NEXT:    ret i32 [[TMP8]]
 //
@@ -1240,24 +1240,24 @@ int access_Foo_member_bi(struct Foo* __bidi_indexable ptr, int idx) {
 // LEGACY-NEXT:    store [2 x i64] [[PTR_COERCE]], ptr [[PTR]], align 8
 // LEGACY-NEXT:    store i32 [[IDX]], ptr [[IDX_ADDR]], align 4
 // LEGACY-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[AGG_TEMP1]], ptr align 8 [[PTR]], i64 16, i1 false)
-// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.indexable", ptr [[AGG_TEMP1]], i32 0, i32 0
+// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP1]], i64 0
 // LEGACY-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
-// LEGACY-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.indexable", ptr [[AGG_TEMP1]], i32 0, i32 1
+// LEGACY-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP1]], i64 8
 // LEGACY-NEXT:    [[WIDE_PTR_UB:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR]], align 8
-// LEGACY-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// LEGACY-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // LEGACY-NEXT:    store ptr [[WIDE_PTR_PTR]], ptr [[TMP0]], align 8
-// LEGACY-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// LEGACY-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // LEGACY-NEXT:    store ptr [[WIDE_PTR_UB]], ptr [[TMP1]], align 8
-// LEGACY-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// LEGACY-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // LEGACY-NEXT:    store ptr [[WIDE_PTR_PTR]], ptr [[TMP2]], align 8
-// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR2:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // LEGACY-NEXT:    [[WIDE_PTR_PTR3:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR2]], align 8
 // LEGACY-NEXT:    [[TMP3:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // LEGACY-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP3]] to i64
-// LEGACY-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [[STRUCT_FOO:%.*]], ptr [[WIDE_PTR_PTR3]], i64 [[IDXPROM]]
-// LEGACY-NEXT:    [[WIDE_PTR_UB_ADDR4:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// LEGACY-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [8 x i8], ptr [[WIDE_PTR_PTR3]], i64 [[IDXPROM]]
+// LEGACY-NEXT:    [[WIDE_PTR_UB_ADDR4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // LEGACY-NEXT:    [[WIDE_PTR_UB5:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR4]], align 8
-// LEGACY-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// LEGACY-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // LEGACY-NEXT:    [[WIDE_PTR_LB:%.*]] = load ptr, ptr [[WIDE_PTR_LB_ADDR]], align 8
 // LEGACY-NEXT:    [[TMP4:%.*]] = icmp ult ptr [[ARRAYIDX]], [[WIDE_PTR_UB5]], !annotation [[META2]]
 // LEGACY-NEXT:    br i1 [[TMP4]], label %[[CONT:.*]], label %[[TRAP:.*]], {{!prof ![0-9]+}}, !annotation [[META2]]
@@ -1271,7 +1271,7 @@ int access_Foo_member_bi(struct Foo* __bidi_indexable ptr, int idx) {
 // LEGACY-NEXT:    call void @llvm.ubsantrap(i8 25) #[[ATTR3]], !annotation [[META4]]
 // LEGACY-NEXT:    unreachable, !annotation [[META4]]
 // LEGACY:       [[CONT7]]:
-// LEGACY-NEXT:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_FOO]], ptr [[ARRAYIDX]], i32 0, i32 0
+// LEGACY-NEXT:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[ARRAYIDX]], i64 0
 // LEGACY-NEXT:    [[TMP6:%.*]] = load i32, ptr [[X]], align 4
 // LEGACY-NEXT:    ret i32 [[TMP6]]
 //
@@ -1292,23 +1292,23 @@ int access_Foo_member_idx(struct Foo* __indexable ptr, int idx) {
 // NEW-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 8
 // NEW-NEXT:    [[TMP1:%.*]] = load i32, ptr [[COUNT_ADDR]], align 4
 // NEW-NEXT:    [[IDX_EXT:%.*]] = sext i32 [[TMP1]] to i64
-// NEW-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds [[STRUCT_FOO:%.*]], ptr [[TMP0]], i64 [[IDX_EXT]]
-// NEW-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// NEW-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds [8 x i8], ptr [[TMP0]], i64 [[IDX_EXT]]
+// NEW-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // NEW-NEXT:    store ptr [[TMP0]], ptr [[TMP2]], align 8
-// NEW-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// NEW-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // NEW-NEXT:    store ptr [[ADD_PTR]], ptr [[TMP3]], align 8
-// NEW-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// NEW-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // NEW-NEXT:    store ptr [[TMP0]], ptr [[TMP4]], align 8
-// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // NEW-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
 // NEW-NEXT:    [[TMP5:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // NEW-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP5]] to i64
-// NEW-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
-// NEW-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// NEW-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [8 x i8], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
+// NEW-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // NEW-NEXT:    [[WIDE_PTR_UB:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR]], align 8
-// NEW-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// NEW-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // NEW-NEXT:    [[WIDE_PTR_LB:%.*]] = load ptr, ptr [[WIDE_PTR_LB_ADDR]], align 8
-// NEW-NEXT:    [[TMP6:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[ARRAYIDX]], i64 1, !annotation [[META1]]
+// NEW-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[ARRAYIDX]], i64 8, !annotation [[META1]]
 // NEW-NEXT:    [[TMP7:%.*]] = icmp ule ptr [[TMP6]], [[WIDE_PTR_UB]], !annotation [[META1]]
 // NEW-NEXT:    br i1 [[TMP7]], label %[[CONT:.*]], label %[[TRAP:.*]], {{!prof ![0-9]+}}, !annotation [[META1]]
 // NEW:       [[TRAP]]:
@@ -1327,7 +1327,7 @@ int access_Foo_member_idx(struct Foo* __indexable ptr, int idx) {
 // NEW-NEXT:    call void @llvm.ubsantrap(i8 25) #[[ATTR3]], !annotation [[META3]]
 // NEW-NEXT:    unreachable, !annotation [[META3]]
 // NEW:       [[CONT4]]:
-// NEW-NEXT:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_FOO]], ptr [[ARRAYIDX]], i32 0, i32 0
+// NEW-NEXT:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[ARRAYIDX]], i64 0
 // NEW-NEXT:    [[TMP10:%.*]] = load i32, ptr [[X]], align 4
 // NEW-NEXT:    ret i32 [[TMP10]]
 //
@@ -1344,21 +1344,21 @@ int access_Foo_member_idx(struct Foo* __indexable ptr, int idx) {
 // LEGACY-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 8
 // LEGACY-NEXT:    [[TMP1:%.*]] = load i32, ptr [[COUNT_ADDR]], align 4
 // LEGACY-NEXT:    [[IDX_EXT:%.*]] = sext i32 [[TMP1]] to i64
-// LEGACY-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds [[STRUCT_FOO:%.*]], ptr [[TMP0]], i64 [[IDX_EXT]]
-// LEGACY-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// LEGACY-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds [8 x i8], ptr [[TMP0]], i64 [[IDX_EXT]]
+// LEGACY-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // LEGACY-NEXT:    store ptr [[TMP0]], ptr [[TMP2]], align 8
-// LEGACY-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// LEGACY-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // LEGACY-NEXT:    store ptr [[ADD_PTR]], ptr [[TMP3]], align 8
-// LEGACY-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// LEGACY-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // LEGACY-NEXT:    store ptr [[TMP0]], ptr [[TMP4]], align 8
-// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // LEGACY-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
 // LEGACY-NEXT:    [[TMP5:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // LEGACY-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP5]] to i64
-// LEGACY-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
-// LEGACY-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// LEGACY-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [8 x i8], ptr [[WIDE_PTR_PTR]], i64 [[IDXPROM]]
+// LEGACY-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // LEGACY-NEXT:    [[WIDE_PTR_UB:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR]], align 8
-// LEGACY-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// LEGACY-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // LEGACY-NEXT:    [[WIDE_PTR_LB:%.*]] = load ptr, ptr [[WIDE_PTR_LB_ADDR]], align 8
 // LEGACY-NEXT:    [[TMP6:%.*]] = icmp ult ptr [[ARRAYIDX]], [[WIDE_PTR_UB]], !annotation [[META2]]
 // LEGACY-NEXT:    br i1 [[TMP6]], label %[[CONT:.*]], label %[[TRAP:.*]], {{!prof ![0-9]+}}, !annotation [[META2]]
@@ -1372,7 +1372,7 @@ int access_Foo_member_idx(struct Foo* __indexable ptr, int idx) {
 // LEGACY-NEXT:    call void @llvm.ubsantrap(i8 25) #[[ATTR3]], !annotation [[META4]]
 // LEGACY-NEXT:    unreachable, !annotation [[META4]]
 // LEGACY:       [[CONT2]]:
-// LEGACY-NEXT:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_FOO]], ptr [[ARRAYIDX]], i32 0, i32 0
+// LEGACY-NEXT:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[ARRAYIDX]], i64 0
 // LEGACY-NEXT:    [[TMP8:%.*]] = load i32, ptr [[X]], align 4
 // LEGACY-NEXT:    ret i32 [[TMP8]]
 //
@@ -1395,26 +1395,26 @@ struct MemberIsAgg {
 // NEW-NEXT:    store [2 x i64] [[PTR_COERCE]], ptr [[PTR]], align 8
 // NEW-NEXT:    store i32 [[IDX]], ptr [[IDX_ADDR]], align 4
 // NEW-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[AGG_TEMP1]], ptr align 8 [[PTR]], i64 16, i1 false)
-// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.indexable.1", ptr [[AGG_TEMP1]], i32 0, i32 0
+// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP1]], i64 0
 // NEW-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
-// NEW-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.indexable.1", ptr [[AGG_TEMP1]], i32 0, i32 1
+// NEW-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP1]], i64 8
 // NEW-NEXT:    [[WIDE_PTR_UB:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR]], align 8
-// NEW-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable.2", ptr [[AGG_TEMP]], i32 0, i32 0
+// NEW-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // NEW-NEXT:    store ptr [[WIDE_PTR_PTR]], ptr [[TMP0]], align 8
-// NEW-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable.2", ptr [[AGG_TEMP]], i32 0, i32 1
+// NEW-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // NEW-NEXT:    store ptr [[WIDE_PTR_UB]], ptr [[TMP1]], align 8
-// NEW-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable.2", ptr [[AGG_TEMP]], i32 0, i32 2
+// NEW-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // NEW-NEXT:    store ptr [[WIDE_PTR_PTR]], ptr [[TMP2]], align 8
-// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR2:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable.2", ptr [[AGG_TEMP]], i32 0, i32 0
+// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // NEW-NEXT:    [[WIDE_PTR_PTR3:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR2]], align 8
 // NEW-NEXT:    [[TMP3:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // NEW-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP3]] to i64
-// NEW-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [[STRUCT_MEMBERISAGG:%.*]], ptr [[WIDE_PTR_PTR3]], i64 [[IDXPROM]]
-// NEW-NEXT:    [[WIDE_PTR_UB_ADDR4:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable.2", ptr [[AGG_TEMP]], i32 0, i32 1
+// NEW-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [8 x i8], ptr [[WIDE_PTR_PTR3]], i64 [[IDXPROM]]
+// NEW-NEXT:    [[WIDE_PTR_UB_ADDR4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // NEW-NEXT:    [[WIDE_PTR_UB5:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR4]], align 8
-// NEW-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable.2", ptr [[AGG_TEMP]], i32 0, i32 2
+// NEW-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // NEW-NEXT:    [[WIDE_PTR_LB:%.*]] = load ptr, ptr [[WIDE_PTR_LB_ADDR]], align 8
-// NEW-NEXT:    [[TMP4:%.*]] = getelementptr [[STRUCT_MEMBERISAGG]], ptr [[ARRAYIDX]], i64 1, !annotation [[META1]]
+// NEW-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[ARRAYIDX]], i64 8, !annotation [[META1]]
 // NEW-NEXT:    [[TMP5:%.*]] = icmp ule ptr [[TMP4]], [[WIDE_PTR_UB5]], !annotation [[META1]]
 // NEW-NEXT:    br i1 [[TMP5]], label %[[CONT:.*]], label %[[TRAP:.*]], {{!prof ![0-9]+}}, !annotation [[META1]]
 // NEW:       [[TRAP]]:
@@ -1433,7 +1433,7 @@ struct MemberIsAgg {
 // NEW-NEXT:    call void @llvm.ubsantrap(i8 25) #[[ATTR3]], !annotation [[META3]]
 // NEW-NEXT:    unreachable, !annotation [[META3]]
 // NEW:       [[CONT9]]:
-// NEW-NEXT:    [[AGG:%.*]] = getelementptr inbounds nuw [[STRUCT_MEMBERISAGG]], ptr [[ARRAYIDX]], i32 0, i32 0
+// NEW-NEXT:    [[AGG:%.*]] = getelementptr inbounds nuw i8, ptr [[ARRAYIDX]], i64 0
 // NEW-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[RETVAL]], ptr align 4 [[AGG]], i64 8, i1 false)
 // NEW-NEXT:    [[TMP8:%.*]] = load i64, ptr [[RETVAL]], align 4
 // NEW-NEXT:    ret i64 [[TMP8]]
@@ -1449,24 +1449,24 @@ struct MemberIsAgg {
 // LEGACY-NEXT:    store [2 x i64] [[PTR_COERCE]], ptr [[PTR]], align 8
 // LEGACY-NEXT:    store i32 [[IDX]], ptr [[IDX_ADDR]], align 4
 // LEGACY-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[AGG_TEMP1]], ptr align 8 [[PTR]], i64 16, i1 false)
-// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.indexable.1", ptr [[AGG_TEMP1]], i32 0, i32 0
+// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP1]], i64 0
 // LEGACY-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
-// LEGACY-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.indexable.1", ptr [[AGG_TEMP1]], i32 0, i32 1
+// LEGACY-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP1]], i64 8
 // LEGACY-NEXT:    [[WIDE_PTR_UB:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR]], align 8
-// LEGACY-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable.2", ptr [[AGG_TEMP]], i32 0, i32 0
+// LEGACY-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // LEGACY-NEXT:    store ptr [[WIDE_PTR_PTR]], ptr [[TMP0]], align 8
-// LEGACY-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable.2", ptr [[AGG_TEMP]], i32 0, i32 1
+// LEGACY-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // LEGACY-NEXT:    store ptr [[WIDE_PTR_UB]], ptr [[TMP1]], align 8
-// LEGACY-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable.2", ptr [[AGG_TEMP]], i32 0, i32 2
+// LEGACY-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // LEGACY-NEXT:    store ptr [[WIDE_PTR_PTR]], ptr [[TMP2]], align 8
-// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR2:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable.2", ptr [[AGG_TEMP]], i32 0, i32 0
+// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // LEGACY-NEXT:    [[WIDE_PTR_PTR3:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR2]], align 8
 // LEGACY-NEXT:    [[TMP3:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // LEGACY-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP3]] to i64
-// LEGACY-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [[STRUCT_MEMBERISAGG:%.*]], ptr [[WIDE_PTR_PTR3]], i64 [[IDXPROM]]
-// LEGACY-NEXT:    [[WIDE_PTR_UB_ADDR4:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable.2", ptr [[AGG_TEMP]], i32 0, i32 1
+// LEGACY-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [8 x i8], ptr [[WIDE_PTR_PTR3]], i64 [[IDXPROM]]
+// LEGACY-NEXT:    [[WIDE_PTR_UB_ADDR4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // LEGACY-NEXT:    [[WIDE_PTR_UB5:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR4]], align 8
-// LEGACY-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable.2", ptr [[AGG_TEMP]], i32 0, i32 2
+// LEGACY-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // LEGACY-NEXT:    [[WIDE_PTR_LB:%.*]] = load ptr, ptr [[WIDE_PTR_LB_ADDR]], align 8
 // LEGACY-NEXT:    [[TMP4:%.*]] = icmp ult ptr [[ARRAYIDX]], [[WIDE_PTR_UB5]], !annotation [[META2]]
 // LEGACY-NEXT:    br i1 [[TMP4]], label %[[CONT:.*]], label %[[TRAP:.*]], {{!prof ![0-9]+}}, !annotation [[META2]]
@@ -1480,7 +1480,7 @@ struct MemberIsAgg {
 // LEGACY-NEXT:    call void @llvm.ubsantrap(i8 25) #[[ATTR3]], !annotation [[META4]]
 // LEGACY-NEXT:    unreachable, !annotation [[META4]]
 // LEGACY:       [[CONT7]]:
-// LEGACY-NEXT:    [[AGG:%.*]] = getelementptr inbounds nuw [[STRUCT_MEMBERISAGG]], ptr [[ARRAYIDX]], i32 0, i32 0
+// LEGACY-NEXT:    [[AGG:%.*]] = getelementptr inbounds nuw i8, ptr [[ARRAYIDX]], i64 0
 // LEGACY-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[RETVAL]], ptr align 4 [[AGG]], i64 8, i1 false)
 // LEGACY-NEXT:    [[TMP6:%.*]] = load i64, ptr [[RETVAL]], align 4
 // LEGACY-NEXT:    ret i64 [[TMP6]]
@@ -1503,27 +1503,27 @@ struct Foo access_MemberIsAgg_member_bidi(struct MemberIsAgg* __indexable ptr, i
 // NEW-NEXT:    store i32 [[IDX]], ptr [[IDX_ADDR]], align 4
 // NEW-NEXT:    [[TMP0:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // NEW-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[TMP]], ptr align 8 [[PTR]], i64 24, i1 false)
-// NEW-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[TMP]], i32 0, i32 0
+// NEW-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP]], i64 0
 // NEW-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[TMP1]], align 8
 // NEW-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP0]] to i64
-// NEW-NEXT:    [[BOUND_PTR_ARITH:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[TMP2]], i64 [[IDXPROM]]
-// NEW-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// NEW-NEXT:    [[BOUND_PTR_ARITH:%.*]] = getelementptr [8 x i8], ptr [[TMP2]], i64 [[IDXPROM]]
+// NEW-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // NEW-NEXT:    store ptr [[BOUND_PTR_ARITH]], ptr [[TMP3]], align 8
-// NEW-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[TMP]], i32 0, i32 1
+// NEW-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP]], i64 8
 // NEW-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[TMP4]], align 8
-// NEW-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// NEW-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // NEW-NEXT:    store ptr [[TMP5]], ptr [[TMP6]], align 8
-// NEW-NEXT:    [[TMP7:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[TMP]], i32 0, i32 2
+// NEW-NEXT:    [[TMP7:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP]], i64 16
 // NEW-NEXT:    [[TMP8:%.*]] = load ptr, ptr [[TMP7]], align 8
-// NEW-NEXT:    [[TMP9:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// NEW-NEXT:    [[TMP9:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // NEW-NEXT:    store ptr [[TMP8]], ptr [[TMP9]], align 8
-// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // NEW-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
-// NEW-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// NEW-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // NEW-NEXT:    [[WIDE_PTR_UB:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR]], align 8
-// NEW-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// NEW-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // NEW-NEXT:    [[WIDE_PTR_LB:%.*]] = load ptr, ptr [[WIDE_PTR_LB_ADDR]], align 8
-// NEW-NEXT:    [[TMP10:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[WIDE_PTR_PTR]], i64 1, !annotation [[META1]]
+// NEW-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[WIDE_PTR_PTR]], i64 8, !annotation [[META1]]
 // NEW-NEXT:    [[TMP11:%.*]] = icmp ule ptr [[TMP10]], [[WIDE_PTR_UB]], !annotation [[META1]]
 // NEW-NEXT:    br i1 [[TMP11]], label %[[CONT:.*]], label %[[TRAP:.*]], {{!prof ![0-9]+}}, !annotation [[META1]]
 // NEW:       [[TRAP]]:
@@ -1558,25 +1558,25 @@ struct Foo access_MemberIsAgg_member_bidi(struct MemberIsAgg* __indexable ptr, i
 // LEGACY-NEXT:    store i32 [[IDX]], ptr [[IDX_ADDR]], align 4
 // LEGACY-NEXT:    [[TMP0:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // LEGACY-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[TMP]], ptr align 8 [[PTR]], i64 24, i1 false)
-// LEGACY-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[TMP]], i32 0, i32 0
+// LEGACY-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP]], i64 0
 // LEGACY-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[TMP1]], align 8
 // LEGACY-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP0]] to i64
-// LEGACY-NEXT:    [[BOUND_PTR_ARITH:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[TMP2]], i64 [[IDXPROM]]
-// LEGACY-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// LEGACY-NEXT:    [[BOUND_PTR_ARITH:%.*]] = getelementptr [8 x i8], ptr [[TMP2]], i64 [[IDXPROM]]
+// LEGACY-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // LEGACY-NEXT:    store ptr [[BOUND_PTR_ARITH]], ptr [[TMP3]], align 8
-// LEGACY-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[TMP]], i32 0, i32 1
+// LEGACY-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP]], i64 8
 // LEGACY-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[TMP4]], align 8
-// LEGACY-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// LEGACY-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // LEGACY-NEXT:    store ptr [[TMP5]], ptr [[TMP6]], align 8
-// LEGACY-NEXT:    [[TMP7:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[TMP]], i32 0, i32 2
+// LEGACY-NEXT:    [[TMP7:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP]], i64 16
 // LEGACY-NEXT:    [[TMP8:%.*]] = load ptr, ptr [[TMP7]], align 8
-// LEGACY-NEXT:    [[TMP9:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// LEGACY-NEXT:    [[TMP9:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // LEGACY-NEXT:    store ptr [[TMP8]], ptr [[TMP9]], align 8
-// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // LEGACY-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
-// LEGACY-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// LEGACY-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // LEGACY-NEXT:    [[WIDE_PTR_UB:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR]], align 8
-// LEGACY-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// LEGACY-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // LEGACY-NEXT:    [[WIDE_PTR_LB:%.*]] = load ptr, ptr [[WIDE_PTR_LB_ADDR]], align 8
 // LEGACY-NEXT:    [[TMP10:%.*]] = icmp ult ptr [[WIDE_PTR_PTR]], [[WIDE_PTR_UB]], !annotation [[META2]]
 // LEGACY-NEXT:    br i1 [[TMP10]], label %[[CONT:.*]], label %[[TRAP:.*]], {{!prof ![0-9]+}}, !annotation [[META2]]
@@ -1609,19 +1609,19 @@ struct Foo access_Foo_bi_ptr_arith(struct Foo* __bidi_indexable ptr, int idx) {
 // NEW-NEXT:    store i32 [[IDX]], ptr [[IDX_ADDR]], align 4
 // NEW-NEXT:    [[TMP0:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // NEW-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[TMP]], ptr align 8 [[PTR]], i64 24, i1 false)
-// NEW-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[TMP]], i32 0, i32 0
+// NEW-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP]], i64 0
 // NEW-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[TMP1]], align 8
 // NEW-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP0]] to i64
-// NEW-NEXT:    [[BOUND_PTR_ARITH:%.*]] = getelementptr [[STRUCT_FOO:%.*]], ptr [[TMP2]], i64 [[IDXPROM]]
-// NEW-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[F]], i32 0, i32 0
+// NEW-NEXT:    [[BOUND_PTR_ARITH:%.*]] = getelementptr [8 x i8], ptr [[TMP2]], i64 [[IDXPROM]]
+// NEW-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[F]], i64 0
 // NEW-NEXT:    store ptr [[BOUND_PTR_ARITH]], ptr [[TMP3]], align 8
-// NEW-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[TMP]], i32 0, i32 1
+// NEW-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP]], i64 8
 // NEW-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[TMP4]], align 8
-// NEW-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[F]], i32 0, i32 1
+// NEW-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[F]], i64 8
 // NEW-NEXT:    store ptr [[TMP5]], ptr [[TMP6]], align 8
-// NEW-NEXT:    [[TMP7:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[TMP]], i32 0, i32 2
+// NEW-NEXT:    [[TMP7:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP]], i64 16
 // NEW-NEXT:    [[TMP8:%.*]] = load ptr, ptr [[TMP7]], align 8
-// NEW-NEXT:    [[TMP9:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[F]], i32 0, i32 2
+// NEW-NEXT:    [[TMP9:%.*]] = getelementptr inbounds nuw i8, ptr [[F]], i64 16
 // NEW-NEXT:    store ptr [[TMP8]], ptr [[TMP9]], align 8
 // NEW-NEXT:    ret void
 //
@@ -1636,19 +1636,19 @@ struct Foo access_Foo_bi_ptr_arith(struct Foo* __bidi_indexable ptr, int idx) {
 // LEGACY-NEXT:    store i32 [[IDX]], ptr [[IDX_ADDR]], align 4
 // LEGACY-NEXT:    [[TMP0:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // LEGACY-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[TMP]], ptr align 8 [[PTR]], i64 24, i1 false)
-// LEGACY-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[TMP]], i32 0, i32 0
+// LEGACY-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP]], i64 0
 // LEGACY-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[TMP1]], align 8
 // LEGACY-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP0]] to i64
-// LEGACY-NEXT:    [[BOUND_PTR_ARITH:%.*]] = getelementptr [[STRUCT_FOO:%.*]], ptr [[TMP2]], i64 [[IDXPROM]]
-// LEGACY-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[F]], i32 0, i32 0
+// LEGACY-NEXT:    [[BOUND_PTR_ARITH:%.*]] = getelementptr [8 x i8], ptr [[TMP2]], i64 [[IDXPROM]]
+// LEGACY-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[F]], i64 0
 // LEGACY-NEXT:    store ptr [[BOUND_PTR_ARITH]], ptr [[TMP3]], align 8
-// LEGACY-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[TMP]], i32 0, i32 1
+// LEGACY-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP]], i64 8
 // LEGACY-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[TMP4]], align 8
-// LEGACY-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[F]], i32 0, i32 1
+// LEGACY-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[F]], i64 8
 // LEGACY-NEXT:    store ptr [[TMP5]], ptr [[TMP6]], align 8
-// LEGACY-NEXT:    [[TMP7:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[TMP]], i32 0, i32 2
+// LEGACY-NEXT:    [[TMP7:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP]], i64 16
 // LEGACY-NEXT:    [[TMP8:%.*]] = load ptr, ptr [[TMP7]], align 8
-// LEGACY-NEXT:    [[TMP9:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[F]], i32 0, i32 2
+// LEGACY-NEXT:    [[TMP9:%.*]] = getelementptr inbounds nuw i8, ptr [[F]], i64 16
 // LEGACY-NEXT:    store ptr [[TMP8]], ptr [[TMP9]], align 8
 // LEGACY-NEXT:    ret void
 //
@@ -1668,27 +1668,27 @@ void compute_addr_with_subscript_Foo_bi(struct Foo* __bidi_indexable ptr, int id
 // NEW-NEXT:    store i32 [[IDX]], ptr [[IDX_ADDR]], align 4
 // NEW-NEXT:    [[TMP0:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // NEW-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[TMP]], ptr align 8 [[PTR]], i64 24, i1 false)
-// NEW-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[TMP]], i32 0, i32 0
+// NEW-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP]], i64 0
 // NEW-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[TMP1]], align 8
 // NEW-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP0]] to i64
-// NEW-NEXT:    [[BOUND_PTR_ARITH:%.*]] = getelementptr [[STRUCT_FOO:%.*]], ptr [[TMP2]], i64 [[IDXPROM]]
-// NEW-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// NEW-NEXT:    [[BOUND_PTR_ARITH:%.*]] = getelementptr [8 x i8], ptr [[TMP2]], i64 [[IDXPROM]]
+// NEW-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // NEW-NEXT:    store ptr [[BOUND_PTR_ARITH]], ptr [[TMP3]], align 8
-// NEW-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[TMP]], i32 0, i32 1
+// NEW-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP]], i64 8
 // NEW-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[TMP4]], align 8
-// NEW-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// NEW-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // NEW-NEXT:    store ptr [[TMP5]], ptr [[TMP6]], align 8
-// NEW-NEXT:    [[TMP7:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[TMP]], i32 0, i32 2
+// NEW-NEXT:    [[TMP7:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP]], i64 16
 // NEW-NEXT:    [[TMP8:%.*]] = load ptr, ptr [[TMP7]], align 8
-// NEW-NEXT:    [[TMP9:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// NEW-NEXT:    [[TMP9:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // NEW-NEXT:    store ptr [[TMP8]], ptr [[TMP9]], align 8
-// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// NEW-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // NEW-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
-// NEW-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// NEW-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // NEW-NEXT:    [[WIDE_PTR_UB:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR]], align 8
-// NEW-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// NEW-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // NEW-NEXT:    [[WIDE_PTR_LB:%.*]] = load ptr, ptr [[WIDE_PTR_LB_ADDR]], align 8
-// NEW-NEXT:    [[TMP10:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[WIDE_PTR_PTR]], i64 1, !annotation [[META1]]
+// NEW-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[WIDE_PTR_PTR]], i64 8, !annotation [[META1]]
 // NEW-NEXT:    [[TMP11:%.*]] = icmp ule ptr [[TMP10]], [[WIDE_PTR_UB]], !annotation [[META1]]
 // NEW-NEXT:    br i1 [[TMP11]], label %[[CONT:.*]], label %[[TRAP:.*]], {{!prof ![0-9]+}}, !annotation [[META1]]
 // NEW:       [[TRAP]]:
@@ -1707,12 +1707,12 @@ void compute_addr_with_subscript_Foo_bi(struct Foo* __bidi_indexable ptr, int id
 // NEW-NEXT:    call void @llvm.ubsantrap(i8 25) #[[ATTR3]], !annotation [[META3]]
 // NEW-NEXT:    unreachable, !annotation [[META3]]
 // NEW:       [[CONT4]]:
-// NEW-NEXT:    [[TMP14:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[WIDE_PTR_PTR]], i64 1
-// NEW-NEXT:    [[TMP15:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[F]], i32 0, i32 0
+// NEW-NEXT:    [[TMP14:%.*]] = getelementptr i8, ptr [[WIDE_PTR_PTR]], i64 8
+// NEW-NEXT:    [[TMP15:%.*]] = getelementptr inbounds nuw i8, ptr [[F]], i64 0
 // NEW-NEXT:    store ptr [[WIDE_PTR_PTR]], ptr [[TMP15]], align 8
-// NEW-NEXT:    [[TMP16:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[F]], i32 0, i32 1
+// NEW-NEXT:    [[TMP16:%.*]] = getelementptr inbounds nuw i8, ptr [[F]], i64 8
 // NEW-NEXT:    store ptr [[TMP14]], ptr [[TMP16]], align 8
-// NEW-NEXT:    [[TMP17:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[F]], i32 0, i32 2
+// NEW-NEXT:    [[TMP17:%.*]] = getelementptr inbounds nuw i8, ptr [[F]], i64 16
 // NEW-NEXT:    store ptr [[WIDE_PTR_PTR]], ptr [[TMP17]], align 8
 // NEW-NEXT:    ret void
 //
@@ -1728,25 +1728,25 @@ void compute_addr_with_subscript_Foo_bi(struct Foo* __bidi_indexable ptr, int id
 // LEGACY-NEXT:    store i32 [[IDX]], ptr [[IDX_ADDR]], align 4
 // LEGACY-NEXT:    [[TMP0:%.*]] = load i32, ptr [[IDX_ADDR]], align 4
 // LEGACY-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[TMP]], ptr align 8 [[PTR]], i64 24, i1 false)
-// LEGACY-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[TMP]], i32 0, i32 0
+// LEGACY-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP]], i64 0
 // LEGACY-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[TMP1]], align 8
 // LEGACY-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP0]] to i64
-// LEGACY-NEXT:    [[BOUND_PTR_ARITH:%.*]] = getelementptr [[STRUCT_FOO:%.*]], ptr [[TMP2]], i64 [[IDXPROM]]
-// LEGACY-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// LEGACY-NEXT:    [[BOUND_PTR_ARITH:%.*]] = getelementptr [8 x i8], ptr [[TMP2]], i64 [[IDXPROM]]
+// LEGACY-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // LEGACY-NEXT:    store ptr [[BOUND_PTR_ARITH]], ptr [[TMP3]], align 8
-// LEGACY-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[TMP]], i32 0, i32 1
+// LEGACY-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP]], i64 8
 // LEGACY-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[TMP4]], align 8
-// LEGACY-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// LEGACY-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // LEGACY-NEXT:    store ptr [[TMP5]], ptr [[TMP6]], align 8
-// LEGACY-NEXT:    [[TMP7:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[TMP]], i32 0, i32 2
+// LEGACY-NEXT:    [[TMP7:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP]], i64 16
 // LEGACY-NEXT:    [[TMP8:%.*]] = load ptr, ptr [[TMP7]], align 8
-// LEGACY-NEXT:    [[TMP9:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// LEGACY-NEXT:    [[TMP9:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // LEGACY-NEXT:    store ptr [[TMP8]], ptr [[TMP9]], align 8
-// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// LEGACY-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // LEGACY-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
-// LEGACY-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// LEGACY-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // LEGACY-NEXT:    [[WIDE_PTR_UB:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR]], align 8
-// LEGACY-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP]], i32 0, i32 2
+// LEGACY-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 16
 // LEGACY-NEXT:    [[WIDE_PTR_LB:%.*]] = load ptr, ptr [[WIDE_PTR_LB_ADDR]], align 8
 // LEGACY-NEXT:    [[TMP10:%.*]] = icmp ult ptr [[WIDE_PTR_PTR]], [[WIDE_PTR_UB]], !annotation [[META2]]
 // LEGACY-NEXT:    br i1 [[TMP10]], label %[[CONT:.*]], label %[[TRAP:.*]], {{!prof ![0-9]+}}, !annotation [[META2]]
@@ -1760,12 +1760,12 @@ void compute_addr_with_subscript_Foo_bi(struct Foo* __bidi_indexable ptr, int id
 // LEGACY-NEXT:    call void @llvm.ubsantrap(i8 25) #[[ATTR3]], !annotation [[META4]]
 // LEGACY-NEXT:    unreachable, !annotation [[META4]]
 // LEGACY:       [[CONT2]]:
-// LEGACY-NEXT:    [[TMP12:%.*]] = getelementptr [[STRUCT_FOO]], ptr [[WIDE_PTR_PTR]], i64 1
-// LEGACY-NEXT:    [[TMP13:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[F]], i32 0, i32 0
+// LEGACY-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[WIDE_PTR_PTR]], i64 8
+// LEGACY-NEXT:    [[TMP13:%.*]] = getelementptr inbounds nuw i8, ptr [[F]], i64 0
 // LEGACY-NEXT:    store ptr [[WIDE_PTR_PTR]], ptr [[TMP13]], align 8
-// LEGACY-NEXT:    [[TMP14:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[F]], i32 0, i32 1
+// LEGACY-NEXT:    [[TMP14:%.*]] = getelementptr inbounds nuw i8, ptr [[F]], i64 8
 // LEGACY-NEXT:    store ptr [[TMP12]], ptr [[TMP14]], align 8
-// LEGACY-NEXT:    [[TMP15:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[F]], i32 0, i32 2
+// LEGACY-NEXT:    [[TMP15:%.*]] = getelementptr inbounds nuw i8, ptr [[F]], i64 16
 // LEGACY-NEXT:    store ptr [[WIDE_PTR_PTR]], ptr [[TMP15]], align 8
 // LEGACY-NEXT:    ret void
 //

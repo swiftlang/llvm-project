@@ -10,16 +10,16 @@
 // CHECK-NEXT:    [[PTR:%.*]] = alloca %"__bounds_safety::wide_ptr.indexable", align 8
 // CHECK-NEXT:    [[AGG_TEMP:%.*]] = alloca %"__bounds_safety::wide_ptr.indexable", align 8
 // CHECK-NEXT:    [[TERMINATED_BY_CUR:%.*]] = alloca ptr, align 8
-// CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw { ptr, ptr }, ptr [[PTR]], i32 0, i32 0
+// CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[PTR]], i64 0
 // CHECK-NEXT:    store ptr [[PTR_COERCE0]], ptr [[TMP0]], align 8
-// CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { ptr, ptr }, ptr [[PTR]], i32 0, i32 1
+// CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[PTR]], i64 8
 // CHECK-NEXT:    store ptr [[PTR_COERCE1]], ptr [[TMP1]], align 8
 // CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[AGG_TEMP]], ptr align 8 [[PTR]], i64 16, i1 false)
-// CHECK-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// CHECK-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // CHECK-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
-// CHECK-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// CHECK-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // CHECK-NEXT:    [[WIDE_PTR_UB:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR]], align 8
-// CHECK-NEXT:    [[TMP2:%.*]] = getelementptr i32, ptr [[WIDE_PTR_PTR]], i64 1, {{!annotation ![0-9]+}}
+// CHECK-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[WIDE_PTR_PTR]], i64 4, {{!annotation ![0-9]+}}
 // CHECK-NEXT:    [[TMP3:%.*]] = icmp ule ptr [[TMP2]], [[WIDE_PTR_UB]], {{!annotation ![0-9]+}}
 // CHECK-NEXT:    br i1 [[TMP3]], label %[[CONT:.*]], label %[[TRAP:.*]], {{!prof ![0-9]+}}, {{!annotation ![0-9]+}}
 // CHECK:       [[TRAP]]:
@@ -36,7 +36,7 @@
 // CHECK-NEXT:    br label %[[TERMINATED_BY_LOOP_COND:.*]]
 // CHECK:       [[TERMINATED_BY_LOOP_COND]]:
 // CHECK-NEXT:    [[TERMINATED_BY_CUR3:%.*]] = load ptr, ptr [[TERMINATED_BY_CUR]], align 8, {{!annotation ![0-9]+}}
-// CHECK-NEXT:    [[TERMINATED_BY_ONE_PAST_CUR:%.*]] = getelementptr inbounds i32, ptr [[TERMINATED_BY_CUR3]], i64 1, {{!annotation ![0-9]+}}
+// CHECK-NEXT:    [[TERMINATED_BY_ONE_PAST_CUR:%.*]] = getelementptr inbounds i8, ptr [[TERMINATED_BY_CUR3]], i64 4, {{!annotation ![0-9]+}}
 // CHECK-NEXT:    [[TERMINATED_BY_CHECK_ACCESS:%.*]] = icmp ule ptr [[TERMINATED_BY_ONE_PAST_CUR]], [[WIDE_PTR_UB]], {{!annotation ![0-9]+}}
 // CHECK-NEXT:    br i1 [[TERMINATED_BY_CHECK_ACCESS]], label %[[CONT5:.*]], label %[[TRAP4:.*]], {{!prof ![0-9]+}}, {{!annotation ![0-9]+}}
 // CHECK:       [[TRAP4]]:
@@ -63,11 +63,11 @@ int *__null_terminated indexable(int *__indexable ptr) {
 // CHECK-NEXT:    [[AGG_TEMP1:%.*]] = alloca %"__bounds_safety::wide_ptr.bidi_indexable", align 8
 // CHECK-NEXT:    [[TERMINATED_BY_CUR:%.*]] = alloca ptr, align 8
 // CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[AGG_TEMP1]], ptr align 8 [[PTR]], i64 24, i1 false)
-// CHECK-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP1]], i32 0, i32 0
+// CHECK-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP1]], i64 0
 // CHECK-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
-// CHECK-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP1]], i32 0, i32 1
+// CHECK-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP1]], i64 8
 // CHECK-NEXT:    [[WIDE_PTR_UB:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR]], align 8
-// CHECK-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.bidi_indexable", ptr [[AGG_TEMP1]], i32 0, i32 2, {{!annotation ![0-9]+}}
+// CHECK-NEXT:    [[WIDE_PTR_LB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP1]], i64 16, {{!annotation ![0-9]+}}
 // CHECK-NEXT:    [[WIDE_PTR_LB:%.*]] = load ptr, ptr [[WIDE_PTR_LB_ADDR]], align 8, {{!annotation ![0-9]+}}
 // CHECK-NEXT:    [[TMP0:%.*]] = icmp uge ptr [[WIDE_PTR_PTR]], [[WIDE_PTR_LB]], {{!annotation ![0-9]+}}
 // CHECK-NEXT:    br i1 [[TMP0]], label %[[CONT:.*]], label %[[TRAP:.*]], {{!prof ![0-9]+}}, {{!annotation ![0-9]+}}
@@ -75,15 +75,15 @@ int *__null_terminated indexable(int *__indexable ptr) {
 // CHECK-NEXT:    call void @llvm.ubsantrap(i8 25) #[[ATTR3]], {{!annotation ![0-9]+}}
 // CHECK-NEXT:    unreachable, {{!annotation ![0-9]+}}
 // CHECK:       [[CONT]]:
-// CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // CHECK-NEXT:    store ptr [[WIDE_PTR_PTR]], ptr [[TMP1]], align 8
-// CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // CHECK-NEXT:    store ptr [[WIDE_PTR_UB]], ptr [[TMP2]], align 8
-// CHECK-NEXT:    [[WIDE_PTR_PTR_ADDR2:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.indexable", ptr [[AGG_TEMP]], i32 0, i32 0
+// CHECK-NEXT:    [[WIDE_PTR_PTR_ADDR2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // CHECK-NEXT:    [[WIDE_PTR_PTR3:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR2]], align 8
-// CHECK-NEXT:    [[WIDE_PTR_UB_ADDR4:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.indexable", ptr [[AGG_TEMP]], i32 0, i32 1
+// CHECK-NEXT:    [[WIDE_PTR_UB_ADDR4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // CHECK-NEXT:    [[WIDE_PTR_UB5:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR4]], align 8
-// CHECK-NEXT:    [[TMP3:%.*]] = getelementptr i32, ptr [[WIDE_PTR_PTR3]], i64 1, {{!annotation ![0-9]+}}
+// CHECK-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[WIDE_PTR_PTR3]], i64 4, {{!annotation ![0-9]+}}
 // CHECK-NEXT:    [[TMP4:%.*]] = icmp ule ptr [[TMP3]], [[WIDE_PTR_UB5]], {{!annotation ![0-9]+}}
 // CHECK-NEXT:    br i1 [[TMP4]], label %[[CONT7:.*]], label %[[TRAP6:.*]], {{!prof ![0-9]+}}, {{!annotation ![0-9]+}}
 // CHECK:       [[TRAP6]]:
@@ -100,7 +100,7 @@ int *__null_terminated indexable(int *__indexable ptr) {
 // CHECK-NEXT:    br label %[[TERMINATED_BY_LOOP_COND:.*]]
 // CHECK:       [[TERMINATED_BY_LOOP_COND]]:
 // CHECK-NEXT:    [[TERMINATED_BY_CUR10:%.*]] = load ptr, ptr [[TERMINATED_BY_CUR]], align 8, {{!annotation ![0-9]+}}
-// CHECK-NEXT:    [[TERMINATED_BY_ONE_PAST_CUR:%.*]] = getelementptr inbounds i32, ptr [[TERMINATED_BY_CUR10]], i64 1, {{!annotation ![0-9]+}}
+// CHECK-NEXT:    [[TERMINATED_BY_ONE_PAST_CUR:%.*]] = getelementptr inbounds i8, ptr [[TERMINATED_BY_CUR10]], i64 4, {{!annotation ![0-9]+}}
 // CHECK-NEXT:    [[TERMINATED_BY_CHECK_ACCESS:%.*]] = icmp ule ptr [[TERMINATED_BY_ONE_PAST_CUR]], [[WIDE_PTR_UB5]], {{!annotation ![0-9]+}}
 // CHECK-NEXT:    br i1 [[TERMINATED_BY_CHECK_ACCESS]], label %[[CONT12:.*]], label %[[TRAP11:.*]], {{!prof ![0-9]+}}, {{!annotation ![0-9]+}}
 // CHECK:       [[TRAP11]]:
@@ -126,16 +126,16 @@ int *__null_terminated bidi_indexable(int *__bidi_indexable ptr) {
 // CHECK-NEXT:    [[PTR:%.*]] = alloca %"__bounds_safety::wide_ptr.indexable.0", align 8
 // CHECK-NEXT:    [[AGG_TEMP:%.*]] = alloca %"__bounds_safety::wide_ptr.indexable.0", align 8
 // CHECK-NEXT:    [[TERMINATED_BY_CUR:%.*]] = alloca ptr, align 8
-// CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw { ptr, ptr }, ptr [[PTR]], i32 0, i32 0
+// CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[PTR]], i64 0
 // CHECK-NEXT:    store ptr [[PTR_COERCE0]], ptr [[TMP0]], align 8
-// CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { ptr, ptr }, ptr [[PTR]], i32 0, i32 1
+// CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[PTR]], i64 8
 // CHECK-NEXT:    store ptr [[PTR_COERCE1]], ptr [[TMP1]], align 8
 // CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[AGG_TEMP]], ptr align 8 [[PTR]], i64 16, i1 false)
-// CHECK-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.indexable.0", ptr [[AGG_TEMP]], i32 0, i32 0
+// CHECK-NEXT:    [[WIDE_PTR_PTR_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 0
 // CHECK-NEXT:    [[WIDE_PTR_PTR:%.*]] = load ptr, ptr [[WIDE_PTR_PTR_ADDR]], align 8
-// CHECK-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.indexable.0", ptr [[AGG_TEMP]], i32 0, i32 1
+// CHECK-NEXT:    [[WIDE_PTR_UB_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TEMP]], i64 8
 // CHECK-NEXT:    [[WIDE_PTR_UB:%.*]] = load ptr, ptr [[WIDE_PTR_UB_ADDR]], align 8
-// CHECK-NEXT:    [[TMP2:%.*]] = getelementptr ptr, ptr [[WIDE_PTR_PTR]], i64 1, {{!annotation ![0-9]+}}
+// CHECK-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[WIDE_PTR_PTR]], i64 8, {{!annotation ![0-9]+}}
 // CHECK-NEXT:    [[TMP3:%.*]] = icmp ule ptr [[TMP2]], [[WIDE_PTR_UB]], {{!annotation ![0-9]+}}
 // CHECK-NEXT:    br i1 [[TMP3]], label %[[CONT:.*]], label %[[TRAP:.*]], {{!prof ![0-9]+}}, {{!annotation ![0-9]+}}
 // CHECK:       [[TRAP]]:
@@ -152,7 +152,7 @@ int *__null_terminated bidi_indexable(int *__bidi_indexable ptr) {
 // CHECK-NEXT:    br label %[[TERMINATED_BY_LOOP_COND:.*]]
 // CHECK:       [[TERMINATED_BY_LOOP_COND]]:
 // CHECK-NEXT:    [[TERMINATED_BY_CUR3:%.*]] = load ptr, ptr [[TERMINATED_BY_CUR]], align 8, {{!annotation ![0-9]+}}
-// CHECK-NEXT:    [[TERMINATED_BY_ONE_PAST_CUR:%.*]] = getelementptr inbounds ptr, ptr [[TERMINATED_BY_CUR3]], i64 1, {{!annotation ![0-9]+}}
+// CHECK-NEXT:    [[TERMINATED_BY_ONE_PAST_CUR:%.*]] = getelementptr inbounds i8, ptr [[TERMINATED_BY_CUR3]], i64 8, {{!annotation ![0-9]+}}
 // CHECK-NEXT:    [[TERMINATED_BY_CHECK_ACCESS:%.*]] = icmp ule ptr [[TERMINATED_BY_ONE_PAST_CUR]], [[WIDE_PTR_UB]], {{!annotation ![0-9]+}}
 // CHECK-NEXT:    br i1 [[TERMINATED_BY_CHECK_ACCESS]], label %[[CONT5:.*]], label %[[TRAP4:.*]], {{!prof ![0-9]+}}, {{!annotation ![0-9]+}}
 // CHECK:       [[TRAP4]]:

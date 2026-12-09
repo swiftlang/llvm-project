@@ -17,7 +17,7 @@
 // CHECK-NEXT:    br label %[[TERMINATED_BY_LOOP_COND:.*]]
 // CHECK:       [[TERMINATED_BY_LOOP_COND]]:
 // CHECK-NEXT:    [[TERMINATED_BY_LEN1:%.*]] = load i64, ptr [[TERMINATED_BY_LEN]], align 8
-// CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i32, ptr [[TMP0]], i64 [[TERMINATED_BY_LEN1]]
+// CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP0]], i64 [[TERMINATED_BY_LEN1]]
 // CHECK-NEXT:    [[TERMINATED_BY_ELEM:%.*]] = load i32, ptr [[TMP1]], align 4
 // CHECK-NEXT:    [[TERMINTED_BY_CHECK_TERMINATOR:%.*]] = icmp eq i32 [[TERMINATED_BY_ELEM]], 0
 // CHECK-NEXT:    br i1 [[TERMINTED_BY_CHECK_TERMINATOR]], label %[[TERMINATED_BY_LOOP_END:.*]], label %[[TERMINATED_BY_LOOP_CONT:.*]]
@@ -27,10 +27,10 @@
 // CHECK-NEXT:    br label %[[TERMINATED_BY_LOOP_COND]]
 // CHECK:       [[TERMINATED_BY_LOOP_END]]:
 // CHECK-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TERMINATED_BY_LEN]], align 8
-// CHECK-NEXT:    [[TERMINATED_BY_UPPER:%.*]] = getelementptr inbounds i32, ptr [[TMP0]], i64 [[TMP2]]
-// CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.indexable", ptr [[RETVAL]], i32 0, i32 0
+// CHECK-NEXT:    [[TERMINATED_BY_UPPER:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP0]], i64 [[TMP2]]
+// CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
 // CHECK-NEXT:    store ptr [[TMP0]], ptr [[TMP3]], align 8
-// CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.indexable", ptr [[RETVAL]], i32 0, i32 1
+// CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 8
 // CHECK-NEXT:    store ptr [[TERMINATED_BY_UPPER]], ptr [[TMP4]], align 8
 // CHECK-NEXT:    [[TMP5:%.*]] = load { ptr, ptr }, ptr [[RETVAL]], align 8
 // CHECK-NEXT:    ret { ptr, ptr } [[TMP5]]
@@ -51,7 +51,7 @@ int *__indexable safe(int *__null_terminated p) {
 // CHECK-NEXT:    br label %[[TERMINATED_BY_LOOP_COND:.*]]
 // CHECK:       [[TERMINATED_BY_LOOP_COND]]:
 // CHECK-NEXT:    [[TERMINATED_BY_LEN1:%.*]] = load i64, ptr [[TERMINATED_BY_LEN]], align 8
-// CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i32, ptr [[TMP0]], i64 [[TERMINATED_BY_LEN1]]
+// CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP0]], i64 [[TERMINATED_BY_LEN1]]
 // CHECK-NEXT:    [[TERMINATED_BY_ELEM:%.*]] = load i32, ptr [[TMP1]], align 4
 // CHECK-NEXT:    [[TERMINTED_BY_CHECK_TERMINATOR:%.*]] = icmp eq i32 [[TERMINATED_BY_ELEM]], 0
 // CHECK-NEXT:    br i1 [[TERMINTED_BY_CHECK_TERMINATOR]], label %[[TERMINATED_BY_LOOP_END:.*]], label %[[TERMINATED_BY_LOOP_CONT:.*]]
@@ -62,10 +62,10 @@ int *__indexable safe(int *__null_terminated p) {
 // CHECK:       [[TERMINATED_BY_LOOP_END]]:
 // CHECK-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TERMINATED_BY_LEN]], align 8
 // CHECK-NEXT:    [[TMP3:%.*]] = add i64 [[TMP2]], 1
-// CHECK-NEXT:    [[TERMINATED_BY_UPPER:%.*]] = getelementptr inbounds i32, ptr [[TMP0]], i64 [[TMP3]]
-// CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.indexable", ptr [[RETVAL]], i32 0, i32 0
+// CHECK-NEXT:    [[TERMINATED_BY_UPPER:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP0]], i64 [[TMP3]]
+// CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
 // CHECK-NEXT:    store ptr [[TMP0]], ptr [[TMP4]], align 8
-// CHECK-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.indexable", ptr [[RETVAL]], i32 0, i32 1
+// CHECK-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 8
 // CHECK-NEXT:    store ptr [[TERMINATED_BY_UPPER]], ptr [[TMP5]], align 8
 // CHECK-NEXT:    [[TMP6:%.*]] = load { ptr, ptr }, ptr [[RETVAL]], align 8
 // CHECK-NEXT:    ret { ptr, ptr } [[TMP6]]
@@ -86,7 +86,7 @@ int *__indexable unsafe(int *__null_terminated p) {
 // CHECK-NEXT:    br label %[[TERMINATED_BY_LOOP_COND:.*]]
 // CHECK:       [[TERMINATED_BY_LOOP_COND]]:
 // CHECK-NEXT:    [[TERMINATED_BY_LEN1:%.*]] = load i64, ptr [[TERMINATED_BY_LEN]], align 8
-// CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds ptr, ptr [[TMP0]], i64 [[TERMINATED_BY_LEN1]]
+// CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [8 x i8], ptr [[TMP0]], i64 [[TERMINATED_BY_LEN1]]
 // CHECK-NEXT:    [[TERMINATED_BY_ELEM:%.*]] = load ptr, ptr [[TMP1]], align 8
 // CHECK-NEXT:    [[TERMINTED_BY_CHECK_TERMINATOR:%.*]] = icmp eq ptr [[TERMINATED_BY_ELEM]], inttoptr (i64 -1 to ptr)
 // CHECK-NEXT:    br i1 [[TERMINTED_BY_CHECK_TERMINATOR]], label %[[TERMINATED_BY_LOOP_END:.*]], label %[[TERMINATED_BY_LOOP_CONT:.*]]
@@ -96,10 +96,10 @@ int *__indexable unsafe(int *__null_terminated p) {
 // CHECK-NEXT:    br label %[[TERMINATED_BY_LOOP_COND]]
 // CHECK:       [[TERMINATED_BY_LOOP_END]]:
 // CHECK-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TERMINATED_BY_LEN]], align 8
-// CHECK-NEXT:    [[TERMINATED_BY_UPPER:%.*]] = getelementptr inbounds ptr, ptr [[TMP0]], i64 [[TMP2]]
-// CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.indexable.0", ptr [[RETVAL]], i32 0, i32 0
+// CHECK-NEXT:    [[TERMINATED_BY_UPPER:%.*]] = getelementptr inbounds [8 x i8], ptr [[TMP0]], i64 [[TMP2]]
+// CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
 // CHECK-NEXT:    store ptr [[TMP0]], ptr [[TMP3]], align 8
-// CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.indexable.0", ptr [[RETVAL]], i32 0, i32 1
+// CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 8
 // CHECK-NEXT:    store ptr [[TERMINATED_BY_UPPER]], ptr [[TMP4]], align 8
 // CHECK-NEXT:    [[TMP5:%.*]] = load { ptr, ptr }, ptr [[RETVAL]], align 8
 // CHECK-NEXT:    ret { ptr, ptr } [[TMP5]]

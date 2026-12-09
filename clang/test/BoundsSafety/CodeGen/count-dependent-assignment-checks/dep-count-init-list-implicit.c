@@ -22,11 +22,11 @@ struct S {
 // CHECK-O0-NEXT:    call void @llvm.ubsantrap(i8 25) #[[ATTR3:[0-9]+]], {{!annotation ![0-9]+}}
 // CHECK-O0-NEXT:    unreachable, {{!annotation ![0-9]+}}
 // CHECK-O0:       [[CONT]]:
-// CHECK-O0-NEXT:    [[LEN:%.*]] = getelementptr inbounds nuw [[STRUCT_S]], ptr [[S]], i32 0, i32 0
+// CHECK-O0-NEXT:    [[LEN:%.*]] = getelementptr inbounds nuw i8, ptr [[S]], i64 0
 // CHECK-O0-NEXT:    store i32 [[TMP0]], ptr [[LEN]], align 8
 // CHECK-O0-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[S]], i64 4
 // CHECK-O0-NEXT:    call void @llvm.memset.p0.i64(ptr align 4 [[TMP1]], i8 0, i64 4, i1 false)
-// CHECK-O0-NEXT:    [[PTR:%.*]] = getelementptr inbounds nuw [[STRUCT_S]], ptr [[S]], i32 0, i32 1
+// CHECK-O0-NEXT:    [[PTR:%.*]] = getelementptr inbounds nuw i8, ptr [[S]], i64 8
 // CHECK-O0-NEXT:    store ptr null, ptr [[PTR]], align 8
 // CHECK-O0-NEXT:    ret void
 //

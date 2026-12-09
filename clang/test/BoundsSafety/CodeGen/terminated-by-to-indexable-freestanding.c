@@ -30,9 +30,9 @@
 // CHECK:       [[TERMINATED_BY_LOOP_END]]:
 // CHECK-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TERMINATED_BY_LEN]], align 8
 // CHECK-NEXT:    [[TERMINATED_BY_UPPER:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i64 [[TMP2]]
-// CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.indexable", ptr [[RETVAL]], i32 0, i32 0
+// CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
 // CHECK-NEXT:    store ptr [[TMP0]], ptr [[TMP3]], align 8
-// CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.indexable", ptr [[RETVAL]], i32 0, i32 1
+// CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 8
 // CHECK-NEXT:    store ptr [[TERMINATED_BY_UPPER]], ptr [[TMP4]], align 8
 // CHECK-NEXT:    [[TMP5:%.*]] = load { ptr, ptr }, ptr [[RETVAL]], align 8
 // CHECK-NEXT:    ret { ptr, ptr } [[TMP5]]
@@ -65,9 +65,9 @@ const char *__indexable safe(const char *__null_terminated p) {
 // CHECK-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TERMINATED_BY_LEN]], align 8
 // CHECK-NEXT:    [[TMP3:%.*]] = add i64 [[TMP2]], 1
 // CHECK-NEXT:    [[TERMINATED_BY_UPPER:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i64 [[TMP3]]
-// CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.indexable", ptr [[RETVAL]], i32 0, i32 0
+// CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
 // CHECK-NEXT:    store ptr [[TMP0]], ptr [[TMP4]], align 8
-// CHECK-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw %"__bounds_safety::wide_ptr.indexable", ptr [[RETVAL]], i32 0, i32 1
+// CHECK-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 8
 // CHECK-NEXT:    store ptr [[TERMINATED_BY_UPPER]], ptr [[TMP5]], align 8
 // CHECK-NEXT:    [[TMP6:%.*]] = load { ptr, ptr }, ptr [[RETVAL]], align 8
 // CHECK-NEXT:    ret { ptr, ptr } [[TMP6]]
