@@ -15,11 +15,11 @@
 
 #include <sstream>
 
-#include "DWARFDebugInfo.h"
+#include "Plugins/SymbolFile/DWARF/DWARFDebugInfo.h"
 #include "DWARFASTParserSwift.h"
 
-#include "DWARFDIE.h"
-#include "SymbolFileDWARFDebugMap.h"
+#include "Plugins/SymbolFile/DWARF/DWARFDIE.h"
+#include "Plugins/SymbolFile/DWARF/SymbolFileDWARFDebugMap.h"
 
 #include "Plugins/TypeSystem/Swift/TypeSystemSwiftTypeRef.h"
 #include "swift/Demangling/ManglingFlavor.h"
