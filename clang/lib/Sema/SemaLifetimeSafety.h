@@ -65,8 +65,10 @@ inline bool ShouldCheckLifetimeboundViolations(Sema &S, const Decl *D) {
 }
 
 inline bool ShouldCheckCaptureByViolations(Sema &S, const Decl *D) {
-  return !S.getDiagnostics().isIgnored(
-      diag::warn_lifetime_safety_capture_by_violation, D->getBeginLoc());
+  // Don't enable this via -Weverything - see rdar://194779807.
+  return IsDiagEnabledExcludingWeverything(
+      S.getDiagnostics(), diag::warn_lifetime_safety_capture_by_violation,
+      D->getBeginLoc());
 }
 
 inline bool ShouldCheckMisplacedLifetimebound(Sema &S, const Decl *D) {
@@ -497,6 +499,13 @@ public:
     assert((CapturingParam || CapturerIdx == LifetimeCaptureByAttr::This ||
             CapturerIdx == LifetimeCaptureByAttr::Global) &&
            "only this, global and parameter capturers are verified");
+
+    // Don't enable this via -Weverything - see rdar://194779807.
+    if (!IsDiagEnabledExcludingWeverything(
+            diag::warn_lifetime_safety_capture_by_violation,
+            Attr->getLocation()))
+      return;
+
     // The capturer kinds of warn_lifetime_safety_capture_by_violation.
     enum CapturerKind { CapturedByThis, CapturedByGlobal, CapturedByParam };
     CapturerKind Kind = CapturedByThis;
