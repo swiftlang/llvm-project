@@ -698,6 +698,11 @@ public:
 
   void reportNoescapeViolation(const ParmVarDecl *ParmWithNoescape,
                                const CXXMethodDecl *EscapeMethod) override {
+    // Don't enable this via -Weverything - see rdar://194781300.
+    if (!IsDiagEnabledExcludingWeverything(
+            diag::warn_lifetime_safety_noescape_escapes,
+            ParmWithNoescape->getBeginLoc()))
+      return;
     S.Diag(ParmWithNoescape->getBeginLoc(),
            diag::warn_lifetime_safety_noescape_escapes)
         << ParmWithNoescape->getSourceRange();
