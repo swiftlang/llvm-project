@@ -38,13 +38,7 @@
 #include "lldb/lldb-private.h"
 #include "lldb/lldb-types.h"
 
-class PDBASTParser;
-
 namespace lldb_private {
-
-namespace npdb {
-  class PdbAstBuilder;
-} // namespace npdb
 
 /// Interface for representing a type system.
 ///
@@ -126,8 +120,6 @@ public:
   }
   /// \}
 
-  virtual PDBASTParser *GetPDBParser() { return nullptr; }
-  virtual npdb::PdbAstBuilder *GetNativePDBParser() { return nullptr; }
 
   // CompilerDecl functions
   virtual std::string DeclGetName(void *opaque_decl) = 0;
