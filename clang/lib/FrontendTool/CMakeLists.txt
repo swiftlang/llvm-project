@@ -18,14 +18,9 @@ set(link_libs
   clangRewriteFrontend
   )
 
-set(deps)
-
+set(cir_link_libs)
 if(CLANG_ENABLE_CIR)
-  list(APPEND deps
-    MLIRCIRPassIncGen
-    mlir-headers
-    )
-  list(APPEND link_libs
+  set(cir_link_libs
     clangCIRFrontendAction
     clangCIRLoweringDirectToLLVM
     MLIRCIRTransforms
@@ -48,13 +43,14 @@ add_clang_library(clangFrontendTool
 
   DEPENDS
   ClangDriverOptions
-  ${deps}
 
   LINK_LIBS
   ${link_libs}
   )
 
 if(CLANG_ENABLE_CIR)
+  # Linked here so that LINK_LIBS keeps one visibility for LLVM components.
+  target_link_libraries(clangFrontendTool PRIVATE ${cir_link_libs})
   target_include_directories(clangFrontendTool PRIVATE ${LLVM_MAIN_SRC_DIR}/../mlir/include)
   target_include_directories(clangFrontendTool PRIVATE ${LLVM_BINARY_DIR}/tools/mlir/include)
 endif()
