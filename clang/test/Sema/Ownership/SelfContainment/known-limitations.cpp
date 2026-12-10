@@ -40,20 +40,3 @@ struct OwnsAnnotatedSelfContained {
   ~OwnsAnnotatedSelfContained() { derefSC(m_ptr); }
   AnnotatedSelfContained *m_ptr; // expected-note {{holds unmanaged raw-pointer field 'm_ptr'}}
 };
-
-// The elements of a parameter pack are ignored.
-// expected-warning@+2 {{type 'Tuple<int *>' was inferred as 'self-contained'}} FIXME: should be a view.
-template <class... Ts>
-struct SWIFT_SELF_CONTAINED_IF(Ts) Tuple {
-  unsigned size;
-};
-Tuple<int *> tuple;
-
-// A failing field contradicts SWIFT_SELF_CONTAINED_IF, even if it only fails
-// through the element, but the annotation is never checked.
-// expected-warning@+2 {{type 'BadField<int>' was inferred as 'view'}} FIXME: should also be an annotation mismatch.
-template <class T>
-struct SWIFT_SELF_CONTAINED_IF(T) BadField {
-  int *raw; // expected-note {{holds unmanaged raw-pointer field 'raw'}}
-};
-BadField<int> bad_field;

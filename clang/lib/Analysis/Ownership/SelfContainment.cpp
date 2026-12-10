@@ -17,11 +17,13 @@
 #include "clang/AST/DeclTemplate.h"
 #include "clang/AST/DynamicRecursiveASTVisitor.h"
 #include "clang/AST/Type.h"
+#include "clang/AST/TypeOrdering.h"
 #include "clang/Basic/DiagnosticSema.h"
 #include "clang/Basic/DiagnosticUtils.h"
 #include "clang/Basic/LLVM.h"
 #include "clang/Basic/SourceLocation.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/DenseMapInfoVariant.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/GraphTraits.h"
 #include "llvm/ADT/SCCIterator.h"
@@ -116,11 +118,17 @@ static std::optional<Result> getOwnershipAnnotation(const RecordDecl *R) {
 /// `SWIFT_SELF_CONTAINED_IF(T1, T2, ...)`, which expands to
 /// `swift_attr("escapable_if:T1, T2, ...")`.
 /// Returns the named parameters as written, comma-split and trimmed.
-/// Empty when \p D has no conditional annotation.
+/// Empty when \p D has no conditional annotation, or it names nothing.
 static SmallVector<StringRef>
 conditionalSelfContainedParams(const RecordDecl *D) {
   auto Trim = [](StringRef Part) { return Part.trim(); };
   auto NotEmpty = std::not_fn(&StringRef::empty);
+
+  // An implicit specialization only gets the attributes of its template once
+  // it's instantiated, but they are already known before that.
+  if (const CXXRecordDecl *Pattern = getImplicitSpecializationPattern(D);
+      Pattern && !D->getDefinition())
+    D = Pattern->getMostRecentDecl();
 
   SmallVector<StringRef> Names;
   for (const auto *A : D->specific_attrs<SwiftAttrAttr>()) {
@@ -197,6 +205,11 @@ private:
 void SelfContainedIfReporter::report(const RecordDecl *RD, unsigned DiagID,
                                      StringRef Name,
                                      std::optional<unsigned> Select) {
+  // An uninstantiated specialization doesn't know where its attribute is
+  // written, so only definitions report.
+  if (!RD->isThisDeclarationADefinition())
+    return;
+
   const RecordDecl *Written = RD;
   if (const auto *Class = dyn_cast<CXXRecordDecl>(RD)) {
     if (const CXXRecordDecl *Pattern = Class->getTemplateInstantiationPattern())
@@ -215,36 +228,55 @@ void SelfContainedIfReporter::report(const RecordDecl *RD, unsigned DiagID,
     Diag << *Select;
 }
 
+using SelfContainedIfArgs =
+    SmallVector<std::pair<const TemplateTypeParmDecl *, QualType>, 2>;
+
 /// The type arguments that the conditional annotation of \p RD resolves to,
 /// each paired with the parameter that named it.
-/// Names that match no type parameter are reported, and dropped like the ones
-/// bound to a non-type argument.
-static SmallVector<std::pair<const TemplateTypeParmDecl *, QualType>, 2>
+/// A parameter pack resolves to each of its elements.
+/// Names that match no type parameter are reported to \p Reporter if given,
+/// and dropped.
+/// No arguments if no name resolves, as then it makes no claim.
+static std::optional<SelfContainedIfArgs>
 resolveSelfContainedIfArgs(const RecordDecl *RD, ArrayRef<StringRef> Names,
-                           SelfContainedIfReporter &Reporter) {
-  SmallVector<std::pair<const TemplateTypeParmDecl *, QualType>, 2> Args;
+                           SelfContainedIfReporter *Reporter) {
   if (Names.empty()) {
-    if (hasSelfContainedIf(RD))
-      Reporter.reportEmpty(RD);
-    return Args;
+    if (Reporter && hasSelfContainedIf(RD))
+      Reporter->reportEmpty(RD);
+    return std::nullopt;
   }
   const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(RD);
   if (!Spec) {
-    Reporter.reportNotATemplate(RD);
-    return Args;
+    if (Reporter)
+      Reporter->reportNotATemplate(RD);
+    return std::nullopt;
   }
   auto [Params, TArgs] = getSelfContainedIfParamsAndArgs(Spec);
+  std::optional<SelfContainedIfArgs> Args;
   for (StringRef Name : Names) {
     const TemplateTypeParmDecl *P = findSelfContainedIfTypeParam(*Params, Name);
     if (!P) {
-      Reporter.reportUnknownParam(RD, Name, *Params);
+      if (Reporter)
+        Reporter->reportUnknownParam(RD, Name, *Params);
       continue;
     }
+    if (!Args)
+      Args.emplace();
     const TemplateArgument &Arg = TArgs->get(P->getIndex());
-    if (Arg.getKind() == TemplateArgument::Type)
-      Args.emplace_back(P, Arg.getAsType());
+    ArrayRef<TemplateArgument> Elements =
+        Arg.getKind() == TemplateArgument::Pack ? Arg.getPackAsArray() : Arg;
+    for (const TemplateArgument &E : Elements)
+      Args->emplace_back(P, E.getAsType());
   }
   return Args;
+}
+
+/// Whether uses of \p RD trust its conditional annotation, because it names
+/// some of its template parameters.
+static bool hasTrustedSelfContainedIf(const RecordDecl *RD) {
+  SmallVector<StringRef> Names = conditionalSelfContainedParams(RD);
+  return resolveSelfContainedIfArgs(RD, Names, /*Reporter=*/nullptr)
+      .has_value();
 }
 
 // Return the natural spelling of the field unless it's a lambda, in which case
@@ -370,14 +402,17 @@ void HoldsUnmanagedRawPtrField::report(DiagnosticsEngine &Diags) const {
 // The order matches the selectors of the notes.
 // \p R is null if the outcome is not about a record, e.g. a pointer type.
 static unsigned spellOutcome(const RecordDecl *R, Result Outcome) {
-  enum { Inferred, Annotated, FailedToInfer };
+  enum { Inferred, Annotated, FailedToInfer, AnnotatedConditionally };
   if (R && getOwnershipAnnotation(R))
     return Annotated;
+  if (R && hasTrustedSelfContainedIf(R))
+    return AnnotatedConditionally;
   return Outcome == Result::Unknown ? FailedToInfer : Inferred;
 }
 
 // derives from class % that {was inferred as %|was annotated as %|
-// could not be inferred}
+// could not be inferred|was annotated as 'self-contained' if its template
+// arguments are}
 void DerivesFrom::report(DiagnosticsEngine &Diags) const {
   // Point at the base-specifier (where the inheritance is expressed),
   // not the base class's own definition.
@@ -388,7 +423,8 @@ void DerivesFrom::report(DiagnosticsEngine &Diags) const {
 }
 
 // holds field % of type % that {was inferred as %|was annotated as %|
-// could not be inferred}
+// could not be inferred|was annotated as 'self-contained' if its template
+// arguments are}
 void HoldsField::report(DiagnosticsEngine &Diags) const {
   SourceLocation Loc = Field->getLocation();
   Diags.Report(Loc, diag::note_type_ownership_holds_field_inferred)
@@ -398,7 +434,8 @@ void HoldsField::report(DiagnosticsEngine &Diags) const {
 }
 
 // holds pointer field % to type % that {was inferred as %|was annotated as %|
-// could not be inferred}
+// could not be inferred|was annotated as 'self-contained' if its template
+// arguments are}
 void PointsTo::report(DiagnosticsEngine &Diags) const {
   SourceLocation Loc = Field->getLocation();
   Diags.Report(Loc, diag::note_type_ownership_points_to_inferred)
@@ -415,7 +452,8 @@ void PointsToOpaque::report(DiagnosticsEngine &Diags) const {
 }
 
 // decomposed into template argument % of type % that {was inferred as %|was
-// annotated as %|could not be inferred}
+// annotated as %|could not be inferred|was annotated as 'self-contained' if its
+// template arguments are}
 void DecomposedTemplateArgument::report(DiagnosticsEngine &Diags) const {
   SourceLocation Loc = Param->getLocation();
   const RecordDecl *ArgRecord =
@@ -439,6 +477,11 @@ void OpaqueUserDeclaredDestructor::report(DiagnosticsEngine &Diags) const {
 }
 
 namespace {
+/// Identifies a use of a record: through a base, a field (holding it or
+/// pointing to it), or a template argument.
+using UseKey = std::variant<const CXXBaseSpecifier *, const FieldDecl *,
+                            std::pair<const TemplateTypeParmDecl *, QualType>>;
+
 class Note {
 public:
   /*implicit*/ Note(HoldsReferenceField R) : Data{std::move(R)} {}
@@ -455,6 +498,10 @@ public:
     std::visit([&](const auto &Item) { Item.report(Diags); }, Data);
   }
 
+  /// Identifies the use that a context note describes, so that it's emitted
+  /// only once even if several of its template arguments are blamed.
+  std::optional<UseKey> ContextKey;
+
 private:
   std::variant<HoldsReferenceField, HoldsUnmanagedRawPtrField, DerivesFrom,
                HoldsField, PointsTo, PointsToOpaque, DecomposedTemplateArgument,
@@ -464,8 +511,11 @@ private:
 } // namespace
 
 static void emitNotes(DiagnosticsEngine &Diags, ArrayRef<Note> Reasons) {
-  for (const Note &R : Reasons)
-    R.emitNotes(Diags);
+  llvm::DenseSet<UseKey> EmittedContexts;
+  for (const Note &R : Reasons) {
+    if (!R.ContextKey || EmittedContexts.insert(*R.ContextKey).second)
+      R.emitNotes(Diags);
+  }
 }
 
 namespace {
@@ -540,18 +590,55 @@ struct Edge {
     QualType Arg;
   };
 
-  std::variant<ViaBase, ViaField, ViaPointee, ViaTemplateArgument> Via;
+  using ViaKind =
+      std::variant<ViaBase, ViaField, ViaPointee, ViaTemplateArgument>;
+
+  Edge(ViaKind Via, const RecordDecl *Used)
+      : Via(Via), DependsOn(Used), UsedRecord(Used) {}
+
+  ViaKind Via;
   const RecordDecl *DependsOn; ///< The definition we depend on.
+  /// The record that the use refers to, which the note describes.
+  /// A use of a conditionally annotated specialization depends on its template
+  /// arguments instead.
+  const RecordDecl *UsedRecord;
+  /// The trusted use of a conditionally annotated specialization that this
+  /// template argument is blamed in, if any.
+  std::optional<Note> Context;
+
+  /// The note describing this edge as the context of its template arguments.
+  Note makeContextNote() const {
+    // The conditional spelling doesn't show the outcome.
+    Note N = makeNote(Result::SelfContained);
+    N.ContextKey = std::visit(
+        llvm::makeVisitor([&](ViaBase B) -> UseKey { return B.Spec; },
+                          [&](ViaField F) -> UseKey { return F.Field; },
+                          [&](ViaPointee P) -> UseKey { return P.Field; },
+                          [&](ViaTemplateArgument A) -> UseKey {
+                            return std::pair{A.Param, A.Arg};
+                          }),
+        Via);
+    return N;
+  }
+
+  /// The notes explaining \p Outcome: the context first, if any.
+  SmallVector<Note> makeNotes(Result Outcome) const {
+    SmallVector<Note> Notes;
+    if (Context)
+      Notes.push_back(*Context);
+    Notes.push_back(makeNote(Outcome));
+    return Notes;
+  }
 
   Note makeNote(Result Outcome) const {
     return std::visit(
         llvm::makeVisitor(
             [&](ViaBase B) -> Note { return DerivesFrom{*B.Spec, Outcome}; },
             [&](ViaField F) -> Note {
-              return HoldsField{F.Field, DependsOn, Outcome};
+              return HoldsField{F.Field, UsedRecord, Outcome};
             },
             [&](ViaPointee P) -> Note {
-              return PointsTo{P.Field, DependsOn, Outcome};
+              return PointsTo{P.Field, UsedRecord, Outcome};
             },
             [&](ViaTemplateArgument A) -> Note {
               return DecomposedTemplateArgument{A.Param, A.Arg, Outcome};
@@ -670,6 +757,12 @@ private:
   /// The result is cached, so each record is inferred and reported only once.
   const State &inferDefinition(const RecordDecl *Def);
 
+  /// The annotation that the inference of \p Def is checked against.
+  /// The conditional annotation only claims self-containment when the
+  /// template arguments it names are self-contained, and makes no claim
+  /// otherwise.
+  std::optional<Result> getCheckedAnnotation(const RecordDecl *Def);
+
   DiagnosticsEngine &Diags;
 
   /// The final inference result of each record definition we have seen.
@@ -698,7 +791,7 @@ bool SelfContainmentAnalysis::VisitRecordDecl(RecordDecl *R) {
   if (InferenceResult.Outcome == Result::Unknown)
     return true;
 
-  std::optional<Result> Annotation = getOwnershipAnnotation(R);
+  std::optional<Result> Annotation = getCheckedAnnotation(R);
 
   // No explicit attribute to check against.
   if (!Annotation.has_value())
@@ -746,22 +839,56 @@ void SelfContainmentAnalysis::reportSuggestionOrFailure(const RecordDecl *Def,
   emitNotes(Diags, Res.Notes);
 }
 
+static void addTemplateArgument(SmallVectorImpl<Item> &Items, QualType Arg,
+                                Edge Use, SelfContainedIfReporter &Reporter);
+
+/// Add the contribution of a use of \p RD, explained by \p Use, if \p RD has a
+/// conditional annotation to trust.
+/// Then it's as self-contained as the template arguments it names, regardless
+/// of its own bases and fields, which are checked where it's defined.
+/// \p RD may be an uninstantiated specialization.
+/// Returns false if there's nothing to trust.
+static bool addTrustedSelfContainedIf(SmallVectorImpl<Item> &Items,
+                                      const RecordDecl *RD, Edge Use,
+                                      SelfContainedIfReporter &Reporter) {
+  SmallVector<StringRef> Names = conditionalSelfContainedParams(RD);
+  std::optional<SelfContainedIfArgs> Args =
+      resolveSelfContainedIfArgs(RD, Names, &Reporter);
+  if (!Args)
+    return false;
+
+  Items.emplace_back(State{Result::SelfContained, {}});
+  // Blame each argument in the context of the outermost trusted use.
+  Note Context = Use.Context ? *Use.Context : Use.makeContextNote();
+  for (const auto &[Param, Arg] : *Args) {
+    Edge ArgUse{Edge::ViaTemplateArgument{Param, Arg}, /*Used=*/nullptr};
+    ArgUse.Context = Context;
+    addTemplateArgument(Items, Arg, ArgUse, Reporter);
+  }
+  return true;
+}
+
 /// Add the dependency \p E on a use of its target.
 /// Uses take the annotation of the target as a constant if there is one.
 /// Definitions are always inferred, to check against their annotation.
-static void addEdge(SmallVectorImpl<Item> &Items, Edge E) {
+static void addEdge(SmallVectorImpl<Item> &Items, Edge E,
+                    SelfContainedIfReporter &Reporter) {
   assert(E.DependsOn->isThisDeclarationADefinition());
 
   // If the target is annotated, trust that for the current use.
   if (std::optional<Result> Trusted = getOwnershipAnnotation(E.DependsOn)) {
-    Items.emplace_back(State{*Trusted, {E.makeNote(*Trusted)}});
+    Items.emplace_back(State{*Trusted, E.makeNotes(*Trusted)});
     return;
   }
+
+  if (addTrustedSelfContainedIf(Items, E.DependsOn, E, Reporter))
+    return;
   Items.emplace_back(std::move(E));
 }
 
 /// Add the contribution of what the raw-pointer field \p F points to.
-static void addPointee(SmallVectorImpl<Item> &Items, const FieldDecl *F) {
+static void addPointee(SmallVectorImpl<Item> &Items, const FieldDecl *F,
+                       SelfContainedIfReporter &Reporter) {
   QualType Ty = getTransitivePointeeType(F->getType());
 
   // A type-erased pointee could be anything.
@@ -777,7 +904,7 @@ static void addPointee(SmallVectorImpl<Item> &Items, const FieldDecl *F) {
     return;
 
   if (const RecordDecl *Def = RD->getDefinition()) {
-    addEdge(Items, Edge{Edge::ViaPointee{F}, Def});
+    addEdge(Items, Edge{Edge::ViaPointee{F}, Def}, Reporter);
     return;
   }
 
@@ -787,6 +914,9 @@ static void addPointee(SmallVectorImpl<Item> &Items, const FieldDecl *F) {
     Items.emplace_back(State{*Trusted, {PointsTo{F, Latest, *Trusted}}});
     return;
   }
+  if (addTrustedSelfContainedIf(Items, Latest,
+                                Edge{Edge::ViaPointee{F}, Latest}, Reporter))
+    return;
 
   // An opaque pointee can't be assumed self-contained.
   PointsToOpaque::Kind K = isUninstantiatedSpecialization(RD)
@@ -800,12 +930,13 @@ static void addPointee(SmallVectorImpl<Item> &Items, const FieldDecl *F) {
 /// Whether they are managed is decided by handleRawPointerFields().
 static void
 decomposeFields(const RecordDecl *Def, SmallVectorImpl<Item> &Items,
-                SmallVectorImpl<const FieldDecl *> &RawPointerFields) {
+                SmallVectorImpl<const FieldDecl *> &RawPointerFields,
+                SelfContainedIfReporter &Reporter) {
   for (const auto *F : Def->fields()) {
     // The members of anonymous records are managed by this record.
     if (F->isAnonymousStructOrUnion()) {
       const RecordDecl *Anon = F->getType()->getAsRecordDecl()->getDefinition();
-      decomposeFields(Anon, Items, RawPointerFields);
+      decomposeFields(Anon, Items, RawPointerFields, Reporter);
       continue;
     }
 
@@ -826,7 +957,8 @@ decomposeFields(const RecordDecl *Def, SmallVectorImpl<Item> &Items,
 
     // Handle record fields.
     if (const auto *FieldRec = Ty->getAsRecordDecl())
-      addEdge(Items, Edge{Edge::ViaField{F}, FieldRec->getDefinition()});
+      addEdge(Items, Edge{Edge::ViaField{F}, FieldRec->getDefinition()},
+              Reporter);
   }
 }
 
@@ -896,38 +1028,48 @@ handleRawPointerFields(const RecordDecl *Def,
                              OpaqueUserDeclaredDestructor{Dtor});
 }
 
+/// Add the contribution of the template argument \p Arg, explained by \p Use.
+/// A reference or raw pointer is a view, a record is inferred, and anything
+/// else is trivially self-contained.
+static void addTemplateArgument(SmallVectorImpl<Item> &Items, QualType Arg,
+                                Edge Use, SelfContainedIfReporter &Reporter) {
+  QualType Ty = getTransitiveElementOrValueType(Arg);
+  auto Constant = [&](Result Outcome) {
+    Items.emplace_back(State{Outcome, Use.makeNotes(Outcome)});
+  };
+
+  if (isObjectReferenceType(Ty) || Ty->isObjectPointerType())
+    return Constant(Result::View);
+
+  const RecordDecl *RD = Ty->getAsRecordDecl();
+  if (!RD)
+    return Constant(Result::TriviallySelfContained);
+
+  // The argument may be incomplete, unlike a base or a field.
+  if (const RecordDecl *ArgDef = RD->getDefinition()) {
+    Use.DependsOn = ArgDef;
+    return addEdge(Items, Use, Reporter);
+  }
+  const RecordDecl *Latest = RD->getMostRecentDecl();
+  if (std::optional<Result> Trusted = getOwnershipAnnotation(Latest))
+    return Constant(*Trusted);
+  if (!addTrustedSelfContainedIf(Items, Latest, Use, Reporter))
+    Constant(Result::Unknown);
+}
+
 /// Decompose the conditional annotation of \p Def into its template arguments.
 static void
 decomposeConditionalSelfContainedParams(const RecordDecl *Def,
                                         SmallVectorImpl<Item> &Items,
                                         SelfContainedIfReporter &Reporter) {
   SmallVector<StringRef> Names = conditionalSelfContainedParams(Def);
-  for (const auto &[Param, Arg] :
-       resolveSelfContainedIfArgs(Def, Names, Reporter)) {
-    QualType Ty = getTransitiveElementOrValueType(Arg);
-    auto Constant = [&Items, Param = Param, Arg = Arg](Result Outcome) {
-      Items.emplace_back(
-          State{Outcome, {DecomposedTemplateArgument{Param, Arg, Outcome}}});
-    };
-
-    if (isObjectReferenceType(Ty) || Ty->isObjectPointerType()) {
-      Constant(Result::View);
-      continue;
-    }
-
-    const RecordDecl *RD = Ty->getAsRecordDecl();
-    if (!RD) {
-      Constant(Result::TriviallySelfContained);
-      continue;
-    }
-
-    // The argument may be incomplete, unlike a base or a field.
-    if (const RecordDecl *ArgDef = RD->getDefinition()) {
-      addEdge(Items, Edge{Edge::ViaTemplateArgument{Param, Arg}, ArgDef});
-      continue;
-    }
-    Constant(getOwnershipAnnotation(RD->getMostRecentDecl())
-                 .value_or(Result::Unknown));
+  std::optional<SelfContainedIfArgs> Args =
+      resolveSelfContainedIfArgs(Def, Names, &Reporter);
+  if (!Args)
+    return;
+  for (const auto &[Param, Arg] : *Args) {
+    Edge Use{Edge::ViaTemplateArgument{Param, Arg}, /*Used=*/nullptr};
+    addTemplateArgument(Items, Arg, Use, Reporter);
   }
 }
 
@@ -945,7 +1087,7 @@ static SmallVector<Item> decompose(const RecordDecl *Def,
     for (const CXXBaseSpecifier &BaseSpec : Class->bases()) {
       const CXXRecordDecl *Base =
           BaseSpec.getType()->getAsCXXRecordDecl()->getDefinition();
-      addEdge(Items, Edge{Edge::ViaBase{&BaseSpec}, Base});
+      addEdge(Items, Edge{Edge::ViaBase{&BaseSpec}, Base}, Reporter);
     }
   }
 
@@ -955,14 +1097,14 @@ static SmallVector<Item> decompose(const RecordDecl *Def,
 
   // Decompose into the fields.
   SmallVector<const FieldDecl *> RawPointerFields;
-  decomposeFields(Def, Items, RawPointerFields);
+  decomposeFields(Def, Items, RawPointerFields, Reporter);
 
   // Check each raw-pointer field if they are managed by the destructor.
   Items.emplace_back(handleRawPointerFields(Def, RawPointerFields));
 
   // Either way, our outcome is at least as bad as the pointees'.
   for (const FieldDecl *F : RawPointerFields)
-    addPointee(Items, F);
+    addPointee(Items, F, Reporter);
 
   decomposeConditionalSelfContainedParams(Def, Items, Reporter);
 
@@ -977,7 +1119,7 @@ State SelfContainmentAnalysis::resolve(Item &I) const {
   // Self-contained outcomes keep no notes, so don't make any.
   if (Outcome < Result::Unknown)
     return State{Outcome, {}};
-  return State{Outcome, {E.makeNote(Outcome)}};
+  return State{Outcome, E.makeNotes(Outcome)};
 }
 
 void SelfContainmentAnalysis::finalize(const RecordDecl *Def, State &&Final) {
@@ -1060,7 +1202,7 @@ void SelfContainmentAnalysis::finalizeSCC(ArrayRef<RecordNode *> Members) {
         const Edge &E = std::get<Edge>(I);
         if (DistanceToCause[IndexOf.at(E.DependsOn)] + 1 ==
             DistanceToCause[Index])
-          Final.join(State{SCCOutcome, {E.makeNote(SCCOutcome)}});
+          Final.join(State{SCCOutcome, E.makeNotes(SCCOutcome)});
       }
     }
     Final.join(SCCOutcome);
@@ -1084,6 +1226,35 @@ const State &SelfContainmentAnalysis::inferDefinition(const RecordDecl *Def) {
     finalizeSCC(SCC);
 
   return Cache.at(Def);
+}
+
+std::optional<Result>
+SelfContainmentAnalysis::getCheckedAnnotation(const RecordDecl *Def) {
+  if (std::optional<Result> Annotation = getOwnershipAnnotation(Def))
+    return Annotation;
+
+  SmallVector<StringRef> Names = conditionalSelfContainedParams(Def);
+  std::optional<SelfContainedIfArgs> Args =
+      resolveSelfContainedIfArgs(Def, Names, &Reporter);
+  if (!Args)
+    return std::nullopt;
+
+  // Evaluate the condition the same way a use of Def would.
+  SmallVector<Item> Items;
+  for (const auto &[Param, Arg] : *Args) {
+    Edge Use{Edge::ViaTemplateArgument{Param, Arg}, /*Used=*/nullptr};
+    addTemplateArgument(Items, Arg, Use, Reporter);
+  }
+  Result Condition = Result::TriviallySelfContained;
+  for (Item &I : Items) {
+    if (const auto *E = std::get_if<Edge>(&I))
+      inferDefinition(E->DependsOn);
+    Condition = join(Condition, resolve(I).Outcome);
+  }
+
+  if (Condition >= Result::Unknown)
+    return std::nullopt;
+  return Result::SelfContained;
 }
 
 void ownership::inferClassSelfContainment(ASTContext &Ctx) {

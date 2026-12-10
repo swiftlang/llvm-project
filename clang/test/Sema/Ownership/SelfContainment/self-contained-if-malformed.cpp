@@ -20,6 +20,28 @@ struct SWIFT_SELF_CONTAINED_IF(Nope) BadName { // expected-warning {{'Nope' does
 BadName<long *> bad_name_1;
 BadName<char *> bad_name_2;
 
+// Uses of a malformed annotation don't trust it, and don't report it again.
+struct SWIFT_SELF_CONTAINED_IF(T) NotATemplateView {
+  // expected-warning@-1 {{conditional self-containment may only be declared on a class template}}
+  // expected-warning@-2 {{type 'NotATemplateView' was inferred as 'view'}}
+  int *raw; // expected-note {{holds unmanaged raw-pointer field 'raw'}}
+};
+struct HoldsNotATemplateView {
+  // expected-warning@-1 {{type 'HoldsNotATemplateView' was inferred as 'view'}}
+  NotATemplateView v; // expected-note {{holds field 'v' of type 'NotATemplateView' that was inferred as 'view'}}
+};
+
+template <class T>
+struct SWIFT_SELF_CONTAINED_IF(Nope) BadNameView {
+  // expected-warning@-1 {{'Nope' does not name a template parameter of this template}}
+  // expected-warning@-2 {{type 'BadNameView<int>' was inferred as 'view'}}
+  int *raw; // expected-note {{holds unmanaged raw-pointer field 'raw'}}
+};
+struct HoldsBadNameView {
+  // expected-warning@-1 {{type 'HoldsBadNameView' was inferred as 'view'}}
+  BadNameView<int> v; // expected-note {{holds field 'v' of type 'BadNameView<int>' that was inferred as 'view'}}
+};
+
 // A non-type parameter can't be named either.
 // expected-warning@+2 {{type 'NonType<0>' was inferred as 'self-contained'}}
 template <int N>
@@ -73,4 +95,12 @@ Buffer<int *, 0> buffer;
 template <class T>
 struct SWIFT_SELF_CONTAINED_IF(Nope) NeverInstantiated {
   unsigned size;
+};
+
+// A pointer to it doesn't instantiate it, so it's still not diagnosed.
+struct PointsToNeverInstantiated {
+  // expected-warning@-1 {{could not infer the self-containment of type 'PointsToNeverInstantiated'}}
+  NeverInstantiated<int> *p; // expected-note {{holds unmanaged raw-pointer field 'p'}}
+  // expected-note@-1 {{holds pointer field 'p' to type 'NeverInstantiated<int>' that is not instantiated in this translation unit}}
+  ~PointsToNeverInstantiated(); // expected-note {{declares a destructor whose body is not visible}}
 };
