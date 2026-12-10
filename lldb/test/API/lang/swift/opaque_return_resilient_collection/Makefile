@@ -2,7 +2,8 @@ SWIFT_SOURCES := main.swift
 
 SWIFTFLAGS_EXTRAS := -I.
 
-LD_EXTRAS = -L. -Xlinker -rpath -Xlinker $(BUILDDIR) -lOpaqueLib
+LD_EXTRAS = -L. -lOpaqueLib
+LD_RPATH = $(BUILDDIR)
 
 all: dylib $(EXE)
 .PHONY: dylib

@@ -7,8 +7,8 @@ include Makefile.rules
 BAR_FLAGS= -Xcc -I$(SRCDIR)/Bar -Xcc -DMACRO=struct
 FOO_FLAGS= -Xcc -I$(SRCDIR)/Foo -Xcc -DMACRO=int
 SWIFTFLAGS_EXTRAS=$(BAR_FLAGS) \
-  -F$(BUILDDIR) -framework Framework -L$(BUILDDIR) \
-  -Xlinker -rpath -Xlinker $(BUILDDIR)
+  -F$(BUILDDIR) -framework Framework -L$(BUILDDIR)
+LD_RPATH = $(BUILDDIR)
 
 Framework.framework: Framework.swift \
                      $(call tool_prereq,$(SWIFTC_PATH)) $(call tool_prereq,$(SWIFT_FRONTEND_PATH))

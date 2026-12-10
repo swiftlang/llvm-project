@@ -24,10 +24,6 @@
 
 #include <mutex>
 
-// BEGIN SWIFT
-#include "Plugins/TypeSystem/Clang/TypeSystemClang.h"
-// END SWIFT
-
 using namespace lldb;
 using namespace lldb_private;
 using namespace lldb_private::formatters;
@@ -212,7 +208,7 @@ void FormatManager::GetPossibleMatches(
 
 // BEGIN SWIFT
     auto ts = compiler_type.GetTypeSystem();
-    if (ts && !ts.isa_and_nonnull<TypeSystemClang>()) {
+    if (ts && ts->MatchFormattersByDisplayTypeName()) {
 // END SWIFT
     llvm::StringRef display_type_name(compiler_type.GetDisplayTypeName());
     if (display_type_name != type_name)

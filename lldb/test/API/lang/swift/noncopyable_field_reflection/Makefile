@@ -7,7 +7,8 @@ DEPLOYMENT_TARGET = -target $(ARCH)-apple-macosx15.0
 
 SWIFTFLAGS_EXTRAS = -I. -enable-library-evolution $(DEPLOYMENT_TARGET)
 
-LD_EXTRAS = -L. -Xlinker -rpath -Xlinker $(BUILDDIR) -lLib
+LD_EXTRAS = -L. -lLib
+LD_RPATH = $(BUILDDIR)
 
 all: dylib $(EXE)
 .PHONY: dylib

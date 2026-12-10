@@ -9,7 +9,6 @@ class TestCase(lldbtest.TestBase):
     # Async top-level code is isolated to MainActor, which Embedded Swift lacks.
     @requireNotEmbeddedSwift
     @swiftTest
-    @skipIf(oslist=["windows"])
     def test(self):
         """Test line breakpoints in the funclets of async top-level code"""
         self.build()

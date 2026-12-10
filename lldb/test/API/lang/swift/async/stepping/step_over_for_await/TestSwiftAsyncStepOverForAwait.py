@@ -47,7 +47,7 @@ class TestCase(lldbtest.TestBase):
     # Async top-level code is isolated to MainActor, which Embedded Swift lacks.
     @requireNotEmbeddedSwift
     @swiftTest
-    @skipIf(oslist=["windows"])
+    @expectedFailureAll(debug_info=["pdb"])
     def test_unwind_at_q_funclet_breakpoint(self):
         """Test unwinding where a breakpoint by name stops in a Q funclet."""
         self.build()

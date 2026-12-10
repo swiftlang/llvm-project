@@ -1,4 +1,5 @@
 # REQUIRES: swift
+# XFAIL: system-windows
 
 # RUN: rm -rf %t && mkdir %t && cd %t
 # RUN: %target-swiftc -g \

@@ -74,6 +74,9 @@ TEST_F(TestSwiftASTContext, SwiftFriendlyTriple) {
 }
 
 TEST_F(TestSwiftASTContext, ApplyWorkingDir) {
+#ifdef _WIN32
+  GTEST_SKIP() << "Expects POSIX-style paths";
+#endif
   std::string abs_working_dir = "/abs/dir";
   std::string rel_working_dir = "rel/dir";
   std::string dot_working_dir = ".";
@@ -162,6 +165,9 @@ TEST_F(TestSwiftASTContext, ApplyWorkingDir) {
 }
 
 TEST_F(TestSwiftASTContext, PluginPath) {
+#ifdef _WIN32
+  GTEST_SKIP() << "Expects POSIX-style paths";
+#endif
   llvm::StringRef path(
       "/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/"
       "lib/swift/host/plugins/libFoo.dylib");
@@ -181,6 +187,9 @@ TEST_F(TestSwiftASTContext, PluginPath) {
 }
 
 TEST_F(TestSwiftASTContext, WorkingDirectoryVariousForms) {
+#ifdef _WIN32
+  GTEST_SKIP() << "Expects POSIX-style paths";
+#endif
   std::string module_map_flag = "-fmodule-map-file=module.modulemap";
   const std::vector<std::string> expected = {
       "-fmodule-map-file=/abs/dir/module.modulemap"};
@@ -261,6 +270,9 @@ const std::vector<std::string> uniqued_flags = {
 } // namespace
 
 TEST_F(ClangArgs, UniquingCollisionWithExistingFlags) {
+#ifdef _WIN32
+  GTEST_SKIP() << "Expects POSIX-style paths";
+#endif
   const std::vector<std::string> source = duplicated_flags;
   std::vector<std::string> dest = uniqued_flags;
   SwiftASTContext::AddExtraClangArgs(source, dest);
@@ -269,6 +281,9 @@ TEST_F(ClangArgs, UniquingCollisionWithExistingFlags) {
 }
 
 TEST_F(ClangArgs, UniquingCollisionWithAddedFlags) {
+#ifdef _WIN32
+  GTEST_SKIP() << "Expects POSIX-style paths";
+#endif
   const std::vector<std::string> source = duplicated_flags;
   std::vector<std::string> dest;
   SwiftASTContext::AddExtraClangArgs(source, dest);
