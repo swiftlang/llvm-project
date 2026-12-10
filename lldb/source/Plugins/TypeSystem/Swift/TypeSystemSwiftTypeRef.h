@@ -138,7 +138,6 @@ public:
   bool SupportsLanguage(lldb::LanguageType language) override;
   Status IsCompatible() override;
 
-  npdb::PdbAstBuilder *GetNativePDBParser() override;
 
   // CompilerDecl functions
   ConstString DeclGetName(void *opaque_decl) override {
@@ -730,7 +729,6 @@ protected:
   mutable std::unique_ptr<SwiftDWARFImporterForClangTypes>
       m_dwarf_importer_for_clang_types_up;
   mutable std::unique_ptr<ClangNameImporter> m_name_importer_up;
-  std::unique_ptr<npdb::PdbAstBuilder> m_pdb_ast_parser_up;
 
   /// The APINotesManager responsible for each Clang module.
   llvm::DenseMap<clang::Module *,
