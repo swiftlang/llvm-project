@@ -45,7 +45,7 @@ public:
   static LanguageSet GetSupportedLanguagesForExpressions();
 
   // CompilerDecl functions
-  ConstString DeclGetName(void *opaque_decl) override { return ConstString(); }
+  std::string DeclGetName(void *opaque_decl) override { return {}; }
 
   CompilerType GetTypeForDecl(void *opaque_decl) override {
     return CompilerType();
@@ -53,12 +53,10 @@ public:
 
   // CompilerDeclContext functions
 
-  ConstString DeclContextGetName(void *opaque_decl_ctx) override {
-    return ConstString();
-  }
+  std::string DeclContextGetName(void *opaque_decl_ctx) override { return {}; }
 
-  ConstString DeclContextGetScopeQualifiedName(void *opaque_decl_ctx) override {
-    return ConstString();
+  std::string DeclContextGetScopeQualifiedName(void *opaque_decl_ctx) override {
+    return {};
   }
 
   bool DeclContextIsClassMethod(void *opaque_decl_ctx) override {
@@ -196,12 +194,11 @@ public:
 
   // Accessors
 
-  ConstString GetTypeName(lldb::opaque_compiler_type_t type,
+  std::string GetTypeName(lldb::opaque_compiler_type_t type,
                           bool BaseOnly) override;
 
-  ConstString
-  GetDisplayTypeName(lldb::opaque_compiler_type_t type,
-                     const SymbolContext *sc = nullptr) override {
+  std::string GetDisplayTypeName(lldb::opaque_compiler_type_t type,
+                                 const SymbolContext *sc = nullptr) override {
     return GetTypeName(type, false);
   }
 

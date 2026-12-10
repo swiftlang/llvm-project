@@ -130,9 +130,9 @@ public:
   virtual npdb::PdbAstBuilder *GetNativePDBParser() { return nullptr; }
 
   // CompilerDecl functions
-  virtual ConstString DeclGetName(void *opaque_decl) = 0;
+  virtual std::string DeclGetName(void *opaque_decl) = 0;
 
-  virtual ConstString DeclGetMangledName(void *opaque_decl);
+  virtual std::string DeclGetMangledName(void *opaque_decl);
 
   virtual CompilerDeclContext DeclGetDeclContext(void *opaque_decl);
 
@@ -153,12 +153,12 @@ public:
   // CompilerDeclContext functions
 
   virtual std::vector<CompilerDecl>
-  DeclContextFindDeclByName(void *opaque_decl_ctx, ConstString name,
+  DeclContextFindDeclByName(void *opaque_decl_ctx, llvm::StringRef name,
                             const bool ignore_imported_decls);
 
-  virtual ConstString DeclContextGetName(void *opaque_decl_ctx) = 0;
+  virtual std::string DeclContextGetName(void *opaque_decl_ctx) = 0;
 
-  virtual ConstString
+  virtual std::string
   DeclContextGetScopeQualifiedName(void *opaque_decl_ctx) = 0;
 
   virtual bool DeclContextIsClassMethod(void *opaque_decl_ctx) = 0;
@@ -295,18 +295,18 @@ public:
 
   // Accessors
 
-  virtual ConstString GetTypeName(lldb::opaque_compiler_type_t type,
+  virtual std::string GetTypeName(lldb::opaque_compiler_type_t type,
                                   bool BaseOnly) = 0;
 
   // Defaults to GetTypeName(type).  Override if your language desires
   // specialized behavior.
   // \param sc  An optional symbol context of the function the type appears in.
-  virtual ConstString GetDisplayTypeName(lldb::opaque_compiler_type_t type,
+  virtual std::string GetDisplayTypeName(lldb::opaque_compiler_type_t type,
                                          const SymbolContext *sc = nullptr) = 0;
 
   /// Defaults to GetTypeName(type).  Override if your language desires
   /// specialized behavior.
-  virtual ConstString GetMangledTypeName(lldb::opaque_compiler_type_t type);
+  virtual std::string GetMangledTypeName(lldb::opaque_compiler_type_t type);
 
   virtual uint32_t
   GetTypeInfo(lldb::opaque_compiler_type_t type,
@@ -410,15 +410,14 @@ public:
                  bool omit_empty_base_classes,
                  const ExecutionContext *exe_ctx) = 0;
 
-  virtual CompilerType GetBuiltinTypeByName(ConstString name);
+  virtual CompilerType GetBuiltinTypeByName(llvm::StringRef name);
 
   virtual lldb::BasicType
   GetBasicTypeEnumeration(lldb::opaque_compiler_type_t type) = 0;
 
   virtual void ForEachEnumerator(
       lldb::opaque_compiler_type_t type,
-      std::function<bool(const CompilerType &integer_type,
-                         ConstString name,
+      std::function<bool(const CompilerType &integer_type, llvm::StringRef name,
                          const llvm::APSInt &value)> const &callback) {}
 
   virtual uint32_t GetNumFields(lldb::opaque_compiler_type_t type,
