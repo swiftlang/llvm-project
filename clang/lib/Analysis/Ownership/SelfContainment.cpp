@@ -371,17 +371,17 @@ struct Edge {
   };
 
   std::variant<ViaBase, ViaField, ViaPointee> Via;
-  const RecordDecl *Target; ///< The definition we depend on.
+  const RecordDecl *DependsOn; ///< The definition we depend on.
 
   Note makeNote(Result Outcome) const {
     return std::visit(
         llvm::makeVisitor(
             [&](ViaBase B) -> Note { return DerivesFrom{*B.Spec, Outcome}; },
             [&](ViaField F) -> Note {
-              return HoldsField{F.Field, Target, Outcome};
+              return HoldsField{F.Field, DependsOn, Outcome};
             },
             [&](ViaPointee P) -> Note {
-              return PointsTo{P.Field, Target, Outcome};
+              return PointsTo{P.Field, DependsOn, Outcome};
             }),
         Via);
   }
@@ -419,8 +419,8 @@ public:
       SmallVector<RecordNode *> Deps;
       for (const Item &I : N->Items) {
         const auto *E = std::get_if<Edge>(&I);
-        if (E && !Finished.contains(E->Target)) {
-          Deps.push_back(getOrCreate(E->Target));
+        if (E && !Finished.contains(E->DependsOn)) {
+          Deps.push_back(getOrCreate(E->DependsOn));
         }
       }
       N->Deps = std::move(Deps);
@@ -572,10 +572,10 @@ void SelfContainmentAnalysis::reportSuggestionOrFailure(const RecordDecl *Def,
 /// Uses take the annotation of the target as a constant if there is one.
 /// Definitions are always inferred, to check against their annotation.
 static void addEdge(SmallVectorImpl<Item> &Items, Edge E) {
-  assert(E.Target->isThisDeclarationADefinition());
+  assert(E.DependsOn->isThisDeclarationADefinition());
 
   // If the target is annotated, trust that for the current use.
-  if (std::optional<Result> Trusted = getOwnershipAnnotation(E.Target)) {
+  if (std::optional<Result> Trusted = getOwnershipAnnotation(E.DependsOn)) {
     Items.emplace_back(State{*Trusted, {E.makeNote(*Trusted)}});
     return;
   }
@@ -755,7 +755,7 @@ State SelfContainmentAnalysis::resolve(Item &I) const {
   if (auto *S = std::get_if<State>(&I))
     return std::move(*S);
   const Edge &E = std::get<Edge>(I);
-  Result Outcome = Cache.at(E.Target).Outcome;
+  Result Outcome = Cache.at(E.DependsOn).Outcome;
   // Self-contained outcomes keep no notes, so don't make any.
   if (Outcome < Result::Unknown)
     return State{Outcome, {}};
@@ -777,7 +777,7 @@ void SelfContainmentAnalysis::finalizeSCC(ArrayRef<RecordNode *> Members) {
     for (Item &I : N->Items) {
       // A self-reference adds nothing to the outcome, nor a note.
       const auto *E = std::get_if<Edge>(&I);
-      if (!E || E->Target != N->Def)
+      if (!E || E->DependsOn != N->Def)
         Final.join(resolve(I));
     }
     finalize(N->Def, std::move(Final));
@@ -790,7 +790,7 @@ void SelfContainmentAnalysis::finalizeSCC(ArrayRef<RecordNode *> Members) {
 
   auto IsInSCC = [&IndexOf](const Item &I) {
     const auto *E = std::get_if<Edge>(&I);
-    return E && IndexOf.contains(E->Target);
+    return E && IndexOf.contains(E->DependsOn);
   };
 
   // The outcome is a join over everything reachable, so every member of an
@@ -814,7 +814,7 @@ void SelfContainmentAnalysis::finalizeSCC(ArrayRef<RecordNode *> Members) {
   SmallVector<SmallVector<unsigned>> Dependents(Members.size());
   for (auto [Index, N] : llvm::enumerate(Members))
     for (const Item &I : llvm::make_filter_range(N->Items, IsInSCC))
-      Dependents[IndexOf.at(std::get<Edge>(I).Target)].push_back(Index);
+      Dependents[IndexOf.at(std::get<Edge>(I).DependsOn)].push_back(Index);
 
   constexpr unsigned Unreached = std::numeric_limits<unsigned>::max();
   SmallVector<unsigned> DistanceToCause(Members.size(), Unreached);
@@ -840,7 +840,8 @@ void SelfContainmentAnalysis::finalizeSCC(ArrayRef<RecordNode *> Members) {
     if (Final.Outcome < SCCOutcome) {
       for (const Item &I : llvm::make_filter_range(N->Items, IsInSCC)) {
         const Edge &E = std::get<Edge>(I);
-        if (DistanceToCause[IndexOf.at(E.Target)] + 1 == DistanceToCause[Index])
+        if (DistanceToCause[IndexOf.at(E.DependsOn)] + 1 ==
+            DistanceToCause[Index])
           Final.join(State{SCCOutcome, {E.makeNote(SCCOutcome)}});
       }
     }
