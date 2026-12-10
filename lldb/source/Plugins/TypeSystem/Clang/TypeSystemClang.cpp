@@ -9173,13 +9173,6 @@ PDBASTParser *TypeSystemClang::GetPDBParser() {
   return m_pdb_ast_parser_up.get();
 }
 
-npdb::PdbAstBuilder *TypeSystemClang::GetNativePDBParser() {
-  if (!m_native_pdb_ast_parser_up)
-    m_native_pdb_ast_parser_up =
-        std::make_unique<npdb::PdbAstBuilderClang>(*this);
-  return m_native_pdb_ast_parser_up.get();
-}
-
 bool TypeSystemClang::LayoutRecordType(
     const clang::RecordDecl *record_decl, uint64_t &bit_size,
     uint64_t &alignment,
@@ -9192,10 +9185,12 @@ bool TypeSystemClang::LayoutRecordType(
   if (auto *dwarf_ast_parser = llvm::dyn_cast_or_null<DWARFASTParserClang>(
           GetSymbolFileParser<DWARFASTParser>()))
     importer = &dwarf_ast_parser->GetClangASTImporter();
-  if (!importer && m_pdb_ast_parser_up)
+  else if (m_pdb_ast_parser_up)
     importer = &m_pdb_ast_parser_up->GetClangASTImporter();
-  if (!importer && m_native_pdb_ast_parser_up)
-    importer = &m_native_pdb_ast_parser_up->GetClangASTImporter();
+  else if (auto *pdb_ast_builder =
+               llvm::dyn_cast_or_null<npdb::PdbAstBuilderClang>(
+                   GetSymbolFileParser<npdb::PdbAstBuilder>()))
+    importer = &pdb_ast_builder->GetClangASTImporter();
   if (!importer)
     return false;
 
