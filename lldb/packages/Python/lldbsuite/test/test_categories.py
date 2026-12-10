@@ -33,6 +33,7 @@ embedded_swift_categories = {
 
 all_categories = {
     "basic_process": "Basic process execution sniff tests.",
+    "clike": "The typesystem_clike variant copy with symbols.experimental.enable-typesystem-clike on",
     "cmdline": "Tests related to the LLDB command-line interface",
     "dataformatters": "Tests related to the type command and the data formatters subsystem",
     "debugserver": "Debugserver tests",
@@ -59,6 +60,8 @@ all_categories = {
     "std-module": "Tests related to importing the std module",
     "stresstest": "Tests related to stressing lldb limits",
     "swiftmaccatalyst": "Tests which require swift maccatalyst stdlib support",
+    "typesystem-clang": "Tests that only work with the legacy TypeSystemClang",
+    "typesystem-clike": "Tests that exercise the experimental TypeSystemClike",
     "watchpoint": "Watchpoint-related tests",
     "clang": "Tests run with the Swift ClangImporter+DWARFImporter",
     "noclang": "Tests run with the Swift DWARFImporter",
