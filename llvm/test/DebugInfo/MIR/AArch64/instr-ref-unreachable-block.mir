@@ -1,4 +1,4 @@
-# RUN: llc %s -run-pass=live-debug-values -o - | FileCheck %s
+# RUN: llc %s -run-pass=livedebugvalues -o - | FileCheck %s
 
 # bb.1 is unreachable from the entry block, so no live-in machine values are
 # computed for it.

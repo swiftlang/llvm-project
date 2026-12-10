@@ -1,4 +1,4 @@
-# RUN: llc %s -mtriple=aarch64 -run-pass=live-debug-values -o - | FileCheck %s
+# RUN: llc %s -mtriple=aarch64 -run-pass=livedebugvalues -o - | FileCheck %s
 
 # An entry value location isn't affected by later changes to its register.
 
