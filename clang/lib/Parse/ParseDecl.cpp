@@ -5035,9 +5035,25 @@ void Parser::ParseStructDeclaration(
   MaybeParseCXX11Attributes(Attrs);
 
   // Parse the common specifier-qualifiers-list piece.
+  /* TO_UPSTREAM(BoundsSafety) ON */
+  // Skip late attributes belonging to previous fields.
+  unsigned NumLateAttrsBeforeSpecs = LateFieldAttrs ? LateFieldAttrs->size() : 0;
+  /* TO_UPSTREAM(BoundsSafety) OFF */
   ParseSpecifierQualifierList(DS, AS_none, DeclSpecContext::DSC_normal,
                               // TO_UPSTREAM(BoundsSafety)
                               LateFieldAttrs);
+
+  /* TO_UPSTREAM(BoundsSafety) ON */
+  // A late-parsed declaration attribute in the specifiers, as in
+  // `__counted_by(n) int *a, *b;`, applies to every declarator, so it's
+  // attached to each field below. Upstream doesn't late-parse attributes in the
+  // specifiers.
+  SmallVector<LateParsedAttribute *, 1> SpecLateAttrs;
+  if (LateFieldAttrs)
+    for (LateParsedAttribute *LA :
+         llvm::drop_begin(*LateFieldAttrs, NumLateAttrsBeforeSpecs))
+      SpecLateAttrs.push_back(LA);
+  /* TO_UPSTREAM(BoundsSafety) OFF */
 
   // If there are no declarators, this is a free-standing declaration
   // specifier. Let the actions module cope with it.
@@ -5100,8 +5116,11 @@ void Parser::ParseStructDeclaration(
     Decl *Field = FieldsCallback(DeclaratorInfo);
     /* TO_UPSTREAM(BoundsSafety) ON */
     // Upstream doesn't pass `DeclaratorInfo.D`.
-    if (Field)
+    if (Field) {
+      for (LateParsedAttribute *LA : SpecLateAttrs)
+        LA->addDecl(Field);
       DistributeCLateParsedAttrs(DeclaratorInfo.D, Field, LateFieldAttrs);
+    }
     /* TO_UPSTREAM(BoundsSafety) OFF */
 
     // If we don't have a comma, it is either the end of the list (a ';')
