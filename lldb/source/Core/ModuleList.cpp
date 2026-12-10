@@ -848,8 +848,8 @@ void ModuleList::FindFunctions(llvm::StringRef name,
   } else {
     std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
     for (const ModuleSP &module_sp : m_modules) {
-      module_sp->FindFunctions(ConstString(name), CompilerDeclContext(),
-                               name_type_mask, options, sc_list);
+      module_sp->FindFunctions(name, CompilerDeclContext(), name_type_mask,
+                               options, sc_list);
     }
   }
 }
@@ -878,8 +878,7 @@ void ModuleList::FindFunctionSymbols(llvm::StringRef name,
   } else {
     std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
     for (const ModuleSP &module_sp : m_modules) {
-      module_sp->FindFunctionSymbols(ConstString(name), name_type_mask,
-                                     sc_list);
+      module_sp->FindFunctionSymbols(name, name_type_mask, sc_list);
     }
   }
 }
@@ -922,8 +921,8 @@ void ModuleList::FindGlobalVariables(llvm::StringRef name, size_t max_matches,
                                      VariableList &variable_list) const {
   std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
   for (const ModuleSP &module_sp : m_modules) {
-    module_sp->FindGlobalVariables(ConstString(name), CompilerDeclContext(),
-                                   max_matches, variable_list);
+    module_sp->FindGlobalVariables(name, CompilerDeclContext(), max_matches,
+                                   variable_list);
   }
 }
 
@@ -973,14 +972,13 @@ void ModuleList::FindSymbolsWithNameAndType(llvm::StringRef name,
                                             SymbolContextList &sc_list) const {
   std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
   // BEGIN SWIFT
-  ConstString name_cs(name);
   const size_t initial_size = sc_list.GetSize();
 
   collection::const_iterator pos, end = m_modules.end();
   collection dylinker_modules;
   for (pos = m_modules.begin(); pos != end; ++pos) {
     if (!(*pos)->GetIsDynamicLinkEditor())
-      (*pos)->FindSymbolsWithNameAndType(name_cs, symbol_type, sc_list);
+      (*pos)->FindSymbolsWithNameAndType(name, symbol_type, sc_list);
     else
       dylinker_modules.push_back(*pos);
   }
@@ -992,7 +990,7 @@ void ModuleList::FindSymbolsWithNameAndType(llvm::StringRef name,
   if (keep_looking) {
     end = dylinker_modules.end();
     for (pos = dylinker_modules.begin(); pos != end; ++pos)
-      (*pos)->FindSymbolsWithNameAndType(name_cs, symbol_type, sc_list);
+      (*pos)->FindSymbolsWithNameAndType(name, symbol_type, sc_list);
   }
   // END SWIFT
 }

@@ -479,7 +479,7 @@ SourceManager::GetDefaultFileAndLine() {
         // BEGIN SWIFT
 #if 0 // llvm.org
         SymbolContextList sc_list;
-        ConstString main_name("main");
+        static constexpr llvm::StringLiteral main_name("main");
 
         ModuleFunctionSearchOptions function_options;
         function_options.include_symbols =
