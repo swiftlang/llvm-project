@@ -19,6 +19,7 @@
 #include "Plugins/ExpressionParser/Swift/SwiftPersistentExpressionState.h"
 #include "Plugins/Language/Swift/LogChannelSwift.h"
 #include "Plugins/LanguageRuntime/Swift/SwiftTask.h"
+#include "Plugins/ObjectFile/wasm/WasmAddress.h"
 #include "Plugins/Process/Utility/RegisterContext_x86.h"
 #include "Plugins/TypeSystem/Clang/TypeSystemClang.h"
 #include "Plugins/TypeSystem/Swift/SwiftDemangle.h"
@@ -1940,32 +1941,22 @@ public:
       const bool transparent_pointers = false;
       const bool omit_empty_base_classes = true;
       const bool ignore_array_bounds = false;
-      bool child_is_base_class = false;
-      bool child_is_deref_of_parent = false;
-      std::string child_name;
 
-      uint32_t child_byte_size;
-      uint32_t child_bitfield_bit_size;
-      uint32_t child_bitfield_bit_offset;
-      uint64_t language_flags;
-
-      auto type_or_err = parent_type.GetChildCompilerTypeAtIndex(
+      auto child_or_err = parent_type.GetChildAtIndex(
           exe_ctx, idx, transparent_pointers, omit_empty_base_classes,
-          ignore_array_bounds, child_name, child_byte_size, byte_offset,
-          child_bitfield_bit_size, child_bitfield_bit_offset,
-          child_is_base_class, child_is_deref_of_parent, valobj,
-          language_flags);
-      if (!type_or_err)
-        LLDB_LOG_ERROR(GetLog(LLDBLog::Types), type_or_err.takeError(),
+          ignore_array_bounds, valobj);
+      if (!child_or_err) {
+        LLDB_LOG_ERROR(GetLog(LLDBLog::Types), child_or_err.takeError(),
                        "could not find child #{1}: {0}", idx);
-      else
-        type = *type_or_err;
-
-      if (child_is_base_class)
-        type.Clear(); // invalidate - base classes are dealt with outside of the
-                      // projection
-      else
-        name.SetCStringWithLength(child_name.c_str(), child_name.size());
+        return;
+      }
+      const ChildTypeInfo &child = *child_or_err;
+      // Base classes are dealt with outside of the projection.
+      if (child.is_base_class)
+        return;
+      type = child.type;
+      name = ConstString(child.name);
+      byte_offset = child.byte_offset;
     }
 
     bool IsValid() { return !name.IsEmpty() && type.IsValid(); }
@@ -2305,8 +2296,14 @@ void SwiftLanguageRuntime::DidFinishExecutingUserExpression(
 }
 
 std::optional<Value> SwiftLanguageRuntime::GetErrorReturnLocationAfterReturn(
-    lldb::StackFrameSP frame_sp) {
+    lldb::StackFrameSP frame_sp, Function *returned_from) {
   std::optional<Value> error_val;
+
+  // An async function passes its error to the continuation in swiftself.
+  bool is_async =
+      returned_from &&
+      IsAnySwiftAsyncFunctionSymbol(
+          returned_from->GetMangled().GetMangledName().GetStringRef());
 
   llvm::StringRef error_reg_name;
   ArchSpec arch_spec(GetTargetRef().GetArchitecture());
@@ -2315,10 +2312,10 @@ std::optional<Value> SwiftLanguageRuntime::GetErrorReturnLocationAfterReturn(
     error_reg_name = "r6";
     break;
   case llvm::Triple::ArchType::aarch64:
-    error_reg_name = "x21";
+    error_reg_name = is_async ? "x20" : "x21";
     break;
   case llvm::Triple::ArchType::x86_64:
-    error_reg_name = "r12";
+    error_reg_name = is_async ? "r13" : "r12";
     break;
   default:
     break;
@@ -3916,6 +3913,91 @@ SwiftLanguageRuntime::GetRuntimeUnwindPlan(ProcessSP process_sp,
   return plan;
 }
 
+/// Given two async contexts, source and maybe_parent, chase continuation
+/// pointers to check if maybe_parent can be reached from source. The search
+/// stops when it hits the end of the chain (parent_ctx == 0) or a safety limit
+/// in case of an invalid continuation chain.
+static llvm::Expected<bool> IsReachableParent(lldb::addr_t source,
+                                              lldb::addr_t maybe_parent,
+                                              Process &process) {
+  maybe_parent = process.FixDataAddress(maybe_parent);
+  auto max_num_frames = 512;
+  for (lldb::addr_t parent_ctx = source; parent_ctx && max_num_frames;
+       max_num_frames--) {
+    lldb::addr_t old_parent_ctx = parent_ctx;
+    // The continuation's context is the first field of an async context.
+    llvm::Expected<lldb::addr_t> parent_ctx_or_err =
+        process.ReadPointerFromMemory(old_parent_ctx);
+    if (!parent_ctx_or_err)
+      return llvm::createStringError(llvm::formatv(
+          "Failed to read parent async context of: {0:x}. Error: {1}",
+          old_parent_ctx, llvm::toString(parent_ctx_or_err.takeError())));
+    parent_ctx = *parent_ctx_or_err;
+    if (process.FixDataAddress(parent_ctx) == maybe_parent)
+      return true;
+  }
+  if (max_num_frames == 0)
+    return llvm::createStringError(
+        llvm::formatv("Failed to read continuation chain from {0:x} to "
+                      "possible parent {1:x}. Reached limit of frames.",
+                      source, maybe_parent));
+  return false;
+}
+
+static bool IsCFAAsyncContext(const StackID &stack_id, Process &process) {
+  // UnwindWasm gives engine frames CFAs outside of linear memory, and
+  // WebAssembly memory regions do not say which memory is stack.
+  if (process.GetTarget().GetArchitecture().GetTriple().isWasm())
+    return wasm::wasm_addr_t(stack_id.GetCallFrameAddressWithoutMetadata())
+               .GetType() == wasm::WasmAddressType::Memory;
+  return !stack_id.IsCFAOnStack(process);
+}
+
+CFAComparison SwiftLanguageRuntime::CompareHeapCFAs(const StackID &lhs,
+                                                    const StackID &rhs,
+                                                    Process &process) {
+  const bool lhs_cfa_is_async_ctx = IsCFAAsyncContext(lhs, process);
+  const bool rhs_cfa_is_async_ctx = IsCFAAsyncContext(rhs, process);
+  if (!lhs_cfa_is_async_ctx && !rhs_cfa_is_async_ctx)
+    return CFAComparison::NoOpinion;
+
+  // If only one of the CFAs is an async context, the frames are at the
+  // boundary between an asynchronous and a synchronous function.
+  // Synchronous functions cannot call asynchronous functions, therefore the
+  // synchronous frame is always younger.
+  if (!lhs_cfa_is_async_ctx && rhs_cfa_is_async_ctx)
+    return CFAComparison::Younger;
+  if (lhs_cfa_is_async_ctx && !rhs_cfa_is_async_ctx)
+    return CFAComparison::Older;
+
+  const lldb::addr_t lhs_cfa = lhs.GetCallFrameAddressWithoutMetadata();
+  const lldb::addr_t rhs_cfa = rhs.GetCallFrameAddressWithoutMetadata();
+  // If the cfas are the same, fallback to the usual scope comparison.
+  if (lhs_cfa == rhs_cfa)
+    return CFAComparison::NoOpinion;
+
+  // Both CFAs are on the heap and they are distinct.
+  // LHS is younger if and only if its continuation async context is (directly
+  // or indirectly) RHS.
+  llvm::Expected<bool> lhs_younger =
+      IsReachableParent(lhs_cfa, rhs_cfa, process);
+  if (auto E = lhs_younger.takeError())
+    LLDB_LOG_ERROR(GetLog(LLDBLog::Unwind), std::move(E), "{0}");
+  else if (*lhs_younger)
+    return CFAComparison::Younger;
+  llvm::Expected<bool> lhs_older = IsReachableParent(rhs_cfa, lhs_cfa, process);
+  if (auto E = lhs_older.takeError())
+    LLDB_LOG_ERROR(GetLog(LLDBLog::Unwind), std::move(E), "{0}");
+  else if (*lhs_older)
+    return CFAComparison::Older;
+  return CFAComparison::NoOpinion;
+}
+
+CFAComparison SwiftLanguageRuntime::CompareCFAs(const StackID &lhs,
+                                                const StackID &rhs) {
+  return CompareHeapCFAs(lhs, rhs, GetProcess());
+}
+
 UnwindPlanSP SwiftLanguageRuntime::GetFollowAsyncContextUnwindPlan(
     ProcessSP process_sp, RegisterContext *regctx, ArchSpec &arch,
     bool &behaves_like_zeroth_frame) {
@@ -4632,8 +4714,10 @@ llvm::Expected<uint64_t> FindPrologueSize(Process &process,
     return llvm::createStringError(llvm::formatv(
         "Failed to find a symbol context for address {0:x}", load_address));
 
-  uint64_t prologue_size = sc.symbol ? sc.symbol->GetPrologueByteSize()
-                                     : sc.function->GetPrologueByteSize();
+  // A symbol takes its prologue from its function, except on WebAssembly,
+  // where ObjectFileWasm sets it to the local declarations.
+  uint64_t prologue_size = sc.function ? sc.function->GetPrologueByteSize()
+                                       : sc.symbol->GetPrologueByteSize();
 
   if (prologue_size == 0)
     return llvm::createStringError(llvm::formatv(

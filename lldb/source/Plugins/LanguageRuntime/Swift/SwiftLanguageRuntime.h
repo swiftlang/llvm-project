@@ -254,6 +254,11 @@ public:
   /// Return the async context address using the target's specific register.
   static lldb::addr_t GetAsyncContext(RegisterContext *regctx);
 
+  /// If at least one of the stack IDs (lhs, rhs) is a heap CFA, perform the
+  /// swift-specific async frame comparison. Otherwise, returns NoOpinion.
+  static CFAComparison CompareHeapCFAs(const StackID &lhs, const StackID &rhs,
+                                       Process &process);
+
   static bool
   IsSwiftAsyncAwaitResumePartialFunctionSymbol(llvm::StringRef name);
 
@@ -531,14 +536,11 @@ public:
       bool omit_empty_base_classes, std::vector<uint32_t> &child_indexes);
 
   /// Ask Remote Mirrors about a child of a composite type.
-  llvm::Expected<CompilerType> GetChildCompilerTypeAtIndex(
-      CompilerType type, size_t idx, bool transparent_pointers,
-      bool omit_empty_base_classes, bool ignore_array_bounds,
-      std::string &child_name, uint32_t &child_byte_size,
-      int32_t &child_byte_offset, uint32_t &child_bitfield_bit_size,
-      uint32_t &child_bitfield_bit_offset, bool &child_is_base_class,
-      bool &child_is_deref_of_parent, ValueObject *valobj,
-      uint64_t &language_flags);
+  llvm::Expected<ChildTypeInfo> GetChildAtIndex(CompilerType type, size_t idx,
+                                                bool transparent_pointers,
+                                                bool omit_empty_base_classes,
+                                                bool ignore_array_bounds,
+                                                ValueObject *valobj);
 
   /// Ask Remote Mirrors about the fields of a composite type.
   llvm::Expected<unsigned> GetNumFields(CompilerType type,
@@ -620,7 +622,8 @@ public:
                                                          bool persistent);
 
   std::optional<Value>
-  GetErrorReturnLocationAfterReturn(lldb::StackFrameSP frame_sp);
+  GetErrorReturnLocationAfterReturn(lldb::StackFrameSP frame_sp,
+                                    Function *returned_from = nullptr);
 
   std::optional<Value>
   GetErrorReturnLocationBeforeReturn(lldb::StackFrameSP frame_sp,
@@ -853,6 +856,8 @@ protected:
   GetRuntimeUnwindPlan(lldb::ProcessSP process_sp,
                        lldb_private::RegisterContext *regctx,
                        bool &behaves_like_zeroth_frame) override;
+
+  CFAComparison CompareCFAs(const StackID &lhs, const StackID &rhs) override;
 
   bool GetTargetOfPartialApply(SymbolContext &curr_sc, ConstString &apply_name,
                                SymbolContext &sc);

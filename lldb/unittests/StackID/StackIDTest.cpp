@@ -1,5 +1,7 @@
 
 #include "lldb/Target/StackID.h"
+#include "Plugins/LanguageRuntime/Swift/SwiftLanguageRuntime.h"
+#include "Plugins/ObjectFile/wasm/WasmAddress.h"
 #include "Plugins/Platform/MacOSX/PlatformMacOSX.h"
 #include "Plugins/Platform/MacOSX/PlatformRemoteMacOSX.h"
 #include "lldb/Core/Debugger.h"
@@ -50,9 +52,9 @@ struct MockProcess : Process {
                       size_t size, Status &error) override {
     addr_t vm_addr = process_addr.GetValue();
     assert(memory_map.contains(vm_addr));
-    assert(size == sizeof(addr_t));
-    *reinterpret_cast<addr_t *>(buf) = memory_map[vm_addr];
-    return sizeof(addr_t);
+    assert(size <= sizeof(addr_t));
+    memcpy(buf, &memory_map[vm_addr], size);
+    return size;
   }
   bool ShouldUseMemoryCache(const ProcessAddress &) override { return false; }
   bool CanDebug(TargetSP, bool) override { return true; }
@@ -91,8 +93,12 @@ TEST_F(StackIDTest, StackHeapCFAComparison) {
   MockStackID cfa_on_stack(/*cfa*/ 100, OnStack::Yes);
   MockStackID cfa_on_heap(/*cfa*/ 10, OnStack::No);
 
-  EXPECT_TRUE(cfa_on_stack.IsYoungerThan(cfa_on_heap, *process));
-  EXPECT_FALSE(cfa_on_heap.IsYoungerThan(cfa_on_stack, *process));
+  EXPECT_EQ(SwiftLanguageRuntime::CompareHeapCFAs(cfa_on_stack, cfa_on_heap,
+                                                  *process),
+            CFAComparison::Younger);
+  EXPECT_EQ(SwiftLanguageRuntime::CompareHeapCFAs(cfa_on_heap, cfa_on_stack,
+                                                  *process),
+            CFAComparison::Older);
 }
 
 TEST_F(StackIDTest, HeapHeapCFAComparison) {
@@ -112,14 +118,26 @@ TEST_F(StackIDTest, HeapHeapCFAComparison) {
   MockStackID middle_cfa(/*cfa*/ 108, OnStack::No);
   MockStackID youngest_cfa(/*cfa*/ 100, OnStack::No);
 
-  EXPECT_TRUE(youngest_cfa.IsYoungerThan(oldest_cfa, *process));
-  EXPECT_FALSE(oldest_cfa.IsYoungerThan(youngest_cfa, *process));
+  EXPECT_EQ(
+      SwiftLanguageRuntime::CompareHeapCFAs(youngest_cfa, oldest_cfa, *process),
+      CFAComparison::Younger);
+  EXPECT_EQ(
+      SwiftLanguageRuntime::CompareHeapCFAs(oldest_cfa, youngest_cfa, *process),
+      CFAComparison::Older);
 
-  EXPECT_TRUE(youngest_cfa.IsYoungerThan(middle_cfa, *process));
-  EXPECT_FALSE(middle_cfa.IsYoungerThan(youngest_cfa, *process));
+  EXPECT_EQ(
+      SwiftLanguageRuntime::CompareHeapCFAs(youngest_cfa, middle_cfa, *process),
+      CFAComparison::Younger);
+  EXPECT_EQ(
+      SwiftLanguageRuntime::CompareHeapCFAs(middle_cfa, youngest_cfa, *process),
+      CFAComparison::Older);
 
-  EXPECT_TRUE(middle_cfa.IsYoungerThan(oldest_cfa, *process));
-  EXPECT_FALSE(oldest_cfa.IsYoungerThan(middle_cfa, *process));
+  EXPECT_EQ(
+      SwiftLanguageRuntime::CompareHeapCFAs(middle_cfa, oldest_cfa, *process),
+      CFAComparison::Younger);
+  EXPECT_EQ(
+      SwiftLanguageRuntime::CompareHeapCFAs(oldest_cfa, middle_cfa, *process),
+      CFAComparison::Older);
 }
 
 TEST_F(StackIDTest, HeapHeapCFAComparisonDecreasing) {
@@ -139,14 +157,26 @@ TEST_F(StackIDTest, HeapHeapCFAComparisonDecreasing) {
   MockStackID middle_cfa(/*cfa*/ 90, OnStack::No);
   MockStackID youngest_cfa(/*cfa*/ 100, OnStack::No);
 
-  EXPECT_TRUE(youngest_cfa.IsYoungerThan(oldest_cfa, *process));
-  EXPECT_FALSE(oldest_cfa.IsYoungerThan(youngest_cfa, *process));
+  EXPECT_EQ(
+      SwiftLanguageRuntime::CompareHeapCFAs(youngest_cfa, oldest_cfa, *process),
+      CFAComparison::Younger);
+  EXPECT_EQ(
+      SwiftLanguageRuntime::CompareHeapCFAs(oldest_cfa, youngest_cfa, *process),
+      CFAComparison::Older);
 
-  EXPECT_TRUE(youngest_cfa.IsYoungerThan(middle_cfa, *process));
-  EXPECT_FALSE(middle_cfa.IsYoungerThan(youngest_cfa, *process));
+  EXPECT_EQ(
+      SwiftLanguageRuntime::CompareHeapCFAs(youngest_cfa, middle_cfa, *process),
+      CFAComparison::Younger);
+  EXPECT_EQ(
+      SwiftLanguageRuntime::CompareHeapCFAs(middle_cfa, youngest_cfa, *process),
+      CFAComparison::Older);
 
-  EXPECT_TRUE(middle_cfa.IsYoungerThan(oldest_cfa, *process));
-  EXPECT_FALSE(oldest_cfa.IsYoungerThan(middle_cfa, *process));
+  EXPECT_EQ(
+      SwiftLanguageRuntime::CompareHeapCFAs(middle_cfa, oldest_cfa, *process),
+      CFAComparison::Younger);
+  EXPECT_EQ(
+      SwiftLanguageRuntime::CompareHeapCFAs(oldest_cfa, middle_cfa, *process),
+      CFAComparison::Older);
 }
 
 TEST_F(StackIDTest, TailCallDepthOrdersFramesSharingACFA) {
@@ -168,4 +198,36 @@ TEST_F(StackIDTest, TailCallDepthOrdersFramesSharingACFA) {
   EXPECT_FALSE(outer_tail_caller.IsYoungerThan(tail_caller, *process));
   EXPECT_TRUE(outer_tail_caller.IsYoungerThan(caller, *process));
   EXPECT_FALSE(caller.IsYoungerThan(outer_tail_caller, *process));
+}
+
+TEST_F(StackIDTest, WasmCFAComparison) {
+  ArchSpec arch("wasm32-unknown-wasip1");
+  PlatformSP platform_sp;
+  TargetSP target_sp;
+  m_debugger_sp->GetTargetList().CreateTarget(
+      *m_debugger_sp, "", arch, eLoadDependentsNo, platform_sp, target_sp);
+  ASSERT_TRUE(target_sp);
+  // Async context 0x100 continues in async context 0x200.
+  llvm::DenseMap<addr_t, addr_t> memory_map;
+  memory_map[0x100] = 0x200;
+  memory_map[0x200] = 0;
+  auto process = std::make_shared<MockProcess>(
+      target_sp, Listener::MakeListener("dummy"), std::move(memory_map));
+
+  StackID engine_frame(0,
+                       wasm::wasm_addr_t(wasm::WasmAddressType::Invalid, 0, 0),
+                       nullptr, nullptr);
+  StackID callee(0, 0x100, nullptr, nullptr);
+  StackID caller(0, 0x200, nullptr, nullptr);
+
+  EXPECT_EQ(
+      SwiftLanguageRuntime::CompareHeapCFAs(engine_frame, callee, *process),
+      CFAComparison::Younger);
+  EXPECT_EQ(
+      SwiftLanguageRuntime::CompareHeapCFAs(callee, engine_frame, *process),
+      CFAComparison::Older);
+  EXPECT_EQ(SwiftLanguageRuntime::CompareHeapCFAs(callee, caller, *process),
+            CFAComparison::Younger);
+  EXPECT_EQ(SwiftLanguageRuntime::CompareHeapCFAs(caller, callee, *process),
+            CFAComparison::Older);
 }
