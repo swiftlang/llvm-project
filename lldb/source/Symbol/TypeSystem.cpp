@@ -156,7 +156,7 @@ CompilerType TypeSystem::CreateTypedef(lldb::opaque_compiler_type_t type,
   return CompilerType();
 }
 
-CompilerType TypeSystem::GetBuiltinTypeByName(ConstString name) {
+CompilerType TypeSystem::GetBuiltinTypeByName(llvm::StringRef name) {
   return CompilerType();
 }
 
@@ -213,12 +213,12 @@ Status TypeSystem::IsCompatible() {
   return Status();
 }
 
-ConstString TypeSystem::GetMangledTypeName(void *type) {
+std::string TypeSystem::GetMangledTypeName(void *type) {
   return GetTypeName(type, false);
 }
 
-ConstString TypeSystem::DeclGetMangledName(void *opaque_decl) {
-  return ConstString();
+std::string TypeSystem::DeclGetMangledName(void *opaque_decl) {
+  return std::string();
 }
 
 CompilerDeclContext TypeSystem::DeclGetDeclContext(void *opaque_decl) {
@@ -246,9 +246,8 @@ TypeSystem::DeclContextGetCompilerContext(void *opaque_decl_ctx) {
   return {};
 }
 
-std::vector<CompilerDecl>
-TypeSystem::DeclContextFindDeclByName(void *opaque_decl_ctx, ConstString name,
-                                      bool ignore_imported_decls) {
+std::vector<CompilerDecl> TypeSystem::DeclContextFindDeclByName(
+    void *opaque_decl_ctx, llvm::StringRef name, bool ignore_imported_decls) {
   return std::vector<CompilerDecl>();
 }
 
