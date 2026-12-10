@@ -29,8 +29,12 @@ class TypeSystemSwiftTypeRef;
 
 namespace npdb {
 
-class PdbAstBuilderSwift : public PdbAstBuilder {
+class PdbAstBuilderSwift
+    : public llvm::RTTIExtends<PdbAstBuilderSwift, PdbAstBuilder> {
 public:
+  // LLVM RTTI support
+  static char ID;
+
   PdbAstBuilderSwift(TypeSystemSwiftTypeRef &swift_ts);
 
   CompilerDecl GetOrCreateDeclForUid(PdbSymUid uid) override { return {}; }
