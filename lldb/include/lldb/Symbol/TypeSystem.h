@@ -615,6 +615,9 @@ public:
 
   virtual LazyBool ShouldPrintAsOneLiner(void *type, ValueObject *valobj);
 
+  /// Returns whether data formatters also match GetDisplayTypeName().
+  virtual bool MatchFormattersByDisplayTypeName() const { return false; }
+
   // Type systems can have types that are placeholder types, which are meant to
   // indicate the presence of a type, but offer no actual information about
   // said types, and leave the burden of actually figuring type information out
@@ -661,13 +664,6 @@ public:
   virtual void SetTriple(const SymbolContext &sc, const llvm::Triple triple) {}
 
   virtual void ClearModuleDependentCaches() {}
-
-  /// Whether FormatManager should also look up formatters by the display type
-  /// name.
-  /// Swift display names are not prefixed with 'Swift', '__C' and
-  /// debugger-generated module, so a formatter added for Array<Int> also
-  /// matches Swift.Array<Swift.Int>.
-  virtual bool MatchFormattersByDisplayTypeName() { return true; }
   // END SWIFT
 
 protected:

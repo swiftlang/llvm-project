@@ -274,6 +274,11 @@ public:
 
   lldb::Format GetFormat(lldb::opaque_compiler_type_t type) override;
 
+  /// Swift display names are not prefixed with 'Swift', '__C' and the
+  /// debugger-generated module, so a formatter added for Array<Int> also
+  /// matches Swift.Array<Swift.Int>.
+  bool MatchFormattersByDisplayTypeName() const override { return true; }
+
   /// Unavailable hardcoded functions that don't make sense for Swift.
   /// \{
   ConstString DeclContextGetName(void *opaque_decl_ctx) override { return {}; }
