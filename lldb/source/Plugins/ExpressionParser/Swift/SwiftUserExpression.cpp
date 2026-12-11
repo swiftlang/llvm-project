@@ -329,7 +329,9 @@ bool SwiftUserExpression::ScanContext(DiagnosticManager &diagnostic_manager,
 
 /// Create a \c VariableInfo record for \c variable if there isn't
 /// already shadowing inner declaration in \c processed_variables.
-/// This function only returns an Error if `self` cannot be reconstructed.
+/// This function only returns an Error if `self` is unusable. A `self`
+/// whose type cannot be reconstructed is left out instead, and the reason is
+/// stored in \p self_type_error.
 static llvm::Error AddVariableInfo(
     lldb::VariableSP variable_sp, DiagnosticManager &diagnostic_manager,
     lldb::StackFrameSP &stack_frame_sp,
@@ -337,7 +339,7 @@ static llvm::Error AddVariableInfo(
     llvm::SmallDenseSet<const char *, 8> &processed_variables,
     llvm::SmallVectorImpl<SwiftASTManipulator::VariableInfo> &local_variables,
     lldb::DynamicValueType use_dynamic,
-    lldb::BindGenericTypes bind_generic_types) {
+    lldb::BindGenericTypes bind_generic_types, std::string &self_type_error) {
   StringRef name = variable_sp->GetUnqualifiedName().GetStringRef();
   const char *name_cstr = name.data();
   assert(StringRef(name_cstr) == name && "missing null terminator");
@@ -411,12 +413,18 @@ static llvm::Error AddVariableInfo(
     return llvm::Error::success();
   }
 
-  // Report a fatal error if self can't be reconstructed as a Swift AST type.
+  // The type of self may come from a module that is not visible from the
+  // expression context. Leaving self out lets the caller evaluate the
+  // expression as a freestanding function, which still works for
+  // expressions that don't use self. Marking it processed keeps an outer
+  // variable named self from taking its place.
   if (is_self) {
     auto self_ty = ast_context.GetSwiftType(target_type);
-    if (!self_ty)
-      return llvm::createStringError("type for self cannot be reconstructed: " +
-                                     llvm::toString(self_ty.takeError()));
+    if (!self_ty) {
+      self_type_error = llvm::toString(self_ty.takeError());
+      processed_variables.insert(overridden_name);
+      return llvm::Error::success();
+    }
   }
 
   auto ts = target_type.GetTypeSystem().dyn_cast_or_null<TypeSystemSwift>();
@@ -555,7 +563,7 @@ static llvm::Error RegisterAllVariables(
     SwiftASTContextForExpressions &ast_context,
     llvm::SmallVectorImpl<SwiftASTManipulator::VariableInfo> &local_variables,
     lldb::DynamicValueType use_dynamic,
-    lldb::BindGenericTypes bind_generic_types) {
+    lldb::BindGenericTypes bind_generic_types, std::string &self_type_error) {
   SwiftLanguageRuntime *language_runtime = nullptr;
 
   if (stack_frame_sp)
@@ -572,7 +580,7 @@ static llvm::Error RegisterAllVariables(
     if (auto error = AddVariableInfo(
             {variables.GetVariableAtIndex(vi)}, diagnostic_manager,
             stack_frame_sp, ast_context, language_runtime, processed_names,
-            local_variables, use_dynamic, bind_generic_types))
+            local_variables, use_dynamic, bind_generic_types, self_type_error))
       return error;
   return llvm::Error::success();
 }
@@ -718,12 +726,14 @@ SwiftUserExpression::GetTextAndSetExpressionParser(
   }
 
   llvm::SmallVector<SwiftASTManipulator::VariableInfo> local_variables;
+  std::string self_type_error;
 
   if (!m_options.GetUseContextFreeSwiftPrintObject()) {
     if (llvm::Error error = RegisterAllVariables(
             diagnostic_manager, sc, stack_frame, *m_swift_ast_ctx,
             local_variables, m_options.GetUseDynamic(),
-            SwiftExpressionOptions::GetBindGenericTypes(m_options))) {
+            SwiftExpressionOptions::GetBindGenericTypes(m_options),
+            self_type_error)) {
       diagnostic_manager.PutString(lldb::eSeverityInfo,
                                    llvm::toString(std::move(error)));
       diagnostic_manager.PutString(
@@ -753,9 +763,21 @@ SwiftUserExpression::GetTextAndSetExpressionParser(
       if (!has_self) {
         LLDB_LOG(log, "`self` is not avilable, "
                       "downgrading to freestanding function");
-        diagnostic_manager.PutString(lldb::eSeverityWarning,
-                                     "'self' is not available in this frame; "
-                                     "evaluating the expression without it");
+        if (self_type_error.empty()) {
+          diagnostic_manager.PutString(lldb::eSeverityWarning,
+                                       "'self' is not available in this frame; "
+                                       "evaluating the expression without it");
+        } else {
+          diagnostic_manager.PutString(
+              lldb::eSeverityWarning,
+              "Couldn't realize Swift AST type of self. Evaluating the "
+              "expression without it. Hint: using `v` to directly inspect "
+              "variables and fields may still work.");
+          diagnostic_manager.PutString(lldb::eSeverityInfo,
+                                       "type for self cannot be "
+                                       "reconstructed: " +
+                                           self_type_error);
+        }
         m_needs_object_ptr = false;
         m_in_static_method = false;
         m_is_class = false;
