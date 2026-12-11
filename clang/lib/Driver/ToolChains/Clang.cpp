@@ -5312,8 +5312,7 @@ void Clang::AddPrefixMappingOptions(const ArgList &Args, ArgStringList &CmdArgs,
                                     const Driver &D,
                                     std::optional<StringRef> Sysroot) const {
   auto IsPathApplicableAsPrefix = [](std::optional<StringRef> Path) {
-    return Path && llvm::sys::path::is_absolute(*Path) &&
-           *Path != llvm::sys::path::root_path(*Path);
+    return Path && llvm::sys::path::is_absolute(*Path);
   };
 
   if (Arg *A = Args.getLastArg(options::OPT_fdepscan_prefix_map_sdk_EQ)) {
