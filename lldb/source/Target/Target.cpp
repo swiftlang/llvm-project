@@ -2193,10 +2193,15 @@ size_t Target::ReadMemory(const Address &addr, void *dst, size_t dst_len,
     *did_read_live_memory = false;
 
   Address fixed_addr = addr;
-  if (ProcessIsValid())
-    if (const ABISP &abi = m_process_sp->GetABI())
-      fixed_addr.SetLoadAddress(abi->FixAnyAddress(addr.GetLoadAddress(this)),
-                                this);
+  if (ProcessIsValid()) {
+    // As in Process::ReadMemory, we only know how to remove non-address bits
+    // from an address in the default address space.
+    const ProcessAddress process_addr = addr.GetProcessAddress(this);
+    if (process_addr.IsInDefaultAddressSpace())
+      if (const ABISP &abi = m_process_sp->GetABI())
+        fixed_addr.SetLoadAddress(abi->FixAnyAddress(process_addr.GetValue()),
+                                  this);
+  }
 
   // if we end up reading this from process memory, we will fill this with the
   // actual load address
@@ -2205,7 +2210,7 @@ size_t Target::ReadMemory(const Address &addr, void *dst, size_t dst_len,
 
   size_t bytes_read = 0;
 
-  addr_t load_addr = LLDB_INVALID_ADDRESS;
+  ProcessAddress load_addr;
   addr_t file_addr = LLDB_INVALID_ADDRESS;
   Address resolved_addr;
   if (!fixed_addr.IsSectionOffset()) {
@@ -2259,10 +2264,10 @@ size_t Target::ReadMemory(const Address &addr, void *dst, size_t dst_len,
   }
 
   if (ProcessIsValid()) {
-    if (load_addr == LLDB_INVALID_ADDRESS)
-      load_addr = resolved_addr.GetLoadAddress(this);
+    if (load_addr.GetValue() == LLDB_INVALID_ADDRESS)
+      load_addr = resolved_addr.GetProcessAddress(this);
 
-    if (load_addr == LLDB_INVALID_ADDRESS) {
+    if (load_addr.GetValue() == LLDB_INVALID_ADDRESS) {
       ModuleSP addr_module_sp(resolved_addr.GetModule());
       if (addr_module_sp && addr_module_sp->GetFileSpec())
         error = Status::FromErrorStringWithFormatv(
@@ -2277,17 +2282,17 @@ size_t Target::ReadMemory(const Address &addr, void *dst, size_t dst_len,
         if (error.Success()) {
           if (bytes_read == 0)
             error = Status::FromErrorStringWithFormat(
-                "read memory from 0x%" PRIx64 " failed", load_addr);
+                "read memory from 0x%" PRIx64 " failed", load_addr.GetValue());
           else
             error = Status::FromErrorStringWithFormat(
                 "only %" PRIu64 " of %" PRIu64
                 " bytes were read from memory at 0x%" PRIx64,
-                (uint64_t)bytes_read, (uint64_t)dst_len, load_addr);
+                (uint64_t)bytes_read, (uint64_t)dst_len, load_addr.GetValue());
         }
       }
       if (bytes_read) {
         if (load_addr_ptr)
-          *load_addr_ptr = load_addr;
+          *load_addr_ptr = load_addr.GetValue();
         if (did_read_live_memory)
           *did_read_live_memory = true;
         return bytes_read;
@@ -2325,7 +2330,6 @@ size_t Target::ReadCStringFromMemory(const Address &addr, std::string &out_str,
                                      Status &error, bool force_live_memory) {
   char buf[256];
   out_str.clear();
-  addr_t curr_addr = addr.GetLoadAddress(this);
   Address address(addr);
   while (true) {
     size_t length = ReadCStringFromMemory(address, buf, sizeof(buf), error,
@@ -2335,11 +2339,9 @@ size_t Target::ReadCStringFromMemory(const Address &addr, std::string &out_str,
     out_str.append(buf, length);
     // If we got "length - 1" bytes, we didn't get the whole C string, we need
     // to read some more characters
-    if (length == sizeof(buf) - 1)
-      curr_addr += length;
-    else
+    if (length != sizeof(buf) - 1)
       break;
-    address = Address(curr_addr);
+    address.Slide(length);
   }
   return out_str.size();
 }
@@ -2352,7 +2354,7 @@ size_t Target::ReadCStringFromMemory(const Address &addr, char *dst,
     result_error.Clear();
     // NULL out everything just to be safe
     memset(dst, 0, dst_max_len);
-    addr_t curr_addr = addr.GetLoadAddress(this);
+    addr_t curr_addr = addr.GetProcessAddress(this).GetValue();
     Address address(addr);
 
     // We could call m_process_sp->GetMemoryCacheLineSize() but I don't think
@@ -2387,7 +2389,7 @@ size_t Target::ReadCStringFromMemory(const Address &addr, char *dst,
       curr_dst += bytes_read;
       curr_addr += bytes_read;
       bytes_left -= bytes_read;
-      address = Address(curr_addr);
+      address.Slide(bytes_read);
     }
   } else {
     if (dst == nullptr)
