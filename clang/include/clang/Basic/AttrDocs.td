@@ -6716,6 +6716,7 @@ is ultimately emitted):
     int *result = (int *)malloc(sizeof(int));
     if (coin_flip)
       return 1;  // leak warning on this path NOT suppressed
+    
     __attribute__((suppress))
     return *result;  // leak warning is suppressed only on this path
   }
