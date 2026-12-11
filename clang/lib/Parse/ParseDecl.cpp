@@ -8821,8 +8821,7 @@ void Parser::ParseBoundsAttributeArgFromString(
   Tokens.push_back(Tok);
 
   // Enter the tokens into the token stream.
-  PP.EnterTokenStream(Tokens, /*DisableMacroExpansion=*/false,
-                      /*IsReinject=*/false);
+  PP.EnterTokenStream(Tokens, TokenStreamMode::AllowMacroExpansion);
 
   // Consume the current token so that we'll start parsing the tokens we
   // added to the stream.
