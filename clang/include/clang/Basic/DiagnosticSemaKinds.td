@@ -11409,11 +11409,13 @@ def warn_type_ownership_suggest_view : Warning<
 
 def note_type_ownership_holds_field_inferred : Note<
   "holds field %quoted0 of type %q1 that "
-  "%select{was inferred as '%3'|was annotated as '%3'|could not be inferred}2">;
+  "%select{was inferred as '%3'|was annotated as '%3'|could not be inferred|"
+  "was annotated as 'self-contained' if its template arguments are}2">;
 
 def note_type_ownership_derives_from_base_inferred : Note<
   "derives from class %q0 that "
-  "%select{was inferred as '%2'|was annotated as '%2'|could not be inferred}1">;
+  "%select{was inferred as '%2'|was annotated as '%2'|could not be inferred|"
+  "was annotated as 'self-contained' if its template arguments are}1">;
 
 def note_type_ownership_holds_field : Note<
   "holds %select{reference|unmanaged raw-pointer}0 "
@@ -11421,7 +11423,8 @@ def note_type_ownership_holds_field : Note<
 
 def note_type_ownership_points_to_inferred : Note<
   "holds pointer field %quoted0 to type %q1 that "
-  "%select{was inferred as '%3'|was annotated as '%3'|could not be inferred}2">;
+  "%select{was inferred as '%3'|was annotated as '%3'|could not be inferred|"
+  "was annotated as 'self-contained' if its template arguments are}2">;
 
 def note_type_ownership_points_to_opaque : Note<
   "holds pointer field %quoted0 to %select{incomplete type %1|opaque type %1|"
@@ -11432,6 +11435,22 @@ def note_type_ownership_opaque_dtor : Note<
 
 def note_type_ownership_not_instantiated_dtor : Note<
   "destructor was not instantiated for this specialization">;
+
+def note_type_ownership_decomposed_template_argument : Note<
+  "decomposed into template argument %0 of type %1 that "
+  "%select{was inferred as '%3'|was annotated as '%3'|could not be inferred|"
+  "was annotated as 'self-contained' if its template arguments are}2">;
+
+def warn_type_ownership_escapable_if_not_template : Warning<
+  "conditional self-containment may only be declared on a class template">,
+  InGroup<TypeOwnershipMalformedAnnotation>, DefaultIgnore;
+def warn_type_ownership_escapable_if_empty : Warning<
+  "empty conditional self-containment is ignored">,
+  InGroup<TypeOwnershipMalformedAnnotation>, DefaultIgnore;
+def warn_type_ownership_escapable_if_unknown_param : Warning<
+  "'%0' %select{does not name a template parameter of this template|"
+  "is not a type template parameter}1">,
+  InGroup<TypeOwnershipMalformedAnnotation>, DefaultIgnore;
 
 // For non-floating point, expressions of the form x == x or x != x
 // should result in a warning, since these always evaluate to a constant.
