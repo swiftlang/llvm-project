@@ -71,9 +71,8 @@ struct MockProcess : Process {
 enum OnStack { Yes, No };
 /// Helper class to enable testing StackID::IsYounger.
 struct MockStackID : StackID {
-  MockStackID(addr_t cfa, OnStack on_stack) : StackID() {
-    SetPC(0, nullptr);
-    SetCFA(cfa, nullptr);
+  MockStackID(addr_t cfa, OnStack on_stack)
+      : StackID(/*pc=*/0, cfa, /*symbol_scope=*/nullptr, /*process=*/nullptr) {
     m_cfa_on_stack = on_stack == OnStack::Yes ? LazyBool::eLazyBoolYes
                                               : LazyBool::eLazyBoolNo;
   }
