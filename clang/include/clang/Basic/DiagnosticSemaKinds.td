@@ -14036,7 +14036,7 @@ def err_bounds_safety_nullable_dynamic_count_nonnullable : Error<
 
 def warn_bounds_safety_single_bitcast_lose_bounds : Warning<
   "casting %0 to %1 creates a '%select{__indexable|__bidi_indexable}2' pointer "
-  "%select{with bounds containing only one %3|with zero length due to %3 having unknown size)}4">,
+  "%select{with bounds containing only one %3|with zero length due to %3 having unknown size}4">,
   InGroup<BoundsSafetyConvertSingleToIndexableBoundsTruncated>;
 
 def note_bounds_safety_single_bitcast_lose_bounds_keep_bound : Note<
