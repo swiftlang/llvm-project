@@ -9,5 +9,10 @@
 // RUN: %clang -fdepscan-prefix-map=C:\good=\^good -### %s 2>&1 | FileCheck --check-prefix CHECK_CORRECT %s
 // CHECK_CORRECT: "-fdepscan-prefix-map" "C:\\good" "\\^good"
 
+// RUN: %clang -fdepscan-prefix-map=C:\=\^root -### %s 2>&1 | FileCheck --check-prefix CHECK_ROOT %s
+// RUN: %clang -fdepscan-prefix-map C:\ \^root -### %s 2>&1 | FileCheck --check-prefix CHECK_ROOT %s
+// CHECK_ROOT-NOT: warning:
+// CHECK_ROOT: "-fdepscan-prefix-map" "C:\\" "\\^root"
+
 // RUN %clang -fdepscan-prefix-map=C:\a=\^a -fdepscan-prefix-map C:\b \^b -fdepscan-prefix-map=C:\c=\^c -fdepscan-prefix-map C:\d \^d -### %s 2>&1 | FileCheck --check-prefix=CHECK_MIXED %s
 // CHECK_MIXED: "-fdepscan-prefix-map" "C:\\a" "\\^a" "-fdepscan-prefix-map" "C:\\b" "\\^b" "-fdepscan-prefix-map" "C:\\c" "\\^c" "-fdepscan-prefix-map" "C:\\d" "\\^d"

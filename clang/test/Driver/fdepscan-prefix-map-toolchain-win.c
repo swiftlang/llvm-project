@@ -3,6 +3,7 @@
 // RUN: %clang -fdepscan-prefix-map-toolchain=\^tc -resource-dir '' -### %s 2>&1 | FileCheck %s -check-prefix=NONE
 // RUN: %clang -fdepscan-prefix-map-toolchain=\^tc -resource-dir relative -### %s 2>&1 | FileCheck %s -check-prefix=NONE
 // RUN: %clang -fdepscan-prefix-map-toolchain=\^tc -resource-dir C:\lib\clang\10 -### %s 2>&1 | FileCheck %s -check-prefix=NONE
+// RUN: %clang -fdepscan-prefix-map-toolchain=\^tc -resource-dir C:\usr\lib\clang\10 -### %s 2>&1 | FileCheck %s -check-prefix=NONE
 
 // NONE-NOT: -fdepscan-prefix-map
 

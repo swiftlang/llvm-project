@@ -5312,19 +5312,24 @@ void Clang::AddPrefixMappingOptions(const ArgList &Args, ArgStringList &CmdArgs,
                                     const Driver &D,
                                     std::optional<StringRef> Sysroot) const {
   auto IsPathApplicableAsPrefix = [](std::optional<StringRef> Path) {
-    return Path && llvm::sys::path::is_absolute(*Path) &&
-           *Path != llvm::sys::path::root_path(*Path);
+    return Path && llvm::sys::path::is_absolute(*Path);
   };
 
-  if (Arg *A = Args.getLastArg(options::OPT_fdepscan_prefix_map_sdk_EQ)) {
-    if (IsPathApplicableAsPrefix(Sysroot)) {
-      CmdArgs.push_back("-fdepscan-prefix-map");
-      CmdArgs.push_back(Args.MakeArgString(*Sysroot));
-      CmdArgs.push_back(Args.MakeArgString(A->getValue()));
-    } else {
-      // FIXME: warning if we cannot infer sdk
-    }
-  }
+  // Map the SDK or toolchain directory if it is known. Never map the root
+  // directory implicitly: that remaps every path, including the ones that are
+  // not covered by any other prefix map, so it requires an explicit
+  // -fdepscan-prefix-map.
+  auto AddInferredPrefixMap = [&](const Arg *A, std::optional<StringRef> Dir) {
+    if (!IsPathApplicableAsPrefix(Dir) ||
+        *Dir == llvm::sys::path::root_path(*Dir))
+      return;
+    CmdArgs.push_back("-fdepscan-prefix-map");
+    CmdArgs.push_back(Args.MakeArgString(*Dir));
+    CmdArgs.push_back(Args.MakeArgString(A->getValue()));
+  };
+
+  if (Arg *A = Args.getLastArg(options::OPT_fdepscan_prefix_map_sdk_EQ))
+    AddInferredPrefixMap(A, Sysroot);
 
   if (Arg *A = Args.getLastArg(options::OPT_fdepscan_prefix_map_toolchain_EQ)) {
     StringRef ResourceDir = D.ResourceDir;
@@ -5334,13 +5339,7 @@ void Clang::AddPrefixMappingOptions(const ArgList &Args, ArgStringList &CmdArgs,
         break;
       Guess = llvm::sys::path::parent_path(Guess);
     }
-    if (IsPathApplicableAsPrefix(Guess)) {
-      CmdArgs.push_back("-fdepscan-prefix-map");
-      CmdArgs.push_back(Args.MakeArgString(Guess));
-      CmdArgs.push_back(Args.MakeArgString(A->getValue()));
-    } else {
-      // FIXME: warning if we cannot infer toolchain
-    }
+    AddInferredPrefixMap(A, Guess);
   }
 
   for (const Arg *A : Args.filtered(options::OPT_fdepscan_prefix_map, options::OPT_fdepscan_prefix_map_EQ)) {
