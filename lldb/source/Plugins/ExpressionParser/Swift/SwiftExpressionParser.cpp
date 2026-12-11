@@ -561,7 +561,7 @@ AddRequiredAliases(Block *block, lldb_private::StackFrame &stack_frame,
                    SwiftASTContextForExpressions &swift_ast_context,
                    SwiftASTManipulator &manipulator,
                    lldb::DynamicValueType use_dynamic,
-                   lldb::BindGenericTypes bind_generic_types) {
+                   lldb::BindGenericTypes bind_generic_types, bool has_self) {
   // Alias builtin types, since we can't use them directly in source code.
   CompilerType builtin_ptr_t = swift_ast_context.GetBuiltinRawPointerType(
       swift_ast_context.GetManglingFlavor());
@@ -585,14 +585,11 @@ AddRequiredAliases(Block *block, lldb_private::StackFrame &stack_frame,
   if (!self_var_sp)
     return llvm::Error::success();
 
-  // Don't inject a `self` without a value. In this case the outer
-  // layer is downgrading the expression method to a freestanding
-  // function.
-  if (lldb::ValueObjectSP valobj_sp =
-          stack_frame.GetValueObjectForFrameVariable(self_var_sp,
-                                                     lldb::eNoDynamicValues))
-    if (valobj_sp->GetError().Fail() && self_var_sp->IsArtificial())
-      return llvm::Error::success();
+  // A frame's self that was not registered as a variable is one the outer
+  // layer could not use, and the expression is evaluated as a freestanding
+  // function instead.
+  if (!has_self)
+    return llvm::Error::success();
 
   auto *swift_runtime =
       SwiftLanguageRuntime::Get(stack_frame.GetThread()->GetProcess());
@@ -1515,10 +1512,15 @@ SwiftExpressionParser::ParseAndImport(
 
     if (!m_options.GetUseContextFreeSwiftPrintObject()) {
       if (local_context_is_swift) {
+        bool has_self =
+            llvm::any_of(m_local_variables,
+                         [](const SwiftASTManipulator::VariableInfo &variable) {
+                           return variable.IsSelf();
+                         });
         llvm::Error error = AddRequiredAliases(
             m_sc.block, *stack_frame_sp, m_swift_ast_ctx, *code_manipulator,
             m_options.GetUseDynamic(),
-            SwiftExpressionOptions::GetBindGenericTypes(m_options));
+            SwiftExpressionOptions::GetBindGenericTypes(m_options), has_self);
         if (error)
           return error;
       }
