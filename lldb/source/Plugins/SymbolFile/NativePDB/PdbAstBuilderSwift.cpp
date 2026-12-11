@@ -91,6 +91,8 @@ PdbAstBuilderSwift::MaybeUnwrapBoundGeneric(const ClassRecord &cr,
   return visitor.mangled_name;
 }
 
+char PdbAstBuilderSwift::ID;
+
 PdbAstBuilderSwift::PdbAstBuilderSwift(TypeSystemSwiftTypeRef &swift_ts)
     : m_swift_ts(swift_ts) {}
 

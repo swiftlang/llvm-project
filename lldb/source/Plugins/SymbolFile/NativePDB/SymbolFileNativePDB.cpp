@@ -61,6 +61,7 @@
 #include "llvm/Support/MemoryBuffer.h"
 
 #include "DWARFLocationExpression.h"
+#include "PdbAstBuilderClang.h"
 #include "PdbSymUid.h"
 #include "PdbUtil.h"
 #include "UdtRecordCompleter.h"
@@ -387,6 +388,7 @@ static bool IsSwiftType(PdbTypeSymId type_id, PdbIndex& index) {
 
 
 void SymbolFileNativePDB::Initialize() {
+  PdbAstBuilder::RegisterPlugin(PdbAstBuilderClang::CreateInstance);
   PluginManager::RegisterPlugin(GetPluginNameStatic(),
                                 GetPluginDescriptionStatic(), CreateInstance,
                                 DebuggerInitialize);
@@ -394,6 +396,7 @@ void SymbolFileNativePDB::Initialize() {
 
 void SymbolFileNativePDB::Terminate() {
   PluginManager::UnregisterPlugin(CreateInstance);
+  PdbAstBuilder::UnregisterPlugin(PdbAstBuilderClang::CreateInstance);
 }
 
 void SymbolFileNativePDB::DebuggerInitialize(Debugger &debugger) {}
@@ -503,7 +506,7 @@ Block *SymbolFileNativePDB::CreateBlock(PdbCompilandSymId block_id) {
   auto ts = *ts_or_err;
   if (!ts)
     return nullptr;
-  PdbAstBuilder* ast_builder = ts->GetNativePDBParser();
+  PdbAstBuilder *ast_builder = PdbAstBuilder::GetBuilder(*ts);
 
   switch (sym.kind()) {
   case S_GPROC32:
@@ -650,7 +653,7 @@ lldb::FunctionSP SymbolFileNativePDB::CreateFunction(PdbCompilandSymId func_id,
     return func_sp;
   auto ts = *ts_or_err;
   if (ts) {
-    if (PdbAstBuilder *ast_builder = ts->GetNativePDBParser())
+    if (PdbAstBuilder *ast_builder = PdbAstBuilder::GetBuilder(*ts))
       ast_builder->EnsureFunction(func_id);
   }
 
@@ -1040,7 +1043,7 @@ TypeSP SymbolFileNativePDB::CreateAndCacheType(PdbTypeSymId type_id) {
   auto ts = *ts_or_err;
   if (!ts)
     return nullptr;
-  PdbAstBuilder *ast_builder = ts->GetNativePDBParser();
+  PdbAstBuilder *ast_builder = PdbAstBuilder::GetBuilder(*ts);
   if (!ast_builder)
     return nullptr;
   CompilerType ct = ast_builder->GetOrCreateType(best_decl_id);
@@ -1157,7 +1160,7 @@ VariableSP SymbolFileNativePDB::CreateGlobalVariable(PdbGlobalSymId var_id) {
   auto ts = *ts_or_err;
   std::string var_name = name.str();
   if (ts) {
-    if (PdbAstBuilder *ast_builder = ts->GetNativePDBParser()) {
+    if (PdbAstBuilder *ast_builder = PdbAstBuilder::GetBuilder(*ts)) {
       ast_builder->EnsureVariable(var_id);
       var_name = ast_builder->GetQualifiedName(name);
     }
@@ -1215,7 +1218,7 @@ SymbolFileNativePDB::CreateConstantSymbol(PdbGlobalSymId var_id,
     LLDB_LOG_ERROR(GetLog(LLDBLog::Symbols), std::move(err),
                    "Failed to get type system for {1}: {0}", constant.Name);
   } else if (auto ts = *ts_or_err) {
-    if (PdbAstBuilder *ast_builder = ts->GetNativePDBParser())
+    if (PdbAstBuilder *ast_builder = PdbAstBuilder::GetBuilder(*ts))
       var_name = ast_builder->GetQualifiedName(constant.Name);
   }
 
@@ -1285,7 +1288,7 @@ void SymbolFileNativePDB::ParseDeclsForContext(
   TypeSystem *ts = decl_ctx.GetTypeSystem();
   if (!ts)
     return;
-  PdbAstBuilder *ast_builder = ts->GetNativePDBParser();
+  PdbAstBuilder *ast_builder = PdbAstBuilder::GetBuilder(*ts);
   if (!ast_builder)
     return;
   ast_builder->ParseDeclsForContext(decl_ctx);
@@ -2147,7 +2150,7 @@ void SymbolFileNativePDB::DumpClangAST(Stream &s, llvm::StringRef filter,
   TypeSystemClang *clang = llvm::dyn_cast_or_null<TypeSystemClang>(ts.get());
   if (!clang)
     return;
-  PdbAstBuilder *ast_builder = clang->GetNativePDBParser();
+  PdbAstBuilder *ast_builder = PdbAstBuilder::GetBuilder(*clang);
   if (!ast_builder)
     return;
   ast_builder->Dump(s, filter, show_color);
@@ -2701,7 +2704,7 @@ VariableSP SymbolFileNativePDB::CreateLocalVariable(PdbCompilandSymId scope_id,
       return nullptr;
     auto ts = *ts_or_err;
     if (ts) {
-      if (PdbAstBuilder *ast_builder = ts->GetNativePDBParser())
+      if (PdbAstBuilder *ast_builder = PdbAstBuilder::GetBuilder(*ts))
         ast_builder->EnsureVariable(scope_id, var_id);
     }
   }
@@ -2791,7 +2794,7 @@ SymbolFileNativePDB::GetOrCreateLocalStaticVariable(PdbCompilandSymId scope_id,
     if (auto err = ts_or_err.takeError())
       llvm::consumeError(std::move(err));
     else if (auto ts = *ts_or_err)
-      if (PdbAstBuilder *ast_builder = ts->GetNativePDBParser())
+      if (PdbAstBuilder *ast_builder = PdbAstBuilder::GetBuilder(*ts))
         ast_builder->EnsureVariable(scope_id, var_id);
   }
 
@@ -2822,7 +2825,7 @@ TypeSP SymbolFileNativePDB::CreateTypedef(PdbGlobalSymId id) {
   auto ts = *ts_or_err;
   if (!ts)
     return nullptr;
-  PdbAstBuilder *ast_builder = ts->GetNativePDBParser();
+  PdbAstBuilder *ast_builder = PdbAstBuilder::GetBuilder(*ts);
   if (!ast_builder)
     return nullptr;
   CompilerType ct = ast_builder->GetOrCreateTypedefType(id);
@@ -3012,7 +3015,7 @@ CompilerDecl SymbolFileNativePDB::GetDeclForUID(lldb::user_id_t uid) {
   auto ts = *ts_or_err;
   if (!ts)
     return {};
-  PdbAstBuilder *ast_builder = ts->GetNativePDBParser();
+  PdbAstBuilder *ast_builder = PdbAstBuilder::GetBuilder(*ts);
   if (!ast_builder)
     return {};
   return ast_builder->GetOrCreateDeclForUid(uid);
@@ -3026,7 +3029,7 @@ SymbolFileNativePDB::GetDeclContextForUID(lldb::user_id_t uid) {
   auto ts = *ts_or_err;
   if (!ts)
     return {};
-  PdbAstBuilder *ast_builder = ts->GetNativePDBParser();
+  PdbAstBuilder *ast_builder = PdbAstBuilder::GetBuilder(*ts);
   if (!ast_builder)
     return {};
   return ast_builder->GetOrCreateDeclContextForUid(PdbSymUid(uid));
@@ -3040,7 +3043,7 @@ SymbolFileNativePDB::GetDeclContextContainingUID(lldb::user_id_t uid) {
   auto ts = *ts_or_err;
   if (!ts)
     return {};
-  PdbAstBuilder *ast_builder = ts->GetNativePDBParser();
+  PdbAstBuilder *ast_builder = PdbAstBuilder::GetBuilder(*ts);
   if (!ast_builder)
     return {};
   return ast_builder->GetParentDeclContext(PdbSymUid(uid));
@@ -3084,7 +3087,8 @@ bool SymbolFileNativePDB::CompleteType(CompilerType &compiler_type) {
   if (!ts)
     return false;
 
-  PdbAstBuilder *ast_builder = ts->GetNativePDBParser();
+  PdbAstBuilder *ast_builder =
+      PdbAstBuilder::GetBuilder(*ts.GetSharedPointer());
   if (!ast_builder)
     return false;
   return ast_builder->CompleteType(compiler_type);
@@ -3109,7 +3113,7 @@ SymbolFileNativePDB::FindNamespace(ConstString name,
   if (!clang)
     return {};
 
-  PdbAstBuilder *ast_builder = clang->GetNativePDBParser();
+  PdbAstBuilder *ast_builder = PdbAstBuilder::GetBuilder(*clang);
   if (!ast_builder)
     return {};
 

@@ -22,7 +22,6 @@
 #include "Plugins/Language/Swift/LogChannelSwift.h"
 #include "Plugins/LanguageRuntime/Swift/SwiftLanguageRuntime.h"
 #include "Plugins/SymbolFile/DWARF/DWARFASTParserSwift.h"
-#include "Plugins/SymbolFile/NativePDB/PdbAstBuilderSwift.h"
 #include "Plugins/TypeSystem/Clang/TypeSystemClang.h"
 #include "TypeSystemSwiftTypeRef.h"
 #include "lldb/Core/Debugger.h"
@@ -3234,13 +3233,6 @@ Status TypeSystemSwiftTypeRef::IsCompatible() {
   if (auto swift_ast_context = GetSwiftASTContext(SymbolContext()))
     return swift_ast_context->IsCompatible();
   return {};
-}
-
-npdb::PdbAstBuilder *TypeSystemSwiftTypeRef::GetNativePDBParser() {
-  if (!m_pdb_ast_parser_up)
-    m_pdb_ast_parser_up =
-        std::make_unique<npdb::PdbAstBuilderSwift>(*this);
-  return m_pdb_ast_parser_up.get();
 }
 
 TypeSP

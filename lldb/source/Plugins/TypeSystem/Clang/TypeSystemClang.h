@@ -43,12 +43,6 @@
 
 class PDBASTParser;
 
-namespace lldb_private {
-namespace npdb {
-class PdbAstBuilderClang;
-} // namespace npdb
-} // namespace lldb_private
-
 namespace clang {
 class FileManager;
 class HeaderSearch;
@@ -543,7 +537,6 @@ public:
 
   // TypeSystem methods
   PDBASTParser *GetPDBParser() override;
-  npdb::PdbAstBuilder *GetNativePDBParser() override;
 
   // TypeSystemClang callbacks for external source lookups.
   void CompleteTagDecl(clang::TagDecl *);
@@ -1262,7 +1255,6 @@ private:
   std::unique_ptr<clang::HeaderSearch> m_header_search_up;
   std::unique_ptr<clang::ModuleMap> m_module_map_up;
   std::unique_ptr<PDBASTParser> m_pdb_ast_parser_up;
-  std::unique_ptr<npdb::PdbAstBuilderClang> m_native_pdb_ast_parser_up;
   std::unique_ptr<clang::MangleContext> m_mangle_ctx_up;
   uint32_t m_pointer_byte_size = 0;
   bool m_ast_owned = false;
