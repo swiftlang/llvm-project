@@ -515,6 +515,13 @@ features cannot lower the translation-unit ABI level;
   section. Consumers must support this extension. Currently, this requires
   LLD for linking or `llvm-ar`/`llvm-lib` for archiving.
 
+- `-fmacro-prefix-map` (and thus `-ffile-prefix-map`) is now also applied to
+  the LLVM module's source file name, which previously leaked unmapped paths
+  into LTO bitcode and IR PGO instrumentation. As IR PGO incorporates the
+  source file name into the names of functions with internal linkage, profiles
+  collected with these flags by older compilers may no longer match such
+  functions.
+
 ### Removed Compiler Flags
 
 ### Attribute Changes in Clang
