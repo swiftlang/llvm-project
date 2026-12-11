@@ -892,7 +892,10 @@ class Base(unittest.TestCase):
             # pass just because Clang thinks it has a fix-it.
             "settings set target.auto-apply-fixits false",
             # Testsuite runs in parallel and the host can have also other load.
-            "settings set plugin.process.gdb-remote.packet-timeout 60",
+            # On Windows, the first launches of a run have stalled past 60s.
+            "settings set plugin.process.gdb-remote.packet-timeout {}".format(
+                300 if sys.platform == "win32" else 60
+            ),
             # LLDB-internal utility expressions can take very long when the
             # host is under heavy load.
             "settings set target.process.utility-expression-timeout 600",

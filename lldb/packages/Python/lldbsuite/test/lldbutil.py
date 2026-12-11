@@ -5,6 +5,7 @@ They can also be useful for general purpose lldb scripting.
 """
 
 # System modules
+import contextlib
 import errno
 import io
 import json
@@ -1056,6 +1057,49 @@ def run_to_breakpoint_make_target(test, exe_name="a.out", in_cwd=True):
     return target
 
 
+@contextlib.contextmanager
+def _lldb_server_launch_log(target, error):
+    """On Windows, have lldb-server log the launch next to the executable and
+    print that log if the launch fails or takes 30s or more."""
+    exe_dir = target.GetExecutable().GetDirectory()
+    if sys.platform != "win32" or not exe_dir:
+        yield
+        return
+    path = os.path.join(exe_dir, "lldb-server.log")
+    env = {
+        "LLDB_DEBUGSERVER_LOG_FILE": path,
+        "LLDB_SERVER_LOG_CHANNELS": "windows event process exception:gdb-remote process",
+    }
+    saved = {name: os.environ.get(name) for name in env}
+    os.environ.update(env)
+    start = time.monotonic()
+    try:
+        yield
+    finally:
+        for name, value in saved.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+    elapsed = time.monotonic() - start
+    if error.Success() and elapsed < 30:
+        return
+    print(
+        "lldb-server launch {} after {:.1f}s, log {}:".format(
+            "failed" if error.Fail() else "succeeded", elapsed, path
+        ),
+        file=sys.stderr,
+    )
+    try:
+        with open(path, errors="replace") as f:
+            lines = f.readlines()
+    except OSError as e:
+        print("  cannot read the log: {}".format(e), file=sys.stderr)
+        return
+    sys.stderr.writelines("  " + line for line in lines[-400:])
+    sys.stderr.flush()
+
+
 def run_to_breakpoint_do_run(
     test, target, bkpt, launch_info=None, only_one_thread=True, extra_images=None
 ) -> Tuple[lldb.SBTarget, lldb.SBProcess, lldb.SBThread, lldb.SBBreakpoint]:
@@ -1069,7 +1113,8 @@ def run_to_breakpoint_do_run(
         launch_info.SetEnvironmentEntries(environ, True)
 
     error = lldb.SBError()
-    process = target.Launch(launch_info, error)
+    with _lldb_server_launch_log(target, error):
+        process = target.Launch(launch_info, error)
 
     # Unfortunate workaround for the iPhone simulator.
     retry = SIMULATOR_RETRY
