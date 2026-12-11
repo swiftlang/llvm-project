@@ -5,9 +5,3 @@
 # Prefer marking tests directly in the test itself (`XFAIL:`/`UNSUPPORTED:` for
 # Shell tests, decorators for API tests, `GTEST_SKIP()` for unit tests). Only
 # add entries here for tests that cannot be annotated in the test source.
-
-### Untriaged ###
-
-# Skip HostTests because we cannot xfail unittests by name and the failing
-# tests have not been identified yet.
-skip lldb-unit :: Host/./HostTests.exe
