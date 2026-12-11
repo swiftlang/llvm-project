@@ -18,7 +18,7 @@ namespace lldb_private {
 class JITSection : public Section {
 public:
   JITSection(const lldb::ModuleSP &module_sp, ObjectFile *obj_file,
-             lldb::user_id_t sect_id, ConstString name,
+             lldb::user_id_t sect_id, std::string name,
              lldb::SectionType sect_type, lldb::addr_t file_vm_addr,
              lldb::addr_t vm_size, lldb::offset_t file_offset,
              lldb::offset_t file_size, uint32_t log2align, uint32_t flags,
@@ -29,7 +29,7 @@ public:
 
   JITSection(const lldb::SectionSP &parent_section_sp,
              const lldb::ModuleSP &module_sp, ObjectFile *obj_file,
-             lldb::user_id_t sect_id, ConstString name,
+             lldb::user_id_t sect_id, std::string name,
              lldb::SectionType sect_type, lldb::addr_t file_vm_addr,
              lldb::addr_t vm_size, lldb::offset_t file_offset,
              lldb::offset_t file_size, uint32_t log2align, uint32_t flags,
