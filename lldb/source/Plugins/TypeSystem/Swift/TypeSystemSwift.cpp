@@ -15,6 +15,8 @@
 #include "Plugins/ExpressionParser/Swift/SwiftPersistentExpressionState.h"
 #include "Plugins/LanguageRuntime/Swift/SwiftLanguageRuntime.h"
 #include "Plugins/SymbolFile/DWARF/DWARFASTParserSwift.h"
+#include "Plugins/SymbolFile/NativePDB/PdbAstBuilderSwift.h"
+#include "Plugins/TypeSystem/Swift/TypeSystemSwiftTypeRef.h"
 #include "Plugins/TypeSystem/Swift/TypeSystemSwiftTypeRefForExpressionsProxy.h"
 #include "lldb/Core/Module.h"
 #include "lldb/Core/PluginManager.h"
@@ -90,6 +92,16 @@ static TypeSystemSP CreateExpressionModuleProxyIfApplicable(Module &module) {
   return std::make_shared<TypeSystemSwiftTypeRefForExpressionsProxy>(real);
 }
 
+/// Returns a new native PDB AST builder for \p type_system if it is a
+/// TypeSystemSwiftTypeRef. This lives here and not in PdbAstBuilderSwift, so
+/// that SymbolFileNativePDB doesn't depend on the Swift type system.
+static std::unique_ptr<npdb::PdbAstBuilder>
+CreatePdbAstBuilder(TypeSystem &type_system) {
+  if (auto *swift_ts = llvm::dyn_cast<TypeSystemSwiftTypeRef>(&type_system))
+    return std::make_unique<npdb::PdbAstBuilderSwift>(*swift_ts);
+  return nullptr;
+}
+
 static lldb::TypeSystemSP CreateTypeSystemInstance(lldb::LanguageType language,
                                                    Module *module,
                                                    Target *target) {
@@ -126,9 +138,11 @@ void TypeSystemSwift::Initialize() {
                                 CreateTypeSystemInstance, swift, swift);
   plugin::dwarf::DWARFASTParser::RegisterPlugin(
       DWARFASTParserSwift::CreateInstance);
+  npdb::PdbAstBuilder::RegisterPlugin(CreatePdbAstBuilder);
 }
 
 void TypeSystemSwift::Terminate() {
+  npdb::PdbAstBuilder::UnregisterPlugin(CreatePdbAstBuilder);
   plugin::dwarf::DWARFASTParser::UnregisterPlugin(
       DWARFASTParserSwift::CreateInstance);
   PluginManager::UnregisterPlugin(CreateTypeSystemInstance);
