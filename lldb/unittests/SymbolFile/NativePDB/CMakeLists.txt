@@ -1,4 +1,5 @@
 add_lldb_unittest(SymbolFileNativePDBTests
+  PdbAstBuilderTests.cpp
   PdbFPOProgramToDWARFExpressionTests.cpp
   UdtRecordCompleterTests.cpp
 

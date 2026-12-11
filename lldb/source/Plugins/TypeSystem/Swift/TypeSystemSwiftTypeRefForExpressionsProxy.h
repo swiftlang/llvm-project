@@ -66,9 +66,6 @@ public:
   GetDescriptorFinder(ExecutionContextScope *exe_scope = nullptr) override {
     return m_real->GetDescriptorFinder(exe_scope);
   }
-  npdb::PdbAstBuilder *GetNativePDBParser() override {
-    return m_real->GetNativePDBParser();
-  }
   ConstString DeclGetName(void *opaque_decl) override {
     return m_real->DeclGetName(opaque_decl);
   }

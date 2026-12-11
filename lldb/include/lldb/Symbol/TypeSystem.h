@@ -42,10 +42,6 @@ class PDBASTParser;
 
 namespace lldb_private {
 
-namespace npdb {
-  class PdbAstBuilder;
-} // namespace npdb
-
 /// Interface for representing a type system.
 ///
 /// Implemented by language plugins to define the type system for a given
@@ -127,7 +123,6 @@ public:
   /// \}
 
   virtual PDBASTParser *GetPDBParser() { return nullptr; }
-  virtual npdb::PdbAstBuilder *GetNativePDBParser() { return nullptr; }
 
   // CompilerDecl functions
   virtual ConstString DeclGetName(void *opaque_decl) = 0;
