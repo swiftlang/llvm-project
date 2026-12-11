@@ -2738,9 +2738,28 @@ FindParentOfClosureWithVariable(llvm::StringRef variable_name,
   }
   return nullptr;
 }
+
+/// Returns true if a variable named `name` is visible at the location `sc`
+/// describes.
+static bool IsVariableInScope(llvm::StringRef name, const SymbolContext &sc) {
+  if (!sc.block)
+    return false;
+  VariableList variables;
+  sc.block->AppendVariables(
+      /*can_create=*/true, /*get_parent_variables=*/true,
+      /*stop_if_block_is_inlined_function=*/true,
+      [&](Variable *var) { return var->GetName().GetStringRef() == name; },
+      &variables);
+  return !variables.Empty();
+}
+
 std::string
 SwiftLanguage::GetMissingVariableDiagnostic(llvm::StringRef name,
                                             const SymbolContext &sc) const {
+  // A variable the frame defines was captured, so it is missing from the
+  // expression for some other reason.
+  if (IsVariableInScope(name, sc))
+    return {};
   Function *parent_func = FindParentOfClosureWithVariable(name, sc);
   if (!parent_func)
     return {};
