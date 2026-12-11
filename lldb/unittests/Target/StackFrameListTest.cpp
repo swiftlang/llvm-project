@@ -118,4 +118,56 @@ TEST_F(StackFrameListTest, InlineFramesInheritZerothFrameSymbolication) {
         << "frame " << i << " symbolicates at an adjusted address";
   }
 }
+
+TEST_F(StackFrameListTest, StackFrameCollection) {
+  ListenerSP listener_sp(Listener::MakeListener("dummy"));
+  ProcessSP process_sp =
+      std::make_shared<DummyProcess>(m_target_sp, listener_sp);
+  ASSERT_TRUE(process_sp);
+  ThreadSP thread_sp = std::make_shared<HistoryThread>(
+      *process_sp, /*tid=*/0x1234, std::vector<addr_t>{0});
+
+  // The PCs are outside of all modules, so StackIDs with equal call frame
+  // addresses differ in their PCs.
+  auto make_frame = [&](addr_t cfa, addr_t pc) {
+    return std::make_shared<StackFrame>(
+        thread_sp, /*frame_idx=*/0, /*unwind_frame_index=*/0, cfa,
+        /*cfa_is_valid=*/true, pc, StackFrame::Kind::Regular,
+        /*artificial=*/false, /*behaves_like_zeroth_frame=*/false,
+        /*sc_ptr=*/nullptr);
+  };
+  StackFrameSP a = make_frame(0x100, 0x100000);
+  StackFrameSP b = make_frame(0x100, 0x100004);
+  StackFrameSP c = make_frame(0x200, 0x100008);
+  StackFrameSP a_copy = make_frame(0x100, 0x100000);
+  StackFrameSP absent = make_frame(0x300, 0x10000c);
+
+  StackFrameCollection frames;
+  for (const StackFrameSP &frame_sp : {a, b, c, a_copy})
+    frames.push_back(frame_sp);
+  EXPECT_EQ(frames.Find(a->GetStackID()), a);
+  EXPECT_EQ(frames.Find(b->GetStackID()), b);
+  EXPECT_EQ(frames.Find(c->GetStackID()), c);
+  EXPECT_FALSE(frames.Find(absent->GetStackID()));
+
+  frames.Replace(0, absent);
+  EXPECT_EQ(frames.Find(absent->GetStackID()), absent);
+  EXPECT_EQ(frames.Find(a->GetStackID()), a_copy);
+
+  frames.Replace(0, a);
+  EXPECT_EQ(frames.Find(a->GetStackID()), a);
+
+  frames.resize(2);
+  EXPECT_EQ(frames.Find(b->GetStackID()), b);
+  EXPECT_FALSE(frames.Find(c->GetStackID()));
+
+  frames.resize(3);
+  EXPECT_FALSE(frames[2]);
+  frames.Replace(2, c);
+  EXPECT_EQ(frames.Find(c->GetStackID()), c);
+
+  frames.clear();
+  EXPECT_TRUE(frames.empty());
+  EXPECT_FALSE(frames.Find(b->GetStackID()));
+}
 } // namespace
