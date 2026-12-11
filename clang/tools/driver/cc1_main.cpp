@@ -279,16 +279,37 @@ int cc1_main(ArrayRef<const char *> Argv, const char *Argv0, void *MainAddr) {
   auto Clang = std::make_unique<CompilerInstance>(std::move(Invocation),
                                                   std::move(PCHOps));
 
-  if (!Clang->getFrontendOpts().TimeTracePath.empty()) {
-    llvm::TimeTraceCompression Compress =
-        Clang->getFrontendOpts().TimeTraceCompress;
-    if (Compress == llvm::TimeTraceCompression::Infer)
-      Compress = llvm::inferTimeTraceCompressionFromPath(
-          Clang->getFrontendOpts().TimeTracePath);
+  llvm::TimeTraceCompression TimeTraceCompress =
+      Clang->getFrontendOpts().TimeTraceCompress;
+  if (TimeTraceCompress == llvm::TimeTraceCompression::Infer)
+    TimeTraceCompress = llvm::inferTimeTraceCompressionFromPath(
+        Clang->getFrontendOpts().TimeTracePath);
+  if (!Clang->getFrontendOpts().TimeTracePath.empty() &&
+      !llvm::timeTraceProfilerEnabled()) {
     llvm::timeTraceProfilerInitialize(
         Clang->getFrontendOpts().TimeTraceGranularity, Argv0,
-        Clang->getFrontendOpts().TimeTraceVerbose, Compress);
+        Clang->getFrontendOpts().TimeTraceVerbose, TimeTraceCompress);
   }
+  // Handle the time trace on any exit, including the early return on a cache
+  // hit.
+  llvm::scope_exit WriteTimeTrace([TimeTracePath =
+                                       Clang->getFrontendOpts().TimeTracePath,
+                                   TimeTraceCompress] {
+    if (!llvm::timeTraceProfilerEnabled())
+      return;
+    bool Binary = TimeTraceCompress == llvm::TimeTraceCompression::Zstd;
+    llvm::vfs::OnDiskOutputBackend Backend;
+    if (std::optional<llvm::vfs::OutputFile> ProfilerOutput =
+            llvm::expectedToOptional(
+                Backend.createFile(TimeTracePath, llvm::vfs::OutputConfig()
+                                                      .setTextWithCRLF(!Binary)
+                                                      .setNoDiscardOnSignal()
+                                                      .setNoAtomicWrite()))) {
+      llvm::timeTraceProfilerWrite(*ProfilerOutput);
+      llvm::consumeError(ProfilerOutput->keep());
+      llvm::timeTraceProfilerCleanup();
+    }
+  });
   // --print-supported-cpus takes priority over the actual compilation.
   if (Clang->getFrontendOpts().PrintSupportedCPUs)
     return PrintSupportedCPUs(Clang->getTargetOpts().Triple);
@@ -363,27 +384,6 @@ int cc1_main(ArrayRef<const char *> Argv, const char *Argv0, void *MainAddr) {
       llvm::TimerGroup::printAll(*IOFile);
     }
     llvm::TimerGroup::clearAll();
-  }
-
-  if (llvm::timeTraceProfilerEnabled()) {
-    llvm::TimeTraceCompression Compress =
-        Clang->getFrontendOpts().TimeTraceCompress;
-    if (Compress == llvm::TimeTraceCompression::Infer)
-      Compress = llvm::inferTimeTraceCompressionFromPath(
-          Clang->getFrontendOpts().TimeTracePath);
-    bool Binary = Compress == llvm::TimeTraceCompression::Zstd;
-    llvm::vfs::OnDiskOutputBackend Backend;
-    if (std::optional<llvm::vfs::OutputFile> profilerOutput =
-            llvm::expectedToOptional(
-                Backend.createFile(Clang->getFrontendOpts().TimeTracePath,
-                                   llvm::vfs::OutputConfig()
-                                       .setTextWithCRLF(!Binary)
-                                       .setNoDiscardOnSignal()
-                                       .setNoAtomicWrite()))) {
-      llvm::timeTraceProfilerWrite(*profilerOutput);
-      llvm::consumeError(profilerOutput->keep());
-      llvm::timeTraceProfilerCleanup();
-    }
   }
 
   // When running with -disable-free, don't do any destruction or shutdown.

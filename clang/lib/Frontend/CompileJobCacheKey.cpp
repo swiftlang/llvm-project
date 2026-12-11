@@ -212,6 +212,13 @@ canonicalizeForCaching(const llvm::cas::ObjectStore &CAS,
       FrontendOpts.DisableCachedCompileJobReplay;
   FrontendOpts.DisableCachedCompileJobReplay = false;
   FrontendOpts.IncludeTimestamps = false;
+  // Keep time-trace settings out of the cache key: they change only the
+  // trace, not the output, and with them a traced compile or one into another
+  // directory would miss.
+  FrontendOpts.TimeTracePath.clear();
+  FrontendOpts.TimeTraceGranularity = FrontendOptions().TimeTraceGranularity;
+  FrontendOpts.TimeTraceVerbose = false;
+  FrontendOpts.TimeTraceCompress = FrontendOptions().TimeTraceCompress;
   std::swap(Opts.PathPrefixMappings, FrontendOpts.PathPrefixMappings);
 
   // Hide the CAS configuration, canonicalizing it to keep the path to the
