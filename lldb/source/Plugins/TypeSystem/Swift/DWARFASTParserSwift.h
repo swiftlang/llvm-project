@@ -10,11 +10,11 @@
 //
 //===----------------------------------------------------------------------===//
 
-#ifndef SymbolFileDWARF_DWARFASTParserSwift_h_
-#define SymbolFileDWARF_DWARFASTParserSwift_h_
+#ifndef liblldb_DWARFASTParserSwift_h_
+#define liblldb_DWARFASTParserSwift_h_
 
-#include "DWARFASTParser.h"
-#include "DWARFDIE.h"
+#include "Plugins/SymbolFile/DWARF/DWARFASTParser.h"
+#include "Plugins/SymbolFile/DWARF/DWARFDIE.h"
 #include "swift/RemoteInspection/DescriptorFinder.h"
 #include "swift/RemoteInspection/TypeRef.h"
 #include "llvm/ADT/StringRef.h"
@@ -114,4 +114,4 @@ protected:
   swift::Demangle::Demangler m_dem;
 };
 
-#endif // SymbolFileDWARF_DWARFASTParserSwift_h_
+#endif // liblldb_DWARFASTParserSwift_h_
