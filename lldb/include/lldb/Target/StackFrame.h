@@ -600,6 +600,7 @@ public:
 
 protected:
   friend class BorrowedStackFrame;
+  friend class StackFrameCollection;
   friend class StackFrameList;
   friend class SyntheticStackFrameList;
 
