@@ -92,6 +92,13 @@ static bool IsForeignReferenceType(const DWARFDIE &die) {
       die, "swift.ForeignReferenceType");
 }
 
+/// Returns true if the DIE represents an imported Core Foundation type.
+static bool IsCFType(const DWARFDIE &die) {
+  if (die.Tag() != llvm::dwarf::DW_TAG_structure_type)
+    return false;
+  return DWARFASTParserSwift::HasSwiftFlagAnnotation(die, "swift.CFType");
+}
+
 static llvm::StringRef GetTypedefName(const DWARFDIE &die) {
   if (die.Tag() != llvm::dwarf::DW_TAG_typedef)
     return {};
@@ -331,6 +338,9 @@ lldb::TypeSP DWARFASTParserSwift::ParseTypeFromDWARF(const SymbolContext &sc,
     else if (IsForeignReferenceType(die))
       type_sp->SetPayload(
           TypePayloadSwift(TypePayloadSwift::Options::IsForeignReferenceType));
+    else if (IsCFType(die))
+      type_sp->SetPayload(
+          TypePayloadSwift(TypePayloadSwift::Options::IsCFType));
 
     // If this is a protocol composition, force parsing the protocols which this
     // type is composed  of. We want to make sure we parse every marker protocol
