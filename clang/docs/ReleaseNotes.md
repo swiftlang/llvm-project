@@ -1424,6 +1424,12 @@ features cannot lower the translation-unit ABI level;
 - The `unix.StdCLibraryFunctions` standard-library summaries were optimized for binary size. (#GH202662)
 - Fixed the alignment of entries printed by `clang -cc1 -analyzer-print-analyzer-options` / `-analyzer-help`. (#GH190570)
 - Improved the modeling of symbolic ranges in the engine when calculating the largest and smallest possible values for range sets involving the `+`, `-`, and `*` binary operators. (#GH173113)
+- `[[clang::suppress("checker.Name")]]` now suppresses only reports from the
+  named checker or checker package (for example `"core"` or
+  `"core.NullDereference"`). Previously, string arguments were ignored and had
+  no effect. Code that already passes a string that happens to match a Static
+  Analyzer checker name will now have those reports suppressed. Bare
+  `[[clang::suppress]]` and `[[gsl::suppress]]` are unchanged.
 
 #### Moved checkers
 
