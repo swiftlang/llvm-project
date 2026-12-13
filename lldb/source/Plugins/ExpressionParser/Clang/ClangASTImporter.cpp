@@ -36,6 +36,16 @@
 using namespace lldb_private;
 using namespace clang;
 
+/// Locks the TypeSystemClang that owns the given ASTContext, as it might be
+/// shared between threads. Returns an empty lock if the ASTContext doesn't
+/// belong to a TypeSystemClang.
+static std::unique_lock<TypeSystemClangMutex>
+LockTypeSystemOf(clang::ASTContext *ast) {
+  if (TypeSystemClang *ts = TypeSystemClang::GetASTContext(ast))
+    return std::unique_lock<TypeSystemClangMutex>(ts->GetMutex());
+  return {};
+}
+
 CompilerType ClangASTImporter::CopyType(TypeSystemClang &dst_ast,
                                         const CompilerType &src_type) {
   clang::ASTContext &dst_clang_ast = dst_ast.getASTContext();
@@ -645,6 +655,8 @@ bool ClangASTImporter::importRecordLayoutFromOrigin(
   if (origin_record.IsInvalid())
     return false;
 
+  auto origin_lock = LockTypeSystemOf(&origin_record->getASTContext());
+
   std::remove_reference_t<decltype(field_offsets)> origin_field_offsets;
   std::remove_reference_t<decltype(base_offsets)> origin_base_offsets;
   std::remove_reference_t<decltype(vbase_offsets)> origin_virtual_base_offsets;
@@ -1043,6 +1055,8 @@ ClangASTImporter::MapCompleter::~MapCompleter() = default;
 
 llvm::Expected<Decl *>
 ClangASTImporter::ASTImporterDelegate::ImportImpl(Decl *From) {
+  auto source_lock = LockTypeSystemOf(m_source_ctx);
+
   // FIXME: The Minimal import mode of clang::ASTImporter does not correctly
   // import Lambda definitions. Work around this for now by not importing
   // lambdas at all. This is most likely encountered when importing decls from
@@ -1136,6 +1150,8 @@ ClangASTImporter::ASTImporterDelegate::ImportImpl(Decl *From) {
 
 void ClangASTImporter::ASTImporterDelegate::ImportDefinitionTo(
     clang::Decl *to, clang::Decl *from) {
+  auto source_lock = LockTypeSystemOf(m_source_ctx);
+
   Log *log = GetLog(LLDBLog::Expressions);
 
   auto getDeclName = [](Decl const *decl) {
