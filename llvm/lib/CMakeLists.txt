@@ -85,7 +85,6 @@ if (LLVM_LIB_WERROR_GLOBAL_CTORS)
       LLVMCoroutines
       LLVMDebugInfoCodeView
       LLVMDebugInfoLogicalView
-      LLVMDebuginfod
       LLVMFrontendOpenMP
       LLVMGlobalISel
       LLVMHexagonAsmParser
