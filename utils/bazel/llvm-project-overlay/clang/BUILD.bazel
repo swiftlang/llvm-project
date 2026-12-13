@@ -3658,6 +3658,7 @@ cc_library(
         "//mlir:DataLayoutInterfaces",
         "//mlir:FuncDialect",
         "//mlir:FuncToLLVM",
+        "//mlir:FunctionInterfaces",
         "//mlir:IR",
         "//mlir:LLVMCommonConversion",
         "//mlir:LLVMDialect",
