@@ -842,7 +842,7 @@ void ModuleList::FindFunctions(llvm::StringRef name,
                                SymbolContextList &sc_list) const {
   if (name_type_mask & eFunctionNameTypeAuto) {
     std::vector<Module::LookupInfo> lookup_infos =
-        Module::LookupInfo::MakeLookupInfos(ConstString(name), name_type_mask,
+        Module::LookupInfo::MakeLookupInfos(name, name_type_mask,
                                             eLanguageTypeUnknown);
     std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
     for (const auto &lookup_info : lookup_infos) {
@@ -870,7 +870,7 @@ void ModuleList::FindFunctionSymbols(llvm::StringRef name,
                                      SymbolContextList &sc_list) {
   if (name_type_mask & eFunctionNameTypeAuto) {
     std::vector<Module::LookupInfo> lookup_infos =
-        Module::LookupInfo::MakeLookupInfos(ConstString(name), name_type_mask,
+        Module::LookupInfo::MakeLookupInfos(name, name_type_mask,
                                             eLanguageTypeUnknown);
 
     std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
