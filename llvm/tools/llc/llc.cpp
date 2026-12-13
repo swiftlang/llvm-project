@@ -48,6 +48,7 @@
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/InitLLVM.h"
+#include "llvm/Support/LibraryOptionsContext.h"
 #include "llvm/Support/PGOOptions.h"
 #include "llvm/Support/Process.h"
 #include "llvm/Support/SourceMgr.h"
@@ -439,15 +440,14 @@ int main(int argc, char **argv) {
   // Initialize debugging passes.
   initializeScavengerTestPass(*Registry);
 
+  cl::LibraryOptionsContext Options;
   // Register the Target and CPU printer for --version.
   cl::AddExtraVersionPrinter(sys::printDefaultTargetAndDetectedCPU);
   // Register the target printer for --version.
   cl::AddExtraVersionPrinter(TargetRegistry::printRegisteredTargetsForVersion);
 
-  LLVMContext Context;
-  cl::parseCommandLineOptions(Context.getLibraryOptions(),
-                              codegen::getToolOptions(), ArrayRef(argv, argc),
-                              "llvm system compiler\n");
+  cl::parseCommandLineOptions(Options, codegen::getToolOptions(),
+                              ArrayRef(argv, argc), "llvm system compiler\n");
 
   SmallVector<PassPlugin, 1> PluginList;
   for (const std::string &Path : PassPlugins) {
@@ -483,6 +483,7 @@ int main(int argc, char **argv) {
     }
   });
 
+  LLVMContext Context(&Options);
   Context.setDiscardValueNames(DiscardValueNames);
 
   // Set a diagnostic handler that doesn't exit on the first error
