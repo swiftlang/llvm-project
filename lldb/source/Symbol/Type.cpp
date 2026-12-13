@@ -769,7 +769,7 @@ bool Type::ResolveCompilerType(ResolveState compiler_type_resolve_state) {
     else
       m_compiler_type = m_compiler_type.AddBoundsSafetyIndexableAttribute();
 
-    m_name = m_compiler_type.GetTypeName();
+    m_name = ConstString(m_compiler_type.GetTypeName());
   }
   /* TO_UPSTREAM(BoundsSafety) OFF */
 

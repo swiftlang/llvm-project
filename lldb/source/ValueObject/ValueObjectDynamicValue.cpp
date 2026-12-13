@@ -53,7 +53,7 @@ ConstString ValueObjectDynamicValue::GetTypeName() {
   const bool success = UpdateValueIfNeeded(false);
   if (success) {
     if (m_dynamic_type_info.HasType())
-      return GetCompilerType().GetTypeName();
+      return ConstString(GetCompilerType().GetTypeName());
     if (m_dynamic_type_info.HasName())
       return m_dynamic_type_info.GetName();
   }
@@ -72,7 +72,7 @@ ConstString ValueObjectDynamicValue::GetQualifiedTypeName() {
   const bool success = UpdateValueIfNeeded(false);
   if (success) {
     if (m_dynamic_type_info.HasType())
-      return GetCompilerType().GetTypeName();
+      return ConstString(GetCompilerType().GetTypeName());
     if (m_dynamic_type_info.HasName())
       return m_dynamic_type_info.GetName();
   }
