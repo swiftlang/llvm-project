@@ -5671,6 +5671,11 @@ void Clang::ConstructJob(Compilation &C, const JobAction &Job,
   if (Args.hasFlag(options::OPT_fclangir, options::OPT_fno_clangir, false))
     CmdArgs.push_back("-fclangir");
 
+  // cc1 parses these in order and rejects values that are not ClangIR
+  // analysis warnings.
+  Args.addAllArgs(CmdArgs, {options::OPT_fclangir_analysis_warnings_EQ,
+                            options::OPT_fno_clangir_analysis_warnings});
+
   if (IsOpenMPDevice) {
     // We have to pass the triple of the host if compiling for an OpenMP device.
     const llvm::Triple &HostTriple =
