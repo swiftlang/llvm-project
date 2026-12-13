@@ -122,7 +122,7 @@ CompilerType ValueObjectMemory::GetCompilerTypeImpl() {
 ConstString ValueObjectMemory::GetTypeName() {
   if (m_type_sp)
     return m_type_sp->GetName();
-  return m_compiler_type.GetTypeName();
+  return ConstString(m_compiler_type.GetTypeName());
 }
 
 ConstString ValueObjectMemory::GetDisplayTypeName() {
@@ -131,8 +131,9 @@ ConstString ValueObjectMemory::GetDisplayTypeName() {
     sc = &GetFrameSP()->GetSymbolContext(eSymbolContextFunction);
 
   if (m_type_sp)
-    return m_type_sp->GetForwardCompilerType().GetDisplayTypeName(sc);
-  return m_compiler_type.GetDisplayTypeName(sc);
+    return ConstString(
+        m_type_sp->GetForwardCompilerType().GetDisplayTypeName(sc));
+  return ConstString(m_compiler_type.GetDisplayTypeName(sc));
 }
 
 llvm::Expected<uint32_t> ValueObjectMemory::CalculateNumChildren(uint32_t max) {

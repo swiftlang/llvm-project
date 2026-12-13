@@ -86,7 +86,7 @@ ConstString ValueObjectDynamicValue::GetDisplayTypeName() {
       const SymbolContext *sc = nullptr;
       if (GetFrameSP())
         sc = &GetFrameSP()->GetSymbolContext(eSymbolContextFunction);
-      return GetCompilerType().GetDisplayTypeName(sc);
+      return ConstString(GetCompilerType().GetDisplayTypeName(sc));
     }
     if (m_dynamic_type_info.HasName())
       return m_dynamic_type_info.GetName();

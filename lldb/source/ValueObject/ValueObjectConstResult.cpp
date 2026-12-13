@@ -264,7 +264,7 @@ ValueObjectConstResult::CalculateNumChildren(uint32_t max) {
 
 ConstString ValueObjectConstResult::GetTypeName() {
   if (m_type_name.IsEmpty())
-    m_type_name = GetCompilerType().GetTypeName();
+    m_type_name = ConstString(GetCompilerType().GetTypeName());
   return m_type_name;
 }
 
@@ -272,7 +272,7 @@ ConstString ValueObjectConstResult::GetDisplayTypeName() {
   const SymbolContext *sc = nullptr;
   if (GetFrameSP())
     sc = &GetFrameSP()->GetSymbolContext(eSymbolContextFunction);
-  return GetCompilerType().GetDisplayTypeName(sc);
+  return ConstString(GetCompilerType().GetDisplayTypeName(sc));
 }
 
 bool ValueObjectConstResult::UpdateValue() {

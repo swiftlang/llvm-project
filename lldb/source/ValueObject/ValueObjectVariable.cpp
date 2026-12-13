@@ -116,7 +116,7 @@ ConstString ValueObjectVariable::GetDisplayTypeName() {
       const SymbolContext *sc = nullptr;
       if (GetFrameSP())
         sc = &GetFrameSP()->GetSymbolContext(lldb::eSymbolContextFunction);
-      return var_type->GetForwardCompilerType().GetDisplayTypeName(sc);
+      return ConstString(var_type->GetForwardCompilerType().GetDisplayTypeName(sc));
   }
   return ConstString();
 }
