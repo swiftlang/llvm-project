@@ -369,7 +369,7 @@ public:
 
   // Subclasses can implement the functions below.
   virtual ConstString GetMangledTypeName() {
-    return GetCompilerType().GetMangledTypeName();
+    return ConstString(GetCompilerType().GetMangledTypeName());
   }
 
   virtual ConstString GetTypeName() {
