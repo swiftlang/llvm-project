@@ -2581,6 +2581,7 @@ void ASTStmtWriter::VisitBoundsSafetyPointerPromotionExpr(
     BoundsSafetyPointerPromotionExpr *E) {
   VisitExpr(E);
   Record.push_back(E->getNumChildren());
+  Record.push_back(E->getNullCheck());
   switch (E->getNumChildren()) {
   case 3: Record.AddStmt(E->getLowerBound()); [[clang::fallthrough]];
   case 2: Record.AddStmt(E->getUpperBound()); [[clang::fallthrough]];
