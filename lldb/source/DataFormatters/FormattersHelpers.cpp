@@ -172,9 +172,9 @@ bool lldb_private::formatters::FormatBoundsSafetyAttrPointer(
     ValueObject &valobj, Stream &stream, const TypeSummaryOptions &) {
   // These types are named using the pattern:
   //   __bounds_safety::attribute_name::attribute_expression
-  llvm::StringRef type_name = valobj.GetTypeName().GetStringRef();
+  std::string type_name = valobj.GetTypeName();
   llvm::SmallVector<llvm::StringRef, 3> splits;
-  type_name.split(splits, "::");
+  llvm::StringRef(type_name).split(splits, "::");
 
   if (splits.size() != 3 || splits.front() != "__bounds_safety")
     return false;
@@ -200,14 +200,13 @@ bool lldb_private::formatters::FormatBoundsSafetyDynamicRangeAttrPointer(
     ValueObject &valobj, Stream &stream, const TypeSummaryOptions &) {
   // These types are named using the pattern:
   //   __bounds_safety::dynamic_range::start_expr::end_expr
-  llvm::StringRef type_name = valobj.GetTypeName().GetStringRef();
+  std::string type_name = valobj.GetTypeName();
   llvm::SmallVector<llvm::StringRef, 4> splits;
-  type_name.split(splits, "::");
+  llvm::StringRef(type_name).split(splits, "::");
 
   if (splits.size() != 4 || splits[0] != "__bounds_safety" ||
       splits[1] != "dynamic_range") {
-    auto str = type_name.str();
-    stream.Printf("%s", str.c_str());
+    stream.Printf("%s", type_name.c_str());
     return true;
   }
 

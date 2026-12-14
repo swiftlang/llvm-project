@@ -262,17 +262,17 @@ ValueObjectConstResult::CalculateNumChildren(uint32_t max) {
   return *children_count <= max ? *children_count : max;
 }
 
-ConstString ValueObjectConstResult::GetTypeName() {
-  if (m_type_name.IsEmpty())
-    m_type_name = ConstString(GetCompilerType().GetTypeName());
+std::string ValueObjectConstResult::GetTypeName() {
+  if (m_type_name.empty())
+    m_type_name = GetCompilerType().GetTypeName();
   return m_type_name;
 }
 
-ConstString ValueObjectConstResult::GetDisplayTypeName() {
+std::string ValueObjectConstResult::GetDisplayTypeName() {
   const SymbolContext *sc = nullptr;
   if (GetFrameSP())
     sc = &GetFrameSP()->GetSymbolContext(eSymbolContextFunction);
-  return ConstString(GetCompilerType().GetDisplayTypeName(sc));
+  return GetCompilerType().GetDisplayTypeName(sc);
 }
 
 bool ValueObjectConstResult::UpdateValue() {
