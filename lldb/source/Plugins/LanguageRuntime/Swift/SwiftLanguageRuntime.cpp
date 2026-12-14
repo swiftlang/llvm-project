@@ -2027,14 +2027,14 @@ protected:
       return nullptr;
     }
 
-    llvm::Expected<size_t> GetIndexOfChildWithName(ConstString name) override {
+    llvm::Expected<size_t>
+    GetIndexOfChildWithName(llvm::StringRef name) override {
       for (size_t idx = 0; idx < m_projection->field_projections.size();
            idx++) {
-        if (m_projection->field_projections.at(idx).name == name)
+        if (m_projection->field_projections.at(idx).name.GetStringRef() == name)
           return idx;
       }
-      return llvm::createStringError("Type has no child named '%s'",
-                                     name.AsCString(""));
+      return llvm::createStringErrorV("Type has no child named '{0}'", name);
     }
 
     lldb::ChildCacheState Update() override {

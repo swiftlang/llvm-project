@@ -357,11 +357,11 @@ bool lldb_private::formatters::swift::SwiftOptionalSyntheticFrontEnd::
   return IsEmpty() ? false : true;
 }
 
-llvm::Expected<size_t> lldb_private::formatters::swift::
-    SwiftOptionalSyntheticFrontEnd::GetIndexOfChildWithName(ConstString name) {
+llvm::Expected<size_t>
+lldb_private::formatters::swift::SwiftOptionalSyntheticFrontEnd::
+    GetIndexOfChildWithName(llvm::StringRef name) {
   if (IsEmpty())
-    return llvm::createStringError("Type has no child named '%s'",
-                                   name.AsCString(""));
+    return llvm::createStringErrorV("Type has no child named '{0}'", name);
 
   return m_some->GetIndexOfChildWithName(name);
 }

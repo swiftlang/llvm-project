@@ -1144,12 +1144,12 @@ class ValueObjectWrapperSyntheticChildren : public SyntheticChildren {
       return idx == 0 ? m_backend.GetSP() : nullptr;
     }
 
-    llvm::Expected<size_t> GetIndexOfChildWithName(ConstString name) override {
-      if (m_backend.GetName() == name) {
+    llvm::Expected<size_t>
+    GetIndexOfChildWithName(llvm::StringRef name) override {
+      if (m_backend.GetName().GetStringRef() == name) {
         return 0;
       }
-      return llvm::createStringError("Type has no child named '%s'",
-                                     name.AsCString(""));
+      return llvm::createStringErrorV("Type has no child named '{0}'", name);
     }
 
     lldb::ChildCacheState Update() override {
