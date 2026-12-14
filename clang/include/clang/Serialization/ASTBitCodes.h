@@ -764,6 +764,9 @@ enum ASTRecordTypes {
 
   /// Record code for availability domain table.
   AVAILABILITY_DOMAIN_TABLE = 82,
+
+  /// Record code for mapped classes whose offload vtable marking was deferred.
+  OMP_DEFERRED_OFFLOAD_VTABLES = 83,
 };
 
 /// Record types used within a source manager block.

@@ -5538,6 +5538,22 @@ void ASTWriter::WriteOpenMPRequiresDecls(Sema &SemaRef) {
     Stream.EmitRecord(OMP_REQUIRES_DECLS, Record);
 }
 
+/// Write the mapped classes whose offload vtable marking was deferred.
+void ASTWriter::WriteOpenMPDeferredOffloadVTables(Sema &SemaRef) {
+  auto Entries = SemaRef.OpenMP().getDeferredOffloadVTables();
+  if (Entries.empty())
+    return;
+  RecordData Record;
+  for (const auto &[RD, Loc] : Entries) {
+    if (!wasDeclEmitted(RD))
+      continue;
+    AddDeclRef(RD, Record);
+    AddSourceLocation(Loc, Record);
+  }
+  if (!Record.empty())
+    Stream.EmitRecord(OMP_DEFERRED_OFFLOAD_VTABLES, Record);
+}
+
 void ASTWriter::WriteModuleFileExtension(Sema &SemaRef,
                                          ModuleFileExtensionWriter &Writer) {
   // Enter the extension block.
@@ -6064,6 +6080,9 @@ void ASTWriter::PrepareWritingSpecialDecls(Sema &SemaRef) {
   if (!SemaRef.VTableUses.empty())
     for (unsigned I = 0, N = SemaRef.VTableUses.size(); I != N; ++I)
       GetDeclRef(SemaRef.VTableUses[I].first);
+
+  for (const auto &Entry : SemaRef.OpenMP().getDeferredOffloadVTables())
+    GetDeclRef(Entry.first);
 
   // Writing all of the UnusedLocalTypedefNameCandidates in a deterministic
   // order.
@@ -6607,6 +6626,7 @@ ASTFileSignature ASTWriter::WriteASTCore(Sema *SemaPtr, StringRef isysroot,
     WriteFloatControlPragmaOptions(*SemaPtr);
     WriteDeclsWithEffectsToVerify(*SemaPtr);
     WriteOpenMPRequiresDecls(*SemaPtr);
+    WriteOpenMPDeferredOffloadVTables(*SemaPtr);
   }
 
   // Some simple statistics
