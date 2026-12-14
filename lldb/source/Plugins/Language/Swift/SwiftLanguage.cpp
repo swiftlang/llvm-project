@@ -1569,7 +1569,8 @@ SwiftLanguage::GetPossibleFormattersMatches(
     return result;
   if (ConstString name = type_and_or_name.GetName())
     result.push_back(
-        {name, valobj.GetTargetSP()->GetDebugger().GetScriptInterpreter(),
+        {std::string(name),
+         valobj.GetTargetSP()->GetDebugger().GetScriptInterpreter(),
          TypeImpl(compiler_type), FormattersMatchCandidate::Flags{}});
   return result;
 }
