@@ -699,6 +699,9 @@ void Preprocessor::EnterMainSourceFile() {
 
   // Preprocess Predefines to populate the initial preprocessor state.
   FileID FID;
+  assert(!isInUnevaluatedPPOperand() &&
+         "predefined should be introduced prior to any preprocessor operations"
+         "being evaluated.");
   if (auto *CActions = getPPCachedActions()) {
     FID = CActions->handlePredefines(*this);
   } else {

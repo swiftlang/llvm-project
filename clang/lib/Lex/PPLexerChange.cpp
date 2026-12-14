@@ -502,6 +502,9 @@ bool Preprocessor::HandleEndOfFile(Token &Result, bool isEndOfMacro) {
                                   PPCallbacks::LexedFileChangeReason::ExitFile,
                                   FileType, ExitedFID, Loc);
     }
+    assert((ExitedFID.isInvalid() || !isInUnevaluatedPPOperand()) &&
+           "we should no be trying to explicitly handle an invalid EOF within "
+           "an #if operand");
     if (auto *CActions = getPPCachedActions()) {
       if (ExitedFID.isValid())
         CActions->exitedFile(*this, ExitedFID);

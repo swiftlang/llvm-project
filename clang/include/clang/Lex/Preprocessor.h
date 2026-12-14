@@ -1412,7 +1412,14 @@ public:
   void removePPCallbacks();
   /// \}
 
-  PPCachedActions *getPPCachedActions() const { return CachedActions.get(); }
+  bool hasPrerecordedIncludes() const { return CachedActions != nullptr; }
+
+  /// Get the cached actions that should be used when evaluating an operand.
+  PPCachedActions *getPPCachedActions() const {
+    if (isInUnevaluatedPPOperand())
+      return nullptr;
+    return CachedActions.get();
+  }
   void setPPCachedActions(std::unique_ptr<PPCachedActions> CA) {
     CachedActions = std::move(CA);
   }

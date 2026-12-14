@@ -2122,10 +2122,8 @@ bool Preprocessor::checkModuleIsAvailable(const LangOptions &LangOpts,
 
 std::pair<ConstSearchDirIterator, const FileEntry *>
 Preprocessor::getIncludeNextStart(const Token &IncludeNextTok) const {
-  if (getPPCachedActions()) {
-    // We have pre-recorded include lookups.
+  if (hasPrerecordedIncludes())
     return std::make_pair(nullptr, nullptr);
-  }
 
   // #include_next is like #include, except that we start searching after
   // the current found directory.  If we can't do this, issue a
@@ -2198,6 +2196,8 @@ void Preprocessor::HandleIncludeDirective(SourceLocation HashLoc,
   SourceLocation EndLoc =
       CheckEndOfDirective(IncludeTok.getIdentifierInfo()->getNameStart(), true);
 
+  assert(!isInUnevaluatedPPOperand() &&
+         "we should not be trying to evaluate directives inside an #if 0");
   if (auto *CActions = getPPCachedActions()) {
     SourceLocation IncludePos = FilenameTok.getLocation();
     // If the filename string was the result of macro expansions, set the
@@ -4268,6 +4268,8 @@ void Preprocessor::HandleEmbedDirective(SourceLocation HashLoc,
   // The embed parameters were lexed through the end of the directive, so the
   // lexer is just after the directive.
   OptionalFileEntryRef MaybeFileRef;
+  assert(!isInUnevaluatedPPOperand() &&
+         "we shouldn't be trying to evaluate directives within an #if operand");
   if (auto *CActions = getPPCachedActions())
     MaybeFileRef =
         CActions->handleEmbedDirective(*this, CurLexer->getSourceLocation());
