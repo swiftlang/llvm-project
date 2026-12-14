@@ -708,10 +708,14 @@ private:
   /// 3. From all preceding unanalyzable stores to (a subset of) the same base
   ///    objects, independent of AA results;
   /// 4. From all preceding analyzable stores, independent of AA results.
+  /// As a special case, the first store seen (when the frontier is not over
+  /// size) records its underlying objects without becoming a sequencing store,
+  /// so disjoint stores in the initial group remain freely reorderable via AA.
   struct UnanalyzableMemopFrontier {
     /// The underlying memop frontier.
     MemopFrontier Frontier;
-    /// The underlying objects of the current sequencing store.
+    /// The underlying objects of the current sequencing store, or of the first
+    /// store in the frontier before any sequencing store is promoted.
     UnderlyingObjectsVector BaseObjects;
     /// `true` if the frontier contains a load whose underlying objects escape
     /// #BaseObjects.
@@ -721,6 +725,11 @@ private:
     /// if the store should be promoted to a sequencing store and false
     /// otherwise.
     bool shouldUpdate(const UnderlyingObjectsVector &Objs) const;
+
+    /// Returns true if the frontier has seen at least one store.
+    bool hasStores() const {
+      return Frontier.SequencingStore || !Frontier.Stores.empty();
+    }
 
     /// Returns true if any of \p Objs does not belong to #BaseObjects.
     bool escapesBaseObjects(const UnderlyingObjectsVector &Objs) const;
@@ -813,8 +822,11 @@ bool ScheduleDAGDependencyBuilder::UnanalyzableMemopFrontier::shouldUpdate(
     const UnderlyingObjectsVector &Objs) const {
   if (!EnableStoreSequencing)
     return false;
-  return Frontier.shouldUpdate() || !Frontier.SequencingStore ||
-         SeenSequencingLoad || escapesBaseObjects(Objs);
+  if (Frontier.shouldUpdate())
+    return true;
+  if (!hasStores())
+    return false;
+  return SeenSequencingLoad || escapesBaseObjects(Objs);
 }
 
 bool ScheduleDAGDependencyBuilder::UnanalyzableMemopFrontier::
@@ -1151,12 +1163,17 @@ void ScheduleDAGDependencyBuilder::buildDeps() {
         for (auto &[_, AF] : AnalyzableFrontiers)
           addChainDependencies(SU, AF, IsStore);
 
-        if (!IsStore && UnanalyzableFrontier.escapesBaseObjects(Objs))
-          UnanalyzableFrontier.SeenSequencingLoad = true;
         addChainDependencies(SU, UnanalyzableFrontier.Frontier, IsStore);
-        (IsStore ? UnanalyzableFrontier.Frontier.Stores
-                 : UnanalyzableFrontier.Frontier.Loads)
-            .push_back(SU);
+        if (IsStore) {
+          if (!UnanalyzableFrontier.hasStores())
+            UnanalyzableFrontier.BaseObjects = std::move(Objs);
+          UnanalyzableFrontier.Frontier.Stores.push_back(SU);
+        } else {
+          if (UnanalyzableFrontier.hasStores() &&
+              UnanalyzableFrontier.escapesBaseObjects(Objs))
+            UnanalyzableFrontier.SeenSequencingLoad = true;
+          UnanalyzableFrontier.Frontier.Loads.push_back(SU);
+        }
         ++MemopsInFlight;
       }
     } else {
