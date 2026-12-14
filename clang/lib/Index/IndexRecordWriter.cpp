@@ -307,12 +307,13 @@ IndexRecordWriter::endRecord(std::string &Error,
   // Create a unique file to write to so that we can move the result into place
   // atomically. If this process crashes we don't want to interfere with any
   // other concurrent processes.
-  SmallString<128> TempPath(State.RecordPath);
-  TempPath += "-temp-%%%%%%%%";
+  SmallString<128> TempModel(State.RecordPath);
+  TempModel += "-temp-%%%%%%%%";
+  SmallString<128> TempPath;
   int TempFD;
-  if (sys::fs::createUniqueFile(TempPath.str(), TempFD, TempPath)) {
+  if (sys::fs::createUniqueFile(TempModel, TempFD, TempPath)) {
     llvm::raw_string_ostream Err(Error);
-    Err << "failed to create temporary file: " << TempPath;
+    Err << "failed to create temporary file: " << TempModel;
     return Result::Failure;
   }
 
