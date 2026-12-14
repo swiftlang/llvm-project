@@ -49,7 +49,8 @@ public:
     FixedValueBuffer = 1,
     IsMarkerProtocol = 1 << 1,
     IsForeignReferenceType = 1 << 2,
-    IsCFType = 1 << 3
+    IsClassConstrainedProtocol = 1 << 3,
+    IsCFType = 1 << 4
   };
   TypePayloadSwift() = default;
 
@@ -62,6 +63,8 @@ public:
   }
 
   operator Type::Payload() { return m_flags.Get(); }
+
+  void SetOption(Options option) { m_flags.Set(llvm::to_underlying(option)); }
 
   /// \return whether this is a Swift fixed-size buffer. Resilient variables in
   /// fixed-size buffers may be indirect depending on the runtime size of the
@@ -80,6 +83,11 @@ public:
   /// class in Swift but a pointer to a struct in the Clang debug info.
   bool IsCFType() {
     return m_flags.Test(llvm::to_underlying(Options::IsCFType));
+  }
+  /// \return whether this is a protocol that only classes can conform to.
+  bool IsClassConstrainedProtocol() {
+    return m_flags.Test(
+        llvm::to_underlying(Options::IsClassConstrainedProtocol));
   }
 
 private:
