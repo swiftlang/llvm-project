@@ -10,6 +10,7 @@
 #include "CachedDiagnostics.h"
 #include "clang/Basic/DiagnosticCAS.h"
 #include "clang/Frontend/CASDependencyCollector.h"
+#include "clang/Frontend/CacheStatsDiagnosticConsumer.h"
 #include "clang/Frontend/CompileJobCacheKey.h"
 #include "clang/Frontend/CompilerInstance.h"
 #include "clang/Frontend/TextDiagnosticPrinter.h"
@@ -360,6 +361,10 @@ std::optional<int> CompileJobCache::initialize(CompilerInstance &Clang) {
 
   std::tie(CAS, Cache) = Clang.getOrCreateCASDatabases();
   if (!CAS || !Cache)
+    return 1; // Exit with error!
+
+  if (!CacheStatsDiagnosticConsumer::setupIfEnabled(Diags,
+                                                    Invocation.getCASOpts()))
     return 1; // Exit with error!
 
   CompilerInvocation DummyInvocation = Invocation;

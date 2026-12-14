@@ -18,6 +18,7 @@
 #include "llvm/CAS/CASFSBuilder.h"
 #include "llvm/CAS/CASFileSystem.h"
 #include "llvm/CAS/ObjectStore.h"
+#include "llvm/CAS/Stats.h"
 #include "llvm/CAS/TreeSchema.h"
 #include "llvm/CAS/Utils.h"
 #include "llvm/Option/Arg.h"
@@ -75,6 +76,8 @@ enum class CommandKind {
   ValidateObject,
   ValidateIfNeeded,
   Prune,
+  ShowStats,
+  ZeroStats,
 };
 
 struct CommandOptions {
@@ -115,6 +118,8 @@ struct CommandOptions {
         .Case("validate-object", CommandKind::ValidateObject)
         .Case("validate-if-needed", CommandKind::ValidateIfNeeded)
         .Case("prune", CommandKind::Prune)
+        .Case("show-stats", CommandKind::ShowStats)
+        .Case("zero-stats", CommandKind::ZeroStats)
         .Default(CommandKind::Invalid);
   }
 
@@ -123,7 +128,8 @@ struct CommandOptions {
     return Kind != CommandKind::ValidateIfNeeded &&
            Kind != CommandKind::Validate && Kind != CommandKind::MakeBlob &&
            Kind != CommandKind::MakeNode && Kind != CommandKind::Dump &&
-           Kind != CommandKind::Prune && Kind != CommandKind::MergeTrees;
+           Kind != CommandKind::Prune && Kind != CommandKind::MergeTrees &&
+           Kind != CommandKind::ShowStats && Kind != CommandKind::ZeroStats;
   }
 };
 } // namespace
@@ -156,6 +162,8 @@ static int validate(ObjectStore &CAS, ActionCache &AC, bool CheckHash);
 static int ingestCasIDFile(cas::ObjectStore &CAS, ArrayRef<std::string> CASIDs);
 static int validateIfNeeded(const CommandOptions &Opts, const char *Argv0);
 static int prune(cas::ObjectStore &CAS);
+static int showStats(StringRef Path);
+static int zeroStats(StringRef Path);
 
 /// Rewrites the legacy option spellings of subcommands, e.g. `--make-blob`
 /// or `-make-blob`, into the subcommand, e.g. `make-blob`, so that the old
@@ -302,6 +310,12 @@ int main(int Argc, char **Argv) {
 
   if (Opts.Command == CommandKind::Prune)
     return prune(*CAS);
+
+  if (Opts.Command == CommandKind::ShowStats)
+    return showStats(Opts.CASPath);
+
+  if (Opts.Command == CommandKind::ZeroStats)
+    return zeroStats(Opts.CASPath);
 
   if (Opts.Command == CommandKind::Import) {
     if (Opts.UpstreamCASPath.empty())
@@ -812,5 +826,65 @@ int validateIfNeeded(const CommandOptions &Opts, const char *Argv0) {
 static int prune(cas::ObjectStore &CAS) {
   ExitOnError ExitOnErr("llvm-cas: prune: ");
   ExitOnErr(CAS.pruneStorageData());
+  return 0;
+}
+
+static int showStats(StringRef Path) {
+  using Key = llvm::cas::Stats::Key;
+  llvm::cas::Stats Stats;
+  ExitOnError ExitOnErr("llvm-cas: show-stats: ");
+  outs() << "Cache location: " << Path << "\n";
+  if (!llvm::cas::Stats::exists(Path)) {
+    outs() << "No statistics\n";
+    return 0;
+  }
+  ExitOnErr(Stats.open(Path));
+
+  outs() << "Compile job cache hit: " << Stats.get(Key::Hit) << "\n";
+  outs() << "Compile job cache miss: " << Stats.get(Key::Miss) << "\n";
+  outs() << "Compile job cache miss (result not found): "
+         << Stats.get(Key::MissResultNotFound) << "\n";
+  outs() << "Compile job cache backend did not find output: "
+         << Stats.get(Key::BackendOutputNotFound) << "\n";
+  outs() << "Compile job cache skipped: " << Stats.get(Key::Skipped) << "\n";
+
+  auto PrintAverage = [&](StringRef Label, Key TimeKey, Key CountKey) {
+    outs() << Label;
+    auto Count = Stats.get(CountKey);
+    if (Count == 0)
+      outs() << "n/a\n";
+    else
+      outs() << formatv("{0:f3} over {1} {2}\n",
+                        Stats.get(TimeKey) / 1000.0 / Count, Count,
+                        Count == 1 ? "sample" : "samples");
+  };
+  PrintAverage("Average compile job dependency scanning time (ms): ",
+               Key::DepscanTimeUs, Key::DepscanCount);
+  PrintAverage("Average compile job cache backend key query time (ms): ",
+               Key::BackendKeyQueryTimeUs, Key::BackendKeyQueryCount);
+  PrintAverage("Average compile job cache backend key update time (ms): ",
+               Key::BackendKeyUpdateTimeUs, Key::BackendKeyUpdateCount);
+  PrintAverage("Average compile job cache backend load artifacts time (ms): ",
+               Key::BackendLoadTimeUs, Key::BackendLoadCount);
+  PrintAverage("Average compile job cache backend store artifacts time (ms): ",
+               Key::BackendStoreTimeUs, Key::BackendStoreCount);
+  return 0;
+}
+
+static int zeroStats(StringRef Path) {
+  using Key = llvm::cas::Stats::Key;
+  llvm::cas::Stats Stats;
+  ExitOnError ExitOnErr("llvm-cas: zero-stats: ");
+  outs() << "Cache location: " << Path << "\n";
+  if (!llvm::cas::Stats::exists(Path)) {
+    outs() << "No statistics\n";
+    return 0;
+  }
+  ExitOnErr(Stats.open(Path));
+
+  for (unsigned K = 0; K < (unsigned)Key::NumKeys; ++K)
+    Stats.set(Key(K), 0);
+
+  outs() << "Statistics zeroed\n";
   return 0;
 }
