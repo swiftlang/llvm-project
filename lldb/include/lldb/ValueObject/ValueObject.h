@@ -372,14 +372,12 @@ public:
     return ConstString(GetCompilerType().GetMangledTypeName());
   }
 
-  virtual ConstString GetTypeName() {
-    return ConstString(GetCompilerType().GetTypeName());
-  }
+  virtual std::string GetTypeName() { return GetCompilerType().GetTypeName(); }
 
-  virtual ConstString GetDisplayTypeName() { return GetTypeName(); }
+  virtual std::string GetDisplayTypeName() { return GetTypeName(); }
 
-  virtual ConstString GetQualifiedTypeName() {
-    return ConstString(GetCompilerType().GetTypeName());
+  virtual std::string GetQualifiedTypeName() {
+    return GetCompilerType().GetTypeName();
   }
 
   lldb::LanguageType GetObjectRuntimeLanguage() {

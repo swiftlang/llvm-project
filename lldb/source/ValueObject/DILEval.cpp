@@ -29,6 +29,11 @@
 
 namespace lldb_private::dil {
 
+static std::string GetTypeNameForError(ValueObject &valobj) {
+  std::string type_name = valobj.GetTypeName();
+  return type_name.empty() ? "<invalid type>" : type_name;
+}
+
 static CompilerType GetBasicType(lldb::TypeSystemSP type_system,
                                  lldb::BasicType basic_type) {
   if (type_system)
@@ -1655,7 +1660,7 @@ Interpreter::Visit(const MemberOfNode &node) {
     if (!m_use_synthetic || !field_obj) {
       std::string errMsg = llvm::formatv(
           "\"{0}\" is not a member of \"({1}) {2}\"", node.GetFieldName(),
-          base->GetTypeName().AsCString("<invalid type>"), base->GetName());
+          GetTypeNameForError(*base), base->GetName());
       return llvm::make_error<DILDiagnosticError>(
           m_expr, errMsg, node.GetLocation(), node.GetFieldName().size());
     }
@@ -1676,7 +1681,7 @@ Interpreter::Visit(const MemberOfNode &node) {
     base_type = base_type.GetPointeeType();
   std::string errMsg = llvm::formatv(
       "\"{0}\" is not a member of \"({1}) {2}\"", node.GetFieldName(),
-      base->GetTypeName().AsCString("<invalid type>"), base->GetName());
+      GetTypeNameForError(*base), base->GetName());
   return llvm::make_error<DILDiagnosticError>(
       m_expr, errMsg, node.GetLocation(), node.GetFieldName().size());
 }
@@ -1709,8 +1714,7 @@ Interpreter::Visit(const ArraySubscriptNode &node) {
       child_idx > std::numeric_limits<uint32_t>::max()) {
     std::string err_msg = llvm::formatv(
         "array index {0} is not valid for \"({1}) {2}\"", child_idx,
-        base->GetTypeName().AsCString("<invalid type>"),
-        var_expr_path_strm.GetData());
+        GetTypeNameForError(*base), var_expr_path_strm.GetData());
     return llvm::make_error<DILDiagnosticError>(m_expr, std::move(err_msg),
                                                 node.GetLocation());
   }
@@ -1727,18 +1731,16 @@ Interpreter::Visit(const ArraySubscriptNode &node) {
     if (!m_use_synthetic && is_objc_pointer) {
       std::string err_msg = llvm::formatv(
           "\"({0}) {1}\" is an Objective-C pointer, and cannot be subscripted",
-          base->GetTypeName().AsCString("<invalid type>"),
-          var_expr_path_strm.GetData());
+          GetTypeNameForError(*base), var_expr_path_strm.GetData());
       return llvm::make_error<DILDiagnosticError>(m_expr, std::move(err_msg),
                                                   node.GetLocation());
     }
     if (is_objc_pointer) {
       lldb::ValueObjectSP synthetic = base->GetSyntheticValue();
       if (!synthetic || synthetic == base) {
-        std::string err_msg =
-            llvm::formatv("\"({0}) {1}\" is not an array type",
-                          base->GetTypeName().AsCString("<invalid type>"),
-                          var_expr_path_strm.GetData());
+        std::string err_msg = llvm::formatv(
+            "\"({0}) {1}\" is not an array type", GetTypeNameForError(*base),
+            var_expr_path_strm.GetData());
         return llvm::make_error<DILDiagnosticError>(m_expr, std::move(err_msg),
                                                     node.GetLocation());
       }
@@ -1746,8 +1748,7 @@ Interpreter::Visit(const ArraySubscriptNode &node) {
           synthetic->GetNumChildrenIgnoringErrors()) {
         std::string err_msg = llvm::formatv(
             "array index {0} is not valid for \"({1}) {2}\"", child_idx,
-            base->GetTypeName().AsCString("<invalid type>"),
-            var_expr_path_strm.GetData());
+            GetTypeNameForError(*base), var_expr_path_strm.GetData());
         return llvm::make_error<DILDiagnosticError>(m_expr, std::move(err_msg),
                                                     node.GetLocation());
       }
@@ -1755,8 +1756,7 @@ Interpreter::Visit(const ArraySubscriptNode &node) {
       if (!child_valobj_sp) {
         std::string err_msg = llvm::formatv(
             "array index {0} is not valid for \"({1}) {2}\"", child_idx,
-            base->GetTypeName().AsCString("<invalid type>"),
-            var_expr_path_strm.GetData());
+            GetTypeNameForError(*base), var_expr_path_strm.GetData());
         return llvm::make_error<DILDiagnosticError>(m_expr, std::move(err_msg),
                                                     node.GetLocation());
       }
@@ -1772,8 +1772,7 @@ Interpreter::Visit(const ArraySubscriptNode &node) {
       std::string err_msg = llvm::formatv(
           "failed to use pointer as array for index {0} for "
           "\"({1}) {2}\"",
-          child_idx, base->GetTypeName().AsCString("<invalid type>"),
-          var_expr_path_strm.GetData());
+          child_idx, GetTypeNameForError(*base), var_expr_path_strm.GetData());
       if (base_type.IsPointerToVoid())
         err_msg = "subscript of pointer to incomplete type 'void'";
       return llvm::make_error<DILDiagnosticError>(m_expr, std::move(err_msg),
@@ -1787,8 +1786,7 @@ Interpreter::Visit(const ArraySubscriptNode &node) {
     if (!child_valobj_sp) {
       std::string err_msg = llvm::formatv(
           "array index {0} is not valid for \"({1}) {2}\"", child_idx,
-          base->GetTypeName().AsCString("<invalid type>"),
-          var_expr_path_strm.GetData());
+          GetTypeNameForError(*base), var_expr_path_strm.GetData());
       return llvm::make_error<DILDiagnosticError>(m_expr, std::move(err_msg),
                                                   node.GetLocation());
     }
@@ -1798,17 +1796,15 @@ Interpreter::Visit(const ArraySubscriptNode &node) {
     if (!child_valobj_sp) {
       std::string err_msg = llvm::formatv(
           "bitfield range {0}:{1} is not valid for \"({2}) {3}\"", child_idx,
-          child_idx, base->GetTypeName().AsCString("<invalid type>"),
-          var_expr_path_strm.GetData());
+          child_idx, GetTypeNameForError(*base), var_expr_path_strm.GetData());
       return llvm::make_error<DILDiagnosticError>(m_expr, std::move(err_msg),
                                                   node.GetLocation(), 1);
     }
   } else {
     lldb::ValueObjectSP synthetic = base->GetSyntheticValue();
     if (!m_use_synthetic || !synthetic || synthetic == base) {
-      std::string err_msg =
-          llvm::formatv("\"{0}\" is not an array type",
-                        base->GetTypeName().AsCString("<invalid type>"));
+      std::string err_msg = llvm::formatv("\"{0}\" is not an array type",
+                                          GetTypeNameForError(*base));
       return llvm::make_error<DILDiagnosticError>(m_expr, std::move(err_msg),
                                                   node.GetLocation(), 1);
     }
@@ -1816,8 +1812,7 @@ Interpreter::Visit(const ArraySubscriptNode &node) {
         synthetic->GetNumChildrenIgnoringErrors(child_idx + 1)) {
       std::string err_msg = llvm::formatv(
           "array index {0} is not valid for \"({1}) {2}\"", child_idx,
-          base->GetTypeName().AsCString("<invalid type>"),
-          var_expr_path_strm.GetData());
+          GetTypeNameForError(*base), var_expr_path_strm.GetData());
       return llvm::make_error<DILDiagnosticError>(m_expr, std::move(err_msg),
                                                   node.GetLocation(), 1);
     }
@@ -1825,8 +1820,7 @@ Interpreter::Visit(const ArraySubscriptNode &node) {
     if (!child_valobj_sp) {
       std::string err_msg = llvm::formatv(
           "array index {0} is not valid for \"({1}) {2}\"", child_idx,
-          base->GetTypeName().AsCString("<invalid type>"),
-          var_expr_path_strm.GetData());
+          GetTypeNameForError(*base), var_expr_path_strm.GetData());
       return llvm::make_error<DILDiagnosticError>(m_expr, std::move(err_msg),
                                                   node.GetLocation(), 1);
     }
@@ -1914,8 +1908,7 @@ Interpreter::Visit(const BitFieldExtractionNode &node) {
   if (static_cast<uint64_t>(last_index) >= *base_bit_size) {
     std::string message = llvm::formatv(
         "bitfield range {0}:{1} is not valid for \"({2}) {3}\"", first_index,
-        last_index, base->GetTypeName().AsCString("<invalid type>"),
-        base->GetName());
+        last_index, GetTypeNameForError(*base), base->GetName());
     return llvm::make_error<DILDiagnosticError>(m_expr, message,
                                                 node.GetLocation());
   }
@@ -1925,8 +1918,7 @@ Interpreter::Visit(const BitFieldExtractionNode &node) {
   if (!child_valobj_sp) {
     std::string message = llvm::formatv(
         "bitfield range {0}:{1} is not valid for \"({2}) {3}\"", first_index,
-        last_index, base->GetTypeName().AsCString("<invalid type>"),
-        base->GetName());
+        last_index, GetTypeNameForError(*base), base->GetName());
     return llvm::make_error<DILDiagnosticError>(m_expr, message,
                                                 node.GetLocation());
   }

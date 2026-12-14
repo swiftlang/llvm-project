@@ -119,21 +119,20 @@ CompilerType ValueObjectMemory::GetCompilerTypeImpl() {
   return m_compiler_type;
 }
 
-ConstString ValueObjectMemory::GetTypeName() {
+std::string ValueObjectMemory::GetTypeName() {
   if (m_type_sp)
-    return m_type_sp->GetName();
-  return ConstString(m_compiler_type.GetTypeName());
+    return m_type_sp->GetName().GetString();
+  return m_compiler_type.GetTypeName();
 }
 
-ConstString ValueObjectMemory::GetDisplayTypeName() {
+std::string ValueObjectMemory::GetDisplayTypeName() {
   const SymbolContext *sc = nullptr;
   if (GetFrameSP())
     sc = &GetFrameSP()->GetSymbolContext(eSymbolContextFunction);
 
   if (m_type_sp)
-    return ConstString(
-        m_type_sp->GetForwardCompilerType().GetDisplayTypeName(sc));
-  return ConstString(m_compiler_type.GetDisplayTypeName(sc));
+    return m_type_sp->GetForwardCompilerType().GetDisplayTypeName(sc);
+  return m_compiler_type.GetDisplayTypeName(sc);
 }
 
 llvm::Expected<uint32_t> ValueObjectMemory::CalculateNumChildren(uint32_t max) {

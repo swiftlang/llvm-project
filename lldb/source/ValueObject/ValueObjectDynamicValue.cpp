@@ -49,13 +49,13 @@ CompilerType ValueObjectDynamicValue::GetCompilerTypeImpl() {
   return m_parent->GetCompilerType();
 }
 
-ConstString ValueObjectDynamicValue::GetTypeName() {
+std::string ValueObjectDynamicValue::GetTypeName() {
   const bool success = UpdateValueIfNeeded(false);
   if (success) {
     if (m_dynamic_type_info.HasType())
-      return ConstString(GetCompilerType().GetTypeName());
+      return GetCompilerType().GetTypeName();
     if (m_dynamic_type_info.HasName())
-      return m_dynamic_type_info.GetName();
+      return m_dynamic_type_info.GetName().GetString();
   }
   return m_parent->GetTypeName();
 }
@@ -68,28 +68,28 @@ TypeImpl ValueObjectDynamicValue::GetTypeImpl() {
   return m_parent->GetTypeImpl();
 }
 
-ConstString ValueObjectDynamicValue::GetQualifiedTypeName() {
+std::string ValueObjectDynamicValue::GetQualifiedTypeName() {
   const bool success = UpdateValueIfNeeded(false);
   if (success) {
     if (m_dynamic_type_info.HasType())
-      return ConstString(GetCompilerType().GetTypeName());
+      return GetCompilerType().GetTypeName();
     if (m_dynamic_type_info.HasName())
-      return m_dynamic_type_info.GetName();
+      return m_dynamic_type_info.GetName().GetString();
   }
   return m_parent->GetQualifiedTypeName();
 }
 
-ConstString ValueObjectDynamicValue::GetDisplayTypeName() {
+std::string ValueObjectDynamicValue::GetDisplayTypeName() {
   const bool success = UpdateValueIfNeeded(false);
   if (success) {
     if (m_dynamic_type_info.HasType()) {
       const SymbolContext *sc = nullptr;
       if (GetFrameSP())
         sc = &GetFrameSP()->GetSymbolContext(eSymbolContextFunction);
-      return ConstString(GetCompilerType().GetDisplayTypeName(sc));
+      return GetCompilerType().GetDisplayTypeName(sc);
     }
     if (m_dynamic_type_info.HasName())
-      return m_dynamic_type_info.GetName();
+      return m_dynamic_type_info.GetName().GetString();
   }
   return m_parent->GetDisplayTypeName();
 }
