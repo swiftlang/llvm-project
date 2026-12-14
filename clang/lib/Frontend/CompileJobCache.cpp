@@ -26,6 +26,7 @@
 #include "llvm/Support/PrefixMapper.h"
 #include "llvm/Support/Process.h"
 #include "llvm/Support/ScopedDurationTimer.h"
+#include "llvm/Support/TimeProfiler.h"
 #include "llvm/Support/VirtualOutputBackends.h"
 #include <mutex>
 
@@ -499,6 +500,7 @@ CompileJobCache::tryReplayCachedResult(CompilerInstance &Clang) {
   if (!CacheCompileJob)
     return std::nullopt;
 
+  llvm::TimeTraceScope TimeScope("CompileJobCache::tryReplayCachedResult");
   DiagnosticsEngine &Diags = Clang.getDiagnostics();
 
   assert(ResultCacheKey.has_value() && "ResultCacheKey not initialized?");
