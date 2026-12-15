@@ -165,7 +165,7 @@ void SwiftASTManipulatorBase::DoInitialization() {
     swift::DoCatchStmt *do_stmt = nullptr;
 
     for (swift::ASTNode &element : function_body->getElements()) {
-      if (swift::Stmt *stmt = element.dyn_cast<swift::Stmt *>())
+      if (swift::Stmt *stmt = llvm::dyn_cast<swift::Stmt *>(element))
         if ((do_stmt = llvm::dyn_cast<swift::DoCatchStmt>(stmt)))
           break;
     }
@@ -408,7 +408,7 @@ bool SwiftASTManipulator::RewriteResult() {
             last_top_level_code_decl->getBody()->getElements().end() - 1;
         swift::ASTNode last_element = *back_iterator;
 
-        swift::Expr *last_expr = last_element.dyn_cast<swift::Expr *>();
+        swift::Expr *last_expr = llvm::dyn_cast<swift::Expr *>(last_element);
 
         if (last_expr) {
           swift::Stmt *temp_result_decl = ConvertExpressionToTmpReturnVarAccess(
@@ -447,7 +447,7 @@ bool SwiftASTManipulator::RewriteResult() {
     back_iterator = user_body->getElements().end() - 1;
     swift::ASTNode last_element = *back_iterator;
 
-    swift::Expr *last_expr = last_element.dyn_cast<swift::Expr *>();
+    swift::Expr *last_expr = llvm::dyn_cast<swift::Expr *>(last_element);
 
     if (last_expr) {
       swift::Stmt *temp_result_decl = ConvertExpressionToTmpReturnVarAccess(
@@ -557,7 +557,7 @@ void SwiftASTManipulator::FindVariableDeclarations(
                                                   body_elements.end());
 
     for (swift::ASTNode &element : elements) {
-      if (swift::Decl *element_decl = element.dyn_cast<swift::Decl *>()) {
+      if (swift::Decl *element_decl = llvm::dyn_cast<swift::Decl *>(element)) {
         if (swift::VarDecl *var_decl =
                 llvm::dyn_cast<swift::VarDecl>(element_decl)) {
           if (!var_decl->isDebuggerVar()) // skip bona fide external variables
@@ -669,7 +669,7 @@ void SwiftASTManipulator::InsertError(swift::VarDecl *error_var,
   swift::PatternBindingDecl *binding_decl = nullptr;
 
   for (swift::ASTNode &element : elements) {
-    if (swift::Decl *element_decl = element.dyn_cast<swift::Decl *>()) {
+    if (swift::Decl *element_decl = llvm::dyn_cast<swift::Decl *>(element)) {
       binding_decl = llvm::dyn_cast<swift::PatternBindingDecl>(element_decl);
       if (binding_decl)
         break;
@@ -785,7 +785,7 @@ llvm::Error SwiftASTManipulator::FixupResultAfterTypeChecking() {
                                                   body_elements.end());
 
     for (swift::ASTNode &element : elements) {
-      if (swift::Decl *element_decl = element.dyn_cast<swift::Decl *>()) {
+      if (swift::Decl *element_decl = llvm::dyn_cast<swift::Decl *>(element)) {
         if (swift::VarDecl *var_decl =
                 llvm::dyn_cast<swift::VarDecl>(element_decl)) {
           if (var_decl->hasInterfaceType()) {
