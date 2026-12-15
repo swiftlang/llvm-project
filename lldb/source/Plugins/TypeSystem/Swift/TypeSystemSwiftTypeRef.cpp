@@ -2048,6 +2048,25 @@ bool TypeSystemSwiftTypeRef::IsForeignReferenceType(
   return IsForeignReferenceType(GetMangledTypeName(type));
 }
 
+bool TypeSystemSwiftTypeRef::IsCFType(opaque_compiler_type_t type) {
+  using namespace swift::Demangle;
+  Demangler dem;
+  const char *mangled_name = AsMangledName(type);
+  NodePointer node = GetDemangledType(dem, mangled_name);
+  auto flavor = SwiftLanguageRuntime::GetManglingFlavor(mangled_name);
+  // CF types are mangled as type aliases, which may be the target of
+  // further aliases. Safeguard against cyclic aliases.
+  for (unsigned alias_depth = 0; alias_depth < 64; ++alias_depth) {
+    if (!node || node->getKind() != Node::Kind::TypeAlias)
+      return false;
+    auto resolved = ResolveTypeAlias(dem, node, flavor);
+    if (resolved.is_cf_type)
+      return true;
+    node = resolved.swift_type;
+  }
+  return false;
+}
+
 swift::Demangle::NodePointer TypeSystemSwiftTypeRef::GetSwiftified(
     swift::Demangle::Demangler &dem, swift::Demangle::NodePointer node,
     swift::Mangle::ManglingFlavor flavor, bool resolve_objc_module) {
@@ -2313,19 +2332,15 @@ uint32_t TypeSystemSwiftTypeRef::CollectTypeInfo(
     return 0;
   uint32_t swift_flags = eTypeIsSwift;
 
-  auto collect_class = [&]() {
-    swift_flags &= ~eTypeIsStructUnion;
-    swift_flags |=
-        eTypeIsClass | eTypeHasChildren | eTypeHasValue | eTypeInstanceIsPointer;
-  };
-
   /// Collect type info from a clang-imported type.
   auto collect_clang_type = [&](CompilerType clang_type) {
     auto type_class = clang_type.GetTypeClass();
     // Classes.
     if ((type_class & eTypeClassClass) ||
         (type_class & eTypeClassObjCObjectPointer)) {
-      collect_class();
+      swift_flags &= ~eTypeIsStructUnion;
+      swift_flags |= eTypeIsClass | eTypeHasChildren | eTypeHasValue |
+                     eTypeInstanceIsPointer;
       return;
     }
     // Structs.
@@ -2523,10 +2538,7 @@ uint32_t TypeSystemSwiftTypeRef::CollectTypeInfo(
       // swift_flags |= eTypeIsTypedef;
       auto resolved = ResolveTypeAlias(dem, node, flavor);
       if (CompilerType clang_type = resolved.clang_type) {
-        if (resolved.is_cf_type)
-          collect_class();
-        else
-          collect_clang_type(clang_type);
+        collect_clang_type(clang_type);
         return swift_flags;
       }
       if (!resolved.swift_type) {
@@ -6623,8 +6635,7 @@ TypeSystemSwiftTypeRef::GetTypedefedType(opaque_compiler_type_t type) {
     if (NodePointer resolved = alias.swift_type) {
       type_node->addChild(resolved, dem);
     } else {
-      NodePointer clang_node =
-          GetClangTypeNode(alias.clang_type, dem, flavor);
+      NodePointer clang_node = GetClangTypeNode(alias.clang_type, dem, flavor);
       if (!clang_node)
         return {};
       type_node->addChild(clang_node, dem);

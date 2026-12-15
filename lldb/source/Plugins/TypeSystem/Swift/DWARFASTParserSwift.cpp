@@ -103,6 +103,7 @@ static bool IsForeignReferenceType(const DWARFDIE &die) {
       die, "swift.ForeignReferenceType");
 }
 
+/// Returns true if the DIE represents an imported Core Foundation type.
 static bool IsCFType(const DWARFDIE &die) {
   if (die.Tag() != llvm::dwarf::DW_TAG_structure_type)
     return false;
@@ -349,7 +350,7 @@ lldb::TypeSP DWARFASTParserSwift::ParseTypeFromDWARF(const SymbolContext &sc,
       payload.SetOption(TypePayloadSwift::Options::IsClassConstrainedProtocol);
     if (IsForeignReferenceType(die))
       payload.SetOption(TypePayloadSwift::Options::IsForeignReferenceType);
-    else if (IsCFType(die))
+    if (IsCFType(die))
       payload.SetOption(TypePayloadSwift::Options::IsCFType);
     type_sp->SetPayload(payload);
 
