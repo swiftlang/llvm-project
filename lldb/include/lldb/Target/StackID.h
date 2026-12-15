@@ -48,7 +48,6 @@ public:
   void Clear() {
     m_pc = LLDB_INVALID_ADDRESS;
     m_cfa = LLDB_INVALID_ADDRESS;
-    m_cfa_on_stack = eLazyBoolCalculate;
     m_symbol_scope = nullptr;
     m_tail_call_depth = 0;
   }
@@ -58,10 +57,6 @@ public:
   }
 
   void Dump(Stream *s);
-
-  /// Check if the CFA is on the stack, or elsewhere in the process, such as on
-  /// the heap.
-  bool IsCFAOnStack(Process &process) const;
 
   /// Returns true if this StackID corresponds to a frame younger (i.e. higher
   /// on the call stack) than `other`, and false otherwise (including when the
@@ -94,12 +89,6 @@ protected:
   /// since the are part of the Block and Symbol objects and can easily be used
   /// to tell if a stack ID is the same as another.
   SymbolContextScope *m_symbol_scope = nullptr;
-
-  // BEGIN SWIFT
-  /// True if the CFA is an address on the stack, false if it's an address
-  /// elsewhere (ie heap).
-  mutable LazyBool m_cfa_on_stack = eLazyBoolCalculate;
-  // END SWIFT
 
   /// For a synthesized tail call frame, which has the CFA of the younger frame
   /// that replaced it, its position in the chain of tail calls after that
