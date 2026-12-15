@@ -758,17 +758,17 @@ bool Type::ResolveCompilerType(ResolveState compiler_type_resolve_state) {
   }
 
   /* TO_UPSTREAM(BoundsSafety) ON */
-  if (m_name.GetStringRef().starts_with("__bounds_safety::wide_ptr")) {
+  if (llvm::StringRef(m_name).starts_with("__bounds_safety::wide_ptr")) {
     std::string name;
     m_compiler_type = m_compiler_type.GetFieldAtIndex(0, name, nullptr, nullptr, nullptr);
     m_symbol_file->CompleteType(m_compiler_type);
 
-    if (m_name.GetStringRef().contains("bidi_indexable"))
+    if (llvm::StringRef(m_name).contains("bidi_indexable"))
       m_compiler_type = m_compiler_type.AddBoundsSafetyBidiIndexableAttribute();
     else
       m_compiler_type = m_compiler_type.AddBoundsSafetyIndexableAttribute();
 
-    m_name = ConstString(m_compiler_type.GetTypeName());
+    m_name = m_compiler_type.GetTypeName();
   }
   /* TO_UPSTREAM(BoundsSafety) OFF */
 
