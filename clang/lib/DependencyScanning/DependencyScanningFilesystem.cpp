@@ -478,19 +478,16 @@ DepScanFile::create(EntryRef Entry) {
   if (Entry.isDirectory())
     return std::make_error_code(std::errc::is_a_directory);
 
+  llvm::vfs::Status Stat = Entry.getStatus();
+  auto Buffer = llvm::MemoryBuffer::getMemBuffer(
+      Entry.getContents(), Stat.getName(), /*RequiresNullTerminator=*/false);
+
   std::unique_ptr<llvm::vfs::File> Result;
-  if (Entry.getObjectRefForContent())
-    Result = std::make_unique<DepScanCASFile>(
-        llvm::MemoryBuffer::getMemBuffer(Entry.getContents(),
-                                         Entry.getStatus().getName(),
-                                         /*RequiresNullTerminator=*/false),
-        *Entry.getObjectRefForContent(), Entry.getStatus());
+  if (auto CASContents = Entry.getObjectRefForContent())
+    Result = std::make_unique<DepScanCASFile>(std::move(Buffer), *CASContents,
+                                              std::move(Stat));
   else
-    Result = std::make_unique<DepScanFile>(
-        llvm::MemoryBuffer::getMemBuffer(Entry.getContents(),
-                                         Entry.getStatus().getName(),
-                                         /*RequiresNullTerminator=*/false),
-        Entry.getStatus());
+    Result = std::make_unique<DepScanFile>(std::move(Buffer), std::move(Stat));
 
   return Result;
 }
