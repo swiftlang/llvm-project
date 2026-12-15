@@ -104,6 +104,11 @@ public:
 
   SBValue GetStopReturnOrErrorValue(bool &is_swift_error_value);
 
+  /// Get the return value or error return of the function the user stepped
+  /// out of, if the thread stopped because of that step-out. See
+  /// SBStopReturnValue.
+  SBStopReturnValue GetStopReturnValueInfo();
+
   lldb::tid_t GetThreadID() const;
 
   uint32_t GetIndexID() const;

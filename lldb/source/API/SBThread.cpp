@@ -16,6 +16,7 @@
 #include "lldb/API/SBFrame.h"
 #include "lldb/API/SBFrameList.h"
 #include "lldb/API/SBProcess.h"
+#include "lldb/API/SBStopReturnValue.h"
 #include "lldb/API/SBStream.h"
 #include "lldb/API/SBStructuredData.h"
 #include "lldb/API/SBSymbolContext.h"
@@ -343,6 +344,17 @@ SBValue SBThread::GetStopReturnOrErrorValue(bool &is_swift_error_value) {
   return SBValue();
 }
 // END SWIFT
+
+SBStopReturnValue SBThread::GetStopReturnValueInfo() {
+  LLDB_INSTRUMENT_VA(this);
+
+  ThreadPlanReturnValue return_value = GetStopReturnValueImpl(m_opaque_sp);
+  if (auto *returned = std::get_if<ReturnedValue>(&return_value))
+    return SBStopReturnValue(returned->valobj_sp, /*is_error_return=*/false);
+  if (auto *thrown = std::get_if<ThrownError>(&return_value))
+    return SBStopReturnValue(thrown->valobj_sp, /*is_error_return=*/true);
+  return SBStopReturnValue();
+}
 
 void SBThread::SetThread(const ThreadSP &lldb_object_sp) {
   m_opaque_sp->SetThreadSP(lldb_object_sp);
