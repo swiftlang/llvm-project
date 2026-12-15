@@ -20,6 +20,7 @@ add_clang_library(clangFrontend
   ASTUnit.cpp
   CachedDiagnostics.cpp
   CASDependencyCollector.cpp
+  CacheStatsDiagnosticConsumer.cpp
   ChainedDiagnosticConsumer.cpp
   ChainedIncludesSource.cpp
   CompileJobCache.cpp

@@ -26,12 +26,17 @@ def sc_validate_if_needed : SubCommand<"validate-if-needed",
 def sc_validate_object : SubCommand<"validate-object",
                                     "Validate the object for CASID">;
 def sc_prune : SubCommand<"prune", "Prune local cas storage">;
+def sc_show_stats : SubCommand<"show-stats",
+                               "Show compile job cache statistics">;
+def sc_zero_stats : SubCommand<"zero-stats",
+                               "Zero compile job cache statistics">;
 
 defvar sc_all = [sc_dump, sc_cat_node_data, sc_diff_graphs, sc_traverse_graph,
                  sc_make_blob, sc_make_node, sc_ls_node_refs, sc_ls_tree,
                  sc_ls_tree_recursive, sc_ingest, sc_merge, sc_get_cas_id,
                  sc_import, sc_put_cache_key, sc_get_cache_result, sc_validate,
-                 sc_validate_if_needed, sc_validate_object, sc_prune];
+                 sc_validate_if_needed, sc_validate_object, sc_prune,
+                 sc_show_stats, sc_zero_stats];
 
 class F<string name, list<SubCommand> subcommands = []>
     : Flag<["--", "-"], name, subcommands>;
