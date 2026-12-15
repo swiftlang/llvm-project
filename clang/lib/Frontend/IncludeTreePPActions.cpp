@@ -218,8 +218,8 @@ public:
         SmallVector<StringRef> ModuleComponents;
         (*SubmoduleName)->split(ModuleComponents, '.');
         M = PP.getHeaderSearchInfo().lookupModule(
-            ModuleComponents[0], IncludeLoc,
-            /*AllowSearch=*/false, /*AllowExtraModuleMapSearch=*/false);
+            ModuleComponents[0], /*AllowSearch=*/false,
+            /*AllowExtraModuleMapSearch=*/false);
         if (!M)
           return reportErrorTwine(llvm::Twine("failed to find module '") +
                                   ModuleComponents[0] + "'");

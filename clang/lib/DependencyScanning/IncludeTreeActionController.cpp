@@ -294,8 +294,7 @@ private:
       // Match MODULE_DIRECTORY: allow full search and ignore failure to find
       // the module.
       HeaderSearch &HS = Reader.getPreprocessor().getHeaderSearchInfo();
-      (void)HS.lookupModule(MF->ModuleName, SourceLocation(),
-                            /*AllowSearch=*/true,
+      (void)HS.lookupModule(MF->ModuleName, /*AllowSearch=*/true,
                             /*AllowExtraModuleMapSearch=*/true);
     }
   }
