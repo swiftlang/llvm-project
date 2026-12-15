@@ -65,7 +65,7 @@ static llvm::Expected<std::string> TransformPackType(
     return llvm::createStringError(llvm::errc::not_supported,
                                    "no typeref typesystem");
 
-  auto mangled_name = type.GetMangledTypeName().GetStringRef();
+  std::string mangled_name = type.GetMangledTypeName();
   auto flavor = SwiftLanguageRuntime::GetManglingFlavor(mangled_name);
 
   using namespace swift::Demangle;
@@ -84,7 +84,7 @@ static llvm::Expected<std::string> TransformPackType(
   });
 
   bool error = false;
-  ConstString type_name =
+  std::string type_name =
       ts->RemangleAsType(dem, node, flavor).GetMangledTypeName();
   swift::Demangle::DemangleOptions options;
   options = swift::Demangle::DemangleOptions::SimplifiedUIDemangleOptions();
@@ -102,8 +102,8 @@ static llvm::Expected<std::string> TransformPackType(
     error = true;
     return "$error";
   };
-  std::string name = swift::Demangle::demangleSymbolAsString(
-      type_name.GetStringRef(), options);
+  std::string name =
+      swift::Demangle::demangleSymbolAsString(type_name, options);
   if (error)
     return llvm::createStringError(llvm::errc::not_supported,
                                    "unexpected generic parameter");

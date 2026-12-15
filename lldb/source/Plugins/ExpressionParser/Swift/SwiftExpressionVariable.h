@@ -46,7 +46,7 @@ public:
 
   SwiftExpressionVariable(const lldb::ValueObjectSP &valobj_sp);
 
-  SwiftExpressionVariable(ExecutionContextScope *exe_scope, ConstString name,
+  SwiftExpressionVariable(ExecutionContextScope *exe_scope, std::string name,
                           const TypeFromUser &user_type,
                           lldb::ByteOrder byte_order, uint32_t addr_byte_size);
 
@@ -57,13 +57,13 @@ public:
 
   static SwiftExpressionVariable *
   CreateVariableInList(ExpressionVariableList &list,
-                       ExecutionContextScope *exe_scope, ConstString name,
+                       ExecutionContextScope *exe_scope, std::string name,
                        const TypeFromUser &user_type,
                        lldb::ByteOrder byte_order, uint32_t addr_byte_size) {
     SwiftExpressionVariable *swift_var =
         new SwiftExpressionVariable(exe_scope, byte_order, addr_byte_size);
     lldb::ExpressionVariableSP var_sp(swift_var);
-    swift_var->SetName(name);
+    swift_var->SetName(std::move(name));
     swift_var->SetCompilerType(user_type);
     list.AddVariable(var_sp);
     return swift_var;

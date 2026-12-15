@@ -20,9 +20,9 @@
 #include "Plugins/Language/Swift/LogChannelSwift.h"
 #include "Plugins/LanguageRuntime/Swift/SwiftTask.h"
 #include "Plugins/ObjectFile/wasm/WasmAddress.h"
-#include "Plugins/Process/Utility/RegisterContext_x86.h"
 #include "Plugins/TypeSystem/Clang/TypeSystemClang.h"
 #include "Plugins/TypeSystem/Swift/SwiftDemangle.h"
+#include "Register/Arch/RegisterContext_x86.h"
 #include "Utility/ARM64_DWARF_Registers.h"
 #include "lldb/Breakpoint/StoppointCallbackContext.h"
 #include "lldb/Core/Debugger.h"
@@ -113,16 +113,16 @@ static ConstString GetStandardLibraryName(Process &process) {
   // This result needs to be stored in the constructor.
   PlatformSP platform_sp(process.GetTarget().GetPlatform());
   if (platform_sp)
-    return platform_sp->GetFullNameForDylib(
-        ConstString(SwiftLanguageRuntime::GetStandardLibraryBaseName()));
+    return ConstString(platform_sp->GetFullNameForDylib(
+        SwiftLanguageRuntime::GetStandardLibraryBaseName()));
   return {};
 }
 
 static ConstString GetConcurrencyLibraryName(Process &process) {
   PlatformSP platform_sp = process.GetTarget().GetPlatform();
   if (platform_sp)
-    return platform_sp->GetFullNameForDylib(
-        ConstString(SwiftLanguageRuntime::GetConcurrencyLibraryBaseName()));
+    return ConstString(platform_sp->GetFullNameForDylib(
+        SwiftLanguageRuntime::GetConcurrencyLibraryBaseName()));
   return {};
 }
 
@@ -1032,7 +1032,7 @@ bool SwiftLanguageRuntime::AddModuleToReflectionContext(
                "{0}: failed to get start address for \"{1}\".", __FUNCTION__,
                !module_sp->GetObjectName().empty()
                    ? module_sp->GetObjectName()
-                   : obj_file->GetFileSpec().GetFilename().GetStringRef());
+                   : obj_file->GetFileSpec().GetFilename());
     return false;
   }
   bool found = HasReflectionInfo(obj_file);
@@ -1040,7 +1040,7 @@ bool SwiftLanguageRuntime::AddModuleToReflectionContext(
                    found ? "Adding" : "No",
                    !module_sp->GetObjectName().empty()
                        ? module_sp->GetObjectName()
-                       : obj_file->GetFileSpec().GetFilename().GetStringRef());
+                       : obj_file->GetFileSpec().GetFilename());
   if (!found)
     return true;
 
@@ -1079,9 +1079,10 @@ bool SwiftLanguageRuntime::AddModuleToReflectionContext(
 std::string
 SwiftLanguageRuntime::GetObjectDescriptionExpr_Result(ValueObject &object) {
   Log *log(GetLog(LLDBLog::DataFormatters | LLDBLog::Expressions));
-  std::string expr_string
-      = llvm::formatv("Swift._DebuggerSupport.stringForPrintObject({0})",
-                      object.GetName().GetCString()).str();
+  std::string expr_string =
+      llvm::formatv("Swift._DebuggerSupport.stringForPrintObject({0})",
+                    object.GetName())
+          .str();
   if (log)
     log->Printf("[GetObjectDescriptionExpr_Result] expression: %s",
                 expr_string.c_str());
@@ -1164,10 +1165,11 @@ std::string SwiftLanguageRuntime::GetObjectDescriptionExpr_Copy(
     return {};
   }
 
-  std::string expr_string
-      = llvm::formatv("Swift._DebuggerSupport.stringForPrintObject(Swift."
-                      "UnsafePointer<{0}>(bitPattern: {1:x})!.pointee)",
-                      static_type.GetTypeName().GetCString(), copy_location).str();
+  std::string expr_string =
+      llvm::formatv("Swift._DebuggerSupport.stringForPrintObject(Swift."
+                    "UnsafePointer<{0}>(bitPattern: {1:x})!.pointee)",
+                    static_type.GetTypeName(), copy_location)
+          .str();
   if (log)
     log->Printf("[GetObjectDescriptionExpr_Copy] expression: %s",
                 expr_string.c_str());
@@ -1253,9 +1255,9 @@ llvm::Error SwiftLanguageRuntime::RunObjectDescriptionExpr(
   return DumpString(*result_or_err, strm);
 }
 
-static bool IsSwiftResultVariable(ConstString name) {
-  if (name) {
-    llvm::StringRef name_sr(name.GetStringRef());
+static bool IsSwiftResultVariable(llvm::StringRef name) {
+  if (!name.empty()) {
+    llvm::StringRef name_sr(name);
     if (name_sr.size() > 2 &&
         (name_sr.starts_with("$R") || name_sr.starts_with("$E")) &&
         ::isdigit(name_sr[2]))
@@ -1624,7 +1626,8 @@ ValueObjectSP SwiftLanguageRuntime::CalculateErrorValueObjectFromValue(
       ast_context->GetErrorType(swift::Mangle::ManglingFlavor::Default);
   value.SetCompilerType(swift_error_proto_type);
 
-  error_valobj_sp = ValueObjectConstResult::Create(&GetProcess(), value, name);
+  error_valobj_sp =
+      ValueObjectConstResult::Create(&GetProcess(), value, name.GetString());
 
   if (error_valobj_sp && error_valobj_sp->GetError().Success()) {
     error_valobj_sp = error_valobj_sp->GetQualifiedRepresentationIfAvailable(
@@ -1644,7 +1647,7 @@ ValueObjectSP SwiftLanguageRuntime::CalculateErrorValueObjectFromValue(
     auto *persistent_state =
         target.GetPersistentExpressionStateForLanguage(eLanguageTypeSwift);
 
-    ConstString persistent_variable_name(
+    std::string persistent_variable_name(
         persistent_state->GetNextPersistentVariableName(/*is_error*/ true));
 
     lldb::ValueObjectSP const_valobj_sp;
@@ -1711,7 +1714,7 @@ SwiftLanguageRuntime::CalculateErrorValue(StackFrameSP frame_sp,
     return error_valobj_sp;
 
   error_valobj_sp = ValueObjectConstResult::Create(
-      exe_scope, swift_error_proto_type, variable_name, buffer,
+      exe_scope, swift_error_proto_type, variable_name.GetString(), buffer,
       endian::InlHostByteOrder(), exe_ctx.GetAddressByteSize());
   if (error_valobj_sp->GetError().Fail())
     return error_valobj_sp;
@@ -1868,7 +1871,7 @@ bool SwiftLanguageRuntime::SwiftExceptionPrecondition::EvaluatePrecondition(
     // This shouldn't fail, since at worst it will return me the object I just
     // successfully got.
     std::string full_error_name(
-        error_valobj_sp->GetCompilerType().GetTypeName().AsCString(nullptr));
+        error_valobj_sp->GetCompilerType().GetTypeName());
     size_t last_dot_pos = full_error_name.rfind('.');
     std::string type_name_base;
     if (last_dot_pos == std::string::npos)
@@ -2013,8 +2016,7 @@ protected:
             return base_object_sp;
           base_object_sp = m_backend.GetSyntheticBase(
               0, base_type, true,
-              Mangled(base_type_name)
-                  .GetDemangledName());
+              Mangled(base_type_name).GetDemangledName().GetString());
           return base_object_sp;
         } else
           return nullptr;
@@ -2022,20 +2024,22 @@ protected:
       idx -= m_num_bases;
       if (idx < m_projection->field_projections.size()) {
         auto &projection(m_projection->field_projections.at(idx));
-        return m_backend.GetSyntheticChildAtOffset(
-            projection.byte_offset, projection.type, true, projection.name);
+        return m_backend.GetSyntheticChildAtOffset(projection.byte_offset,
+                                                   projection.type, true,
+                                                   projection.name.GetString());
       }
       return nullptr;
     }
 
-    llvm::Expected<size_t> GetIndexOfChildWithName(ConstString name) override {
+    llvm::Expected<size_t>
+    GetIndexOfChildWithName(llvm::StringRef name) override {
       for (size_t idx = 0; idx < m_projection->field_projections.size();
            idx++) {
-        if (m_projection->field_projections.at(idx).name == name)
+        if (m_projection->field_projections.at(idx).name.GetStringRef() == name)
           return idx;
       }
       return llvm::createStringError("Type has no child named '%s'",
-                                     name.AsCString(""));
+                                     name.str().c_str());
     }
 
     lldb::ChildCacheState Update() override {
@@ -2063,7 +2067,7 @@ public:
 
 lldb::SyntheticChildrenSP
 SwiftLanguageRuntime::GetBridgedSyntheticChildProvider(ValueObject &valobj) {
-  ConstString type_name = valobj.GetCompilerType().GetTypeName();
+  ConstString type_name(valobj.GetCompilerType().GetTypeName());
 
   if (!type_name.IsEmpty()) {
     auto iter = m_bridged_synthetics_map.find(type_name.AsCString(nullptr)),
@@ -2097,7 +2101,8 @@ SwiftLanguageRuntime::GetBridgedSyntheticChildProvider(ValueObject &valobj) {
       }
 
       if (any_projected) {
-        type_projection->type_name = swift_type.GetDisplayTypeName();
+        type_projection->type_name =
+            ConstString(swift_type.GetDisplayTypeName());
         SyntheticChildrenSP synth_sp =
             SyntheticChildrenSP(new ProjectionSyntheticChildren(
                 SyntheticChildren::Flags(), std::move(type_projection)));
@@ -3411,7 +3416,7 @@ private:
     CompilerType task_type = ts->GetUnsafeCurrentTaskType(
         GetManglingFlavorForFrame(m_exe_ctx.GetFramePtr()));
     auto task_sp = ValueObject::CreateValueObjectFromAddress(
-        task_name, task_addr, m_exe_ctx, task_type, false);
+        task_name.str(), task_addr, m_exe_ctx, task_type, false);
     if (auto synthetic_sp = task_sp->GetSyntheticValue())
       task_sp = synthetic_sp;
 

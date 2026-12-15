@@ -54,6 +54,7 @@
 #include "llvm-c/Analysis.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/RewriteBuffer.h"
+#include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/BinaryFormat/Dwarf.h"
 #include "llvm/IR/IRBuilder.h"
@@ -1094,7 +1095,7 @@ MaterializeVariable(SwiftASTManipulatorBase::VariableInfo &variable,
         log,
         "Added persistent variable %s with flags 0x%llx to "
         "struct at offset %llu",
-        variable_metadata->m_persistent_variable_sp->GetName().AsCString(""),
+        variable_metadata->m_persistent_variable_sp->GetName().str().c_str(),
         (unsigned long long)
             variable_metadata->m_persistent_variable_sp->m_flags,
         (unsigned long long)offset);
@@ -1189,18 +1190,16 @@ AddArchetypeTypeAliases(std::unique_ptr<SwiftASTManipulator> &code_manipulator,
   };
 
   // Collect the metadata pointers that should be typealiased.
-  llvm::SmallDenseMap<llvm::StringRef, MetadataPointerInfo>
-      visible_metadata_pointers;
+  llvm::StringMap<MetadataPointerInfo> visible_metadata_pointers;
   for (auto &variable : code_manipulator->GetVariableInfo()) {
     if (!variable.IsMetadataPointer())
       continue;
 
-    llvm::StringRef type_name;
+    std::string type_name;
     if (auto *variable_metadata =
             llvm::dyn_cast<SwiftASTManipulatorBase::VariableMetadataVariable>(
                 variable.GetMetadata())) {
-      type_name =
-          variable_metadata->m_variable_sp->GetType()->GetName().GetStringRef();
+      type_name = variable_metadata->m_variable_sp->GetType()->GetName();
     }
 
     if (type_name.empty())
@@ -1214,7 +1213,7 @@ AddArchetypeTypeAliases(std::unique_ptr<SwiftASTManipulator> &code_manipulator,
 
     auto it = visible_metadata_pointers.find(type_name);
     if (it != visible_metadata_pointers.end()) {
-      auto &info = it->getSecond();
+      auto &info = it->second;
       // The current metadata pointer shadows the one we registered, replace it.
       if (info.depth < depth) {
         info.depth = depth;
@@ -1228,8 +1227,8 @@ AddArchetypeTypeAliases(std::unique_ptr<SwiftASTManipulator> &code_manipulator,
 
   // Create a typealias from name -> type for each visible metadata pointer.
   for (auto &pair : visible_metadata_pointers) {
-    llvm::StringRef &type_name = pair.getFirst();
-    MetadataPointerInfo &info = pair.getSecond();
+    llvm::StringRef type_name = pair.first();
+    MetadataPointerInfo &info = pair.second;
 
     auto flavor = SwiftLanguageRuntime::GetManglingFlavor(type_name);
     auto dependent_type = typeref_typesystem->CreateGenericTypeParamType(
@@ -1979,8 +1978,8 @@ SwiftExpressionParser::Parse(DiagnosticManager &diagnostic_manager,
       lldb::ExpressionVariableSP persistent_variable =
           persistent_state->AddNewlyConstructedVariable(
               new SwiftExpressionVariable(
-                  m_sc.target_sp.get(),
-                  ConstString(variable_info.GetName().str()), imported_type,
+                  m_sc.target_sp.get(), variable_info.GetName().str().str(),
+                  imported_type,
                   m_sc.target_sp->GetArchitecture().GetByteOrder(),
                   m_sc.target_sp->GetArchitecture().GetAddressByteSize()));
       // Detect global resilient variables in a fixed value buffer.

@@ -290,7 +290,7 @@ bool lldb_private::formatters::swift::UUID_SummaryProvider(
   ValueObjectSP storage_sp = valobj_sp->GetChildAtIndex(0);
   if (!storage_sp)
     return false;
-  llvm::StringRef storage_name = storage_sp->GetName().GetStringRef();
+  llvm::StringRef storage_name = storage_sp->GetName();
   if (storage_name != "uuid" && storage_name != "_storage")
     return false;
 
@@ -729,7 +729,7 @@ public:
     m_##Name = m_synth_frontend_up->GetChildAtIndex(*index_or_err).get();      \
   }                                                                            \
   if (m_##Name)                                                                \
-    m_##Name->SetName(GetNameFor##Name());
+    m_##Name->SetName(GetNameFor##Name().GetString());
 #include "URLComponents.def"
 
     m_valid = CheckValid();
@@ -739,13 +739,13 @@ public:
 
   bool MightHaveChildren() override { return true; }
 
-  llvm::Expected<size_t> GetIndexOfChildWithName(ConstString name) override {
+  llvm::Expected<size_t>
+  GetIndexOfChildWithName(llvm::StringRef name) override {
 #define COMPONENT(Name, PrettyName, ID)                                        \
   if (name == GetNameFor##Name())                                              \
     return ID;
 #include "URLComponents.def"
-    return llvm::createStringError("Type has no child named '%s'",
-                                   name.AsCString(""));
+    return llvm::createStringErrorV("Type has no child named '{0}'", name);
   }
 
 private:

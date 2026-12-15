@@ -793,7 +793,7 @@ public:
   lldb::ValueObjectSP GetChildAtIndex(uint32_t idx) override;
   lldb::ChildCacheState Update() override;
   bool MightHaveChildren() override;
-  llvm::Expected<size_t> GetIndexOfChildWithName(ConstString name) override;
+  llvm::Expected<size_t> GetIndexOfChildWithName(llvm::StringRef name) override;
 
 private:
   ValueObjectSP m_projected;
@@ -1059,12 +1059,12 @@ public:
 
   bool MightHaveChildren() override { return true; }
 
-  llvm::Expected<size_t> GetIndexOfChildWithName(ConstString name) override {
+  llvm::Expected<size_t>
+  GetIndexOfChildWithName(llvm::StringRef name) override {
     ArrayRef children = TaskChildren;
     const auto *it = llvm::find(children, name);
     if (it == children.end())
-      return llvm::createStringError("Type has no child named '%s'",
-                                     name.AsCString(""));
+      return llvm::createStringErrorV("Type has no child named '{0}'", name);
     return std::distance(children.begin(), it);
   }
 
@@ -1137,15 +1137,15 @@ public:
     return {};
   }
 
-  llvm::Expected<size_t> GetIndexOfChildWithName(ConstString name) override {
+  llvm::Expected<size_t>
+  GetIndexOfChildWithName(llvm::StringRef name) override {
     if (!m_task_sp)
       return m_backend.GetIndexOfChildWithName(name);
 
     if (name == "task")
       return 0;
 
-    return llvm::createStringError("Type has no child named '%s'",
-                                   name.AsCString(""));
+    return llvm::createStringErrorV("Type has no child named '{0}'", name);
   }
 
   lldb::ChildCacheState Update() override {
@@ -1189,13 +1189,13 @@ public:
     return {};
   }
 
-  llvm::Expected<size_t> GetIndexOfChildWithName(ConstString name) override {
+  llvm::Expected<size_t>
+  GetIndexOfChildWithName(llvm::StringRef name) override {
     if (!m_value_sp)
       return m_backend.GetIndexOfChildWithName(name);
     if (name == "value")
       return 0;
-    return llvm::createStringError("Type has no child named '%s'",
-                                   name.AsCString(""));
+    return llvm::createStringErrorV("Type has no child named '{0}'", name);
   }
 
   lldb::ChildCacheState Update() override {
@@ -1294,15 +1294,15 @@ public:
     return {};
   }
 
-  llvm::Expected<size_t> GetIndexOfChildWithName(ConstString name) override {
+  llvm::Expected<size_t>
+  GetIndexOfChildWithName(llvm::StringRef name) override {
     if (!m_task_sp)
       return m_backend.GetIndexOfChildWithName(name);
 
     if (name == "task")
       return 0;
 
-    return llvm::createStringError("Type has no child named '%s'",
-                                   name.AsCString(""));
+    return llvm::createStringErrorV("Type has no child named '{0}'", name);
   }
 
   lldb::ChildCacheState Update() override {
@@ -1383,16 +1383,16 @@ public:
     return task_sp;
   }
 
-  llvm::Expected<size_t> GetIndexOfChildWithName(ConstString name) override {
+  llvm::Expected<size_t>
+  GetIndexOfChildWithName(llvm::StringRef name) override {
     if (!m_is_supported_target)
       return m_backend.GetIndexOfChildWithName(name);
 
-    StringRef buf = name.GetStringRef();
+    StringRef buf = name;
     size_t idx = UINT32_MAX;
     if (buf.consume_front("[") && !buf.consumeInteger(10, idx) && buf == "]")
       return idx;
-    return llvm::createStringError("Type has no child named '%s'",
-                                   name.AsCString(""));
+    return llvm::createStringErrorV("Type has no child named '{0}'", name);
   }
 
   lldb::ChildCacheState Update() override {
@@ -1611,11 +1611,11 @@ public:
     return m_unprioritised_jobs_sp;
   }
 
-  llvm::Expected<size_t> GetIndexOfChildWithName(ConstString name) override {
+  llvm::Expected<size_t>
+  GetIndexOfChildWithName(llvm::StringRef name) override {
     if (m_is_supported_target && name == "unprioritised_jobs")
       return 0;
-    return llvm::createStringError("Type has no child named '%s'",
-                                   name.AsCString(""));
+    return llvm::createStringErrorV("Type has no child named '{0}'", name);
   }
 
   lldb::ChildCacheState Update() override {
@@ -1776,8 +1776,7 @@ lldb_private::formatters::swift::EnumSyntheticFrontEnd::Update() {
 
   m_dynamic = m_backend.GetDynamicValueType();
   m_projected = *projected;
-  if (m_projected &&
-      m_projected->GetName().GetStringRef().starts_with("$indirect."))
+  if (m_projected && m_projected->GetName().starts_with("$indirect."))
     m_indirect = true;
   else
     m_indirect = false;
@@ -1802,14 +1801,13 @@ bool lldb_private::formatters::swift::EnumSyntheticFrontEnd::
 
 llvm::Expected<size_t>
 lldb_private::formatters::swift::EnumSyntheticFrontEnd::GetIndexOfChildWithName(
-    ConstString name) {
+    llvm::StringRef name) {
   // Hide the indirection.
   if (m_indirect && m_projected)
     return m_projected->GetIndexOfChildWithName(name);
   if (m_projected && name == m_projected->GetName())
     return 0;
-  return llvm::createStringError("Type has no child named '%s'",
-                                 name.AsCString(""));
+  return llvm::createStringErrorV("Type has no child named '{0}'", name);
 }
 
 SyntheticChildrenFrontEnd *
@@ -2354,8 +2352,8 @@ bool lldb_private::formatters::swift::SIMDVector_SummaryProvider(
   // laid out contiguosly in memory. SIMD3, though, has an element of
   // padding. Given this is the only type in the standard library with
   // padding, we special-case it.
-  ConstString full_type_name = simd_type.GetTypeName();
-  llvm::StringRef type_name = full_type_name.GetStringRef();
+  std::string full_type_name = simd_type.GetTypeName();
+  llvm::StringRef type_name = full_type_name;
   uint64_t num_elements = type_size / arg_size;
   auto generic_pos = type_name.find("<");
   if (generic_pos != llvm::StringRef::npos)
@@ -2390,9 +2388,9 @@ bool lldb_private::formatters::swift::LegacySIMD_SummaryProvider(
   Process &process = *process_sp.get();
 
   // Get the type name without the "simd.simd_" prefix.
-  ConstString full_type_name = valobj.GetTypeName();
+  std::string full_type_name = valobj.GetTypeName();
 
-  llvm::StringRef type_name = full_type_name.GetStringRef();
+  llvm::StringRef type_name = full_type_name;
   if (type_name.starts_with("simd."))
     type_name = type_name.drop_front(5);
   if (type_name.starts_with("simd_"))
@@ -2468,8 +2466,8 @@ bool lldb_private::formatters::swift::LegacySIMD_SummaryProvider(
 bool lldb_private::formatters::swift::GLKit_SummaryProvider(
     ValueObject &valobj, Stream &stream, const TypeSummaryOptions &options) {
   // Get the type name without the "GLKit." prefix.
-  ConstString full_type_name = valobj.GetTypeName();
-  llvm::StringRef type_name = full_type_name.GetStringRef();
+  std::string full_type_name = valobj.GetTypeName();
+  llvm::StringRef type_name = full_type_name;
   if (type_name.starts_with("GLKit."))
     type_name = type_name.drop_front(6);
 

@@ -41,11 +41,11 @@ ExpressionVariableSP SwiftPersistentExpressionState::CreatePersistentVariable(
 }
 
 ExpressionVariableSP SwiftPersistentExpressionState::CreatePersistentVariable(
-    ExecutionContextScope *exe_scope, ConstString name,
+    ExecutionContextScope *exe_scope, std::string name,
     const CompilerType &compiler_type, lldb::ByteOrder byte_order,
     uint32_t addr_byte_size) {
   return AddNewlyConstructedVariable(new SwiftExpressionVariable(
-      exe_scope, name, compiler_type, byte_order, addr_byte_size));
+      exe_scope, std::move(name), compiler_type, byte_order, addr_byte_size));
 }
 
 void SwiftPersistentExpressionState::RemovePersistentVariable(
@@ -55,7 +55,9 @@ void SwiftPersistentExpressionState::RemovePersistentVariable(
 
   RemoveVariable(variable);
 
-  const char *name = variable->GetName().AsCString(nullptr);
+  // The parsing below needs a null-terminated string.
+  std::string name_str = variable->GetName().str();
+  const char *name = name_str.c_str();
 
   if (*name != '$')
     return;
@@ -86,7 +88,7 @@ void SwiftPersistentExpressionState::RemovePersistentVariable(
 
 std::optional<CompilerType>
 SwiftPersistentExpressionState::GetCompilerTypeFromPersistentDecl(
-    ConstString type_name) {
+    llvm::StringRef type_name) {
   return std::nullopt;
 }
 
@@ -211,7 +213,7 @@ bool SwiftPersistentExpressionState::GetSwiftPersistentDecls(
                                                     matches);
 }
 
-ConstString
+std::string
 SwiftPersistentExpressionState::GetNextPersistentVariableName(bool is_error) {
   llvm::SmallString<64> name;
   {
@@ -220,5 +222,5 @@ SwiftPersistentExpressionState::GetNextPersistentVariableName(bool is_error) {
                                      : m_next_persistent_variable_id++;
     os << GetPersistentVariablePrefix(is_error) << variable_num;
   }
-  return ConstString(name);
+  return std::string(name);
 }

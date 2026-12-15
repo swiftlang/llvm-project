@@ -322,9 +322,9 @@ ValueObjectSP HashedCollectionConfig::StorageObjectAtAddress(
 
   lldb::DataBufferSP buffer(
     new lldb_private::DataBufferHeap(&address, sizeof(lldb::addr_t)));
-  return ValueObjectConstResult::Create(
-    exe_scope, rawStorage_type, ConstString("swift"),
-    buffer, exe_ctx.GetByteOrder(), exe_ctx.GetAddressByteSize());
+  return ValueObjectConstResult::Create(exe_scope, rawStorage_type, "swift",
+                                        buffer, exe_ctx.GetByteOrder(),
+                                        exe_ctx.GetAddressByteSize());
 }
 
 ValueObjectSP
@@ -376,7 +376,8 @@ HashedCollectionConfig::CreateNativeHandler(
 
   auto type = dynamic_storage_sp->GetCompilerType();
 
-  auto typeName = type.GetTypeName().GetStringRef();
+  std::string typeNameStr = type.GetTypeName();
+  llvm::StringRef typeName(typeNameStr);
   if (typeName == m_emptyStorage_demangled.GetStringRef()) {
     return CreateEmptyHandler();
   }
@@ -453,10 +454,10 @@ NativeHashedStorageHandler::NativeHashedStorageHandler(
   if (!m_process)
     return;
 
-  if (ConstString mangled = m_storage->GetCompilerType().GetMangledTypeName())
-    m_is_embedded_swift =
-        SwiftLanguageRuntime::GetManglingFlavor(mangled.GetStringRef()) ==
-        ::swift::Mangle::ManglingFlavor::Embedded;
+  if (std::string mangled = m_storage->GetCompilerType().GetMangledTypeName();
+      !mangled.empty())
+    m_is_embedded_swift = SwiftLanguageRuntime::GetManglingFlavor(mangled) ==
+                          ::swift::Mangle::ManglingFlavor::Embedded;
 
   auto key_stride = key_type.GetByteStride(m_process);
   if (key_stride) {
@@ -654,11 +655,11 @@ NativeHashedStorageHandler::GetElementAtIndex(size_t idx,
   StreamString name;
   name.Printf("[%zu]", idx);
   if (parent)
-    return parent->CreateChildValueObjectFromData(ConstString(name.GetData()), 
-        full_data, m_process, m_element_type);
+    return parent->CreateChildValueObjectFromData(name.GetData(), full_data,
+                                                  m_process, m_element_type);
   else
-    return ValueObjectConstResult::Create(
-        m_process, m_element_type, ConstString(name.GetData()), full_data);
+    return ValueObjectConstResult::Create(m_process, m_element_type,
+                                          name.GetData(), full_data);
 }
 
 //===----------------------------------------------------------------------===//
@@ -791,15 +792,12 @@ HashedSyntheticChildrenFrontEnd::MightHaveChildren() {
 }
 
 llvm::Expected<size_t>
-HashedSyntheticChildrenFrontEnd::GetIndexOfChildWithName(ConstString name) {
+HashedSyntheticChildrenFrontEnd::GetIndexOfChildWithName(llvm::StringRef name) {
   if (!m_buffer)
-    return llvm::createStringError("Type has no child named '%s'",
-                                   name.AsCString(""));
-  const char *item_name = name.GetCString();
-  auto optional_idx = ExtractIndexFromString(item_name);
+    return llvm::createStringErrorV("Type has no child named '{0}'", name);
+  auto optional_idx = ExtractIndexFromString(name);
   if (!optional_idx ||
       optional_idx.value() >= CalculateNumChildrenIgnoringErrors())
-    return llvm::createStringError("Type has no child named '%s'",
-                                   name.AsCString(""));
+    return llvm::createStringErrorV("Type has no child named '{0}'", name);
   return optional_idx.value();
 }

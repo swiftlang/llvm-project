@@ -51,7 +51,8 @@ public:
     }
   }
 
-  llvm::Expected<size_t> GetIndexOfChildWithName(ConstString name) override {
+  llvm::Expected<size_t>
+  GetIndexOfChildWithName(llvm::StringRef name) override {
     if (name == "lock")
       return 0;
     if (name == "value")
@@ -68,7 +69,7 @@ public:
     if (!header_sp)
       return ChildCacheState::eRefetch;
 
-    m_lock_sp = header_sp->Clone(ConstString("lock"));
+    m_lock_sp = header_sp->Clone("lock");
 
     auto lock_type = m_lock_sp->GetCompilerType();
     auto value_type = m_backend.GetCompilerType().GetTypeTemplateArgument(0);
@@ -103,8 +104,8 @@ public:
     auto lock_size = *lock_size_or_err;
     auto value_align = *maybe_value_bit_align / 8;
     uint32_t value_offset = llvm::alignTo(lock_size, value_align);
-    m_value_sp = header_sp->GetSyntheticChildAtOffset(
-        value_offset, value_type, true, ConstString("value"));
+    m_value_sp = header_sp->GetSyntheticChildAtOffset(value_offset, value_type,
+                                                      true, "value");
 
     return ChildCacheState::eReuse;
   }
@@ -148,7 +149,8 @@ public:
     return nullptr;
   }
 
-  llvm::Expected<size_t> GetIndexOfChildWithName(ConstString name) override {
+  llvm::Expected<size_t>
+  GetIndexOfChildWithName(llvm::StringRef name) override {
     if (name == "wrappedValue")
       return 0;
     return llvm::createStringError(
@@ -206,7 +208,7 @@ public:
     }
 
     if (value_sp) {
-      m_wrapped_value_sp = value_sp->Clone(ConstString("wrappedValue"));
+      m_wrapped_value_sp = value_sp->Clone("wrappedValue");
       return ChildCacheState::eReuse;
     }
 

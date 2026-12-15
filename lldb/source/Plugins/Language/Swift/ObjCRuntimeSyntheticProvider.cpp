@@ -110,7 +110,7 @@ ObjCRuntimeSyntheticProvider::FrontEnd::GetChildAtIndex(uint32_t idx) {
       child_sp = m_root_sp->GetSyntheticChildAtOffset(
           ivar_info.m_offset, ivar_info.m_type, can_create);
       if (child_sp)
-        child_sp->SetName(ivar_info.m_name);
+        child_sp->SetName(ivar_info.m_name.GetString());
     }
   }
   return child_sp;
@@ -118,12 +118,11 @@ ObjCRuntimeSyntheticProvider::FrontEnd::GetChildAtIndex(uint32_t idx) {
 
 llvm::Expected<size_t>
 ObjCRuntimeSyntheticProvider::FrontEnd::GetIndexOfChildWithName(
-    ConstString name) {
+    llvm::StringRef name) {
   for (size_t idx = 0; idx < CalculateNumChildrenIgnoringErrors(); idx++) {
     const auto &ivar_info(m_provider->GetIVarAtIndex(idx));
-    if (name == ivar_info.m_name)
+    if (name == ivar_info.m_name.GetStringRef())
       return idx + GetNumBases();
   }
-  return llvm::createStringError("Type has no child named '%s'",
-                                 name.AsCString(""));
+  return llvm::createStringErrorV("Type has no child named '{0}'", name);
 }

@@ -42,13 +42,13 @@ SwiftExpressionVariable::SwiftExpressionVariable(
 }
 
 SwiftExpressionVariable::SwiftExpressionVariable(
-    ExecutionContextScope *exe_scope, ConstString name,
+    ExecutionContextScope *exe_scope, std::string name,
     const TypeFromUser &type, lldb::ByteOrder byte_order,
     uint32_t addr_byte_size)
     : ExpressionVariable() {
   m_swift_flags = EVSNone;
   m_frozen_sp =
       ValueObjectConstResult::Create(exe_scope, byte_order, addr_byte_size);
-  SetName(name);
+  SetName(std::move(name));
   SetCompilerType(type);
 }

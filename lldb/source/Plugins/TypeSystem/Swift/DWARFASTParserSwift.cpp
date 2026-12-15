@@ -272,7 +272,8 @@ lldb::TypeSP DWARFASTParserSwift::ParseTypeFromDWARF(const SymbolContext &sc,
           CompilerType type = desugared_type->GetForwardCompilerType();
           if (auto ts =
                   type.GetTypeSystem().dyn_cast_or_null<TypeSystemSwift>())
-            preferred_name = ts->GetMangledTypeName(type.GetOpaqueQualType());
+            preferred_name =
+                ConstString(ts->GetMangledTypeName(type.GetOpaqueQualType()));
         }
     }
   }
@@ -337,7 +338,8 @@ lldb::TypeSP DWARFASTParserSwift::ParseTypeFromDWARF(const SymbolContext &sc,
   if (compiler_type) {
     type_sp = die.GetDWARF()->MakeType(
         die.GetID(),
-        preferred_name ? preferred_name : compiler_type.GetTypeName(),
+        preferred_name ? preferred_name.GetString()
+                       : compiler_type.GetTypeName(),
         // We don't have an exe_scope here by design, so we need to
         // read the size from DWARF.
         dwarf_byte_size, nullptr, LLDB_INVALID_UID, Type::eEncodingIsUID, &decl,

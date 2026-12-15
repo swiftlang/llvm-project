@@ -255,7 +255,7 @@ SwiftASTContext::GetSwiftType(CompilerType compiler_type) {
   if (compiler_type.GetTypeSystem().GetSharedPointer().get() == this)
     return reinterpret_cast<swift::TypeBase *>(
         compiler_type.GetOpaqueQualType());
-  return ReconstructType(compiler_type.GetMangledTypeName());
+  return ReconstructType(ConstString(compiler_type.GetMangledTypeName()));
 }
 
 swift::Type SwiftASTContext::GetSwiftType(opaque_compiler_type_t opaque_type) {
@@ -284,10 +284,9 @@ SwiftASTContext::GetCanonicalSwiftType(opaque_compiler_type_t opaque_type) {
   return GetCanonicalSwiftType(CompilerType(weak_from_this(), opaque_type));
 }
 
-ConstString SwiftASTContext::GetMangledTypeName(opaque_compiler_type_t type) {
-  VALID_OR_RETURN_CHECK_TYPE(type, ConstString("<invalid Swift context>"),
-                             ConstString("<invalid type>"));
-  return GetMangledTypeName(GetSwiftType(type).getPointer());
+std::string SwiftASTContext::GetMangledTypeName(opaque_compiler_type_t type) {
+  VALID_OR_RETURN_CHECK_TYPE(type, "<invalid Swift context>", "<invalid type>");
+  return GetMangledTypeName(GetSwiftType(type).getPointer()).GetString();
 }
 
 typedef lldb_private::ThreadSafeDenseMap<swift::ASTContext *, SwiftASTContext *>
@@ -657,8 +656,7 @@ public:
 
       LOG_PRINTF(GetLog(LLDBLog::Types),
                  "case_name = %s, type = %s, is_indirect = %s",
-                 case_name.AsCString(""),
-                 case_type.GetTypeName().AsCString(""),
+                 case_name.AsCString(""), case_type.GetTypeName().c_str(),
                  is_indirect ? "yes" : "no");
 
       std::unique_ptr<ElementInfo> elem_info(
@@ -4782,8 +4780,7 @@ bool SwiftASTContext::LoadLibraryUsingPaths(
   std::string library_fullname;
 
   if (platform_sp) {
-    library_fullname =
-        platform_sp->GetFullNameForDylib(ConstString(library_name)).AsCString(nullptr);
+    library_fullname = platform_sp->GetFullNameForDylib(library_name);
   } else // This is the old way, and we shouldn't use it except on Mac OS
   {
 #ifdef __APPLE__
@@ -5235,9 +5232,9 @@ SwiftASTContext::ReconstructType(ConstString mangled_typename) {
     if (!super_type)
       break;
     auto super_mangled_typename = super_type.GetMangledTypeName();
-    found_type = swift::Demangle::getTypeForMangling(
-                     **ast_ctx, super_mangled_typename.GetStringRef())
-                     .getPointer();
+    found_type =
+        swift::Demangle::getTypeForMangling(**ast_ctx, super_mangled_typename)
+            .getPointer();
     assert(!found_type || &found_type->getASTContext() == *ast_ctx);
   }
 
@@ -5253,7 +5250,7 @@ SwiftASTContext::ReconstructType(ConstString mangled_typename) {
       CacheDemangledType(mangled_typename, ast_type);
     CompilerType result_type = {weak_from_this(), ast_type};
     LOG_PRINTF(GetLog(LLDBLog::Types), "(\"%s\") -- found %s", mangled_cstr,
-               result_type.GetTypeName().GetCString());
+               result_type.GetTypeName().c_str());
     return ast_type;
   }
 
@@ -6473,7 +6470,8 @@ bool SwiftASTContext::GetProtocolTypeInfo(const CompilerType &type,
 CompilerType
 SwiftASTContext::GetTypeRefType(lldb::opaque_compiler_type_t type) {
   if (auto ts = GetTypeSystemSwiftTypeRef())
-    return ts->GetTypeFromMangledTypename(GetMangledTypeName(type));
+    return ts->GetTypeFromMangledTypename(
+        ConstString(GetMangledTypeName(type)));
   return {};
 }
 
@@ -6481,10 +6479,9 @@ SwiftASTContext::GetTypeRefType(lldb::opaque_compiler_type_t type) {
 // Type Completion
 //----------------------------------------------------------------------
 
-ConstString SwiftASTContext::GetTypeName(opaque_compiler_type_t type,
+std::string SwiftASTContext::GetTypeName(opaque_compiler_type_t type,
                                          bool BaseOnly) {
-  VALID_OR_RETURN_CHECK_TYPE(type, ConstString("<invalid Swift context>"),
-                             ConstString("<invalid type>"));
+  VALID_OR_RETURN_CHECK_TYPE(type, "<invalid Swift context>", "<invalid type>");
   std::string type_name;
   swift::Type swift_type(GetSwiftType(type));
 
@@ -6501,7 +6498,7 @@ ConstString SwiftASTContext::GetTypeName(opaque_compiler_type_t type,
   print_options.FullyQualifiedTypes = true;
   print_options.SynthesizeSugarOnTypes = false;
   type_name = normalized_type.getString(print_options);
-  return ConstString(type_name);
+  return type_name;
 }
 
 /// Build a dictionary of Archetype names that appear in \p type.
@@ -6533,11 +6530,10 @@ GetArchetypeNames(swift::Type swift_type, swift::ASTContext &ast_ctx,
   return dict;
 }
 
-ConstString SwiftASTContext::GetDisplayTypeName(opaque_compiler_type_t type,
+std::string SwiftASTContext::GetDisplayTypeName(opaque_compiler_type_t type,
                                                 const SymbolContext *sc) {
-  VALID_OR_RETURN_CHECK_TYPE(type, ConstString("<invalid Swift context>"),
-                             ConstString("<invalid type>"));
-  std::string type_name(GetTypeName(type, false).AsCString(""));
+  VALID_OR_RETURN_CHECK_TYPE(type, "<invalid Swift context>", "<invalid type>");
+  std::string type_name(GetTypeName(type, false));
   if (type) {
     swift::Type swift_type(GetSwiftType(type));
     swift::PrintOptions print_options;
@@ -6550,7 +6546,7 @@ ConstString SwiftASTContext::GetDisplayTypeName(opaque_compiler_type_t type,
     print_options.AlternativeTypeNames = &dict;
     type_name = swift_type.getString(print_options);
   }
-  return ConstString(type_name);
+  return type_name;
 }
 
 uint32_t
@@ -7135,7 +7131,7 @@ SwiftASTContext::GetBitSize(opaque_compiler_type_t type,
     swift::CanType swift_bound_type(GetCanonicalSwiftType(bound_type));
     if (!swift_bound_type || swift_bound_type->hasTypeParameter())
       return llvm::createStringError("Cannot canonicalize: %s",
-                                     bound_type.GetTypeName().AsCString(""));
+                                     bound_type.GetTypeName().c_str());
 
     // Note that the bound type may be in a different AST context.
     auto size_or_err = bound_type.GetBitSize(exe_scope);
@@ -7191,7 +7187,7 @@ SwiftASTContext::GetByteStride(opaque_compiler_type_t type,
     swift::CanType swift_bound_type(GetCanonicalSwiftType(bound_type));
     if (swift_bound_type && swift_bound_type->hasTypeParameter()) {
       LOG_PRINTF(GetLog(LLDBLog::Types), "Can't bind type: %s",
-                 bound_type.GetTypeName().AsCString(""));
+                 bound_type.GetTypeName().c_str());
       return {};
     }
 
@@ -7233,7 +7229,7 @@ SwiftASTContext::GetTypeBitAlign(opaque_compiler_type_t type,
     swift::CanType swift_bound_type(GetCanonicalSwiftType(bound_type));
     if (swift_bound_type && swift_bound_type->hasTypeParameter()) {
       LOG_PRINTF(GetLog(LLDBLog::Types), "Can't bind type: %s",
-                 bound_type.GetTypeName().AsCString(""));
+                 bound_type.GetTypeName().c_str());
       return {};
 
     }
@@ -7665,9 +7661,9 @@ static std::string GetTupleElementName(const swift::TupleType *tuple_type,
 /// Retrieve the printable name of a type referenced as a superclass.
 std::string
 SwiftASTContext::GetSuperclassName(const CompilerType &superclass_type) {
-  return GetUnboundType(superclass_type.GetOpaqueQualType())
-      .GetTypeName()
-      .AsCString("<no type name>");
+  std::string name =
+      GetUnboundType(superclass_type.GetOpaqueQualType()).GetTypeName();
+  return name.empty() ? "<no type name>" : name;
 }
 
 /// Retrieve the type and name of a child of an existential type.
@@ -8040,7 +8036,7 @@ static std::optional<uint64_t> GetInstanceVariableOffset_Metadata(
     StringRef ivar_name, const CompilerType &ivar_type) {
   llvm::SmallString<1> m_description;
   LOG_PRINTF(GetLog(LLDBLog::Types), "ivar_name = %s, type = %s",
-             ivar_name.str().c_str(), type.GetTypeName().AsCString(""));
+             ivar_name.str().c_str(), type.GetTypeName().c_str());
 
   Process *process = exe_ctx->GetProcessPtr();
   if (!process) {
@@ -8394,8 +8390,8 @@ llvm::Expected<ChildTypeInfo> SwiftASTContext::GetChildAtIndex(
                   .value_or(0)) {
       CompilerType pointee_clang_type(GetNonReferenceType(type));
       Flags pointee_clang_type_flags(pointee_clang_type.GetTypeInfo());
-      const char *parent_name = valobj ? valobj->GetName().GetCString() : NULL;
-      if (parent_name) {
+      llvm::StringRef parent_name = valobj ? valobj->GetName() : "";
+      if (!parent_name.empty()) {
         child.name.assign(1, '&');
         child.name += parent_name;
       }
@@ -9151,7 +9147,8 @@ CompilerType SwiftASTContext::ConvertClangTypeToSwiftType(
   if (!typeref_type)
     return {};
 
-  auto ast_type = ReconstructType(typeref_type.GetMangledTypeName());
+  auto ast_type =
+      ReconstructType(ConstString(typeref_type.GetMangledTypeName()));
   if (!ast_type) {
     LLDB_LOG_ERROR(GetLog(LLDBLog::Types), ast_type.takeError(),
                    "[SwiftASTContext::ConvertClangTypeToSwiftType] Could not "

@@ -74,10 +74,10 @@ SwiftArrayNativeBufferHandler::SwiftArrayNativeBufferHandler(
     ValueObject &valobj, lldb::addr_t native_ptr, CompilerType elem_type)
     : m_elem_type(elem_type), m_exe_ctx_ref(valobj.GetExecutionContextRef()), 
     m_valobj_sp(valobj.GetSP()) {
-  if (ConstString mangled = valobj.GetCompilerType().GetMangledTypeName())
-    m_is_embedded_swift =
-        SwiftLanguageRuntime::GetManglingFlavor(mangled.GetStringRef()) ==
-        ::swift::Mangle::ManglingFlavor::Embedded;
+  if (std::string mangled = valobj.GetCompilerType().GetMangledTypeName();
+      !mangled.empty())
+    m_is_embedded_swift = SwiftLanguageRuntime::GetManglingFlavor(mangled) ==
+                          ::swift::Mangle::ManglingFlavor::Embedded;
 
   if (native_ptr == LLDB_INVALID_ADDRESS)
     return;
@@ -356,8 +356,8 @@ SwiftArrayBufferHandler::CreateBufferHandler(ValueObject &static_valobj) {
   lldb::ValueObjectSP valobj_sp =
       static_valobj.GetDynamicValue(lldb::eDynamicCanRunTarget);
   ValueObject &valobj = valobj_sp ? *valobj_sp : static_valobj;
-  llvm::StringRef valobj_typename(
-      valobj.GetCompilerType().GetTypeName().AsCString(""));
+  std::string valobj_typename_str = valobj.GetCompilerType().GetTypeName();
+  llvm::StringRef valobj_typename(valobj_typename_str);
 
   if (!valobj.GetTargetSP())
     return nullptr;
@@ -641,16 +641,13 @@ bool lldb_private::formatters::swift::ArraySyntheticFrontEnd::
 }
 
 llvm::Expected<size_t> lldb_private::formatters::swift::ArraySyntheticFrontEnd::
-    GetIndexOfChildWithName(ConstString name) {
+    GetIndexOfChildWithName(llvm::StringRef name) {
   if (!m_array_buffer)
-    return llvm::createStringError("Type has no child named '%s'",
-                                   name.AsCString(""));
-  const char *item_name = name.GetCString();
-  auto optional_idx = ExtractIndexFromString(item_name);
+    return llvm::createStringErrorV("Type has no child named '{0}'", name);
+  auto optional_idx = ExtractIndexFromString(name);
   if (!optional_idx ||
       optional_idx.value() >= CalculateNumChildrenIgnoringErrors())
-    return llvm::createStringError("Type has no child named '%s'",
-                                   name.AsCString(""));
+    return llvm::createStringErrorV("Type has no child named '{0}'", name);
   return optional_idx.value();
 }
 

@@ -437,7 +437,8 @@ public:
               << '#' << m_num_anonymous_clang_types++;
           swift_type =
               typesystem.CreateClangStructType(unique_swift_name, m_flavor);
-          auto *key = swift_type.GetMangledTypeName().AsCString(nullptr);
+          auto *key =
+              ConstString(swift_type.GetMangledTypeName()).AsCString(nullptr);
           m_runtime.RegisterAnonymousClangType(key, field_type);
         } else {
           swift_type =
@@ -774,8 +775,8 @@ ValueObjectSP GetAsClangValueObject(ValueObject &valobj,
   // other imported value is laid out like the Clang object.
   if (TypeSystemSwift::IsForeignReferenceType(swift_type))
     return valobj.CreateChildValueObjectFromAddress(
-        valobj.GetName().GetStringRef(), valobj.GetPointerValue().address,
-        exe_ctx, clang_type);
+        valobj.GetName().str(), valobj.GetPointerValue().address, exe_ctx,
+        clang_type);
   return valobj.Cast(clang_type);
 }
 
@@ -787,8 +788,8 @@ SwiftLanguageRuntime::GetOriginalClangType(CompilerType type,
   // Anonymous Clang types are registered under made-up names that look
   // imported, so IsImportedType() would search the debug info for them in
   // vain.
-  CompilerType clang_type =
-      LookupAnonymousClangType(type.GetMangledTypeName().AsCString(nullptr));
+  CompilerType clang_type = LookupAnonymousClangType(
+      ConstString(type.GetMangledTypeName()).AsCString(nullptr));
   if (clang_type)
     return GetTypedefedTypeRecursive(clang_type);
   if (!ts.IsImportedType(type.GetOpaqueQualType(), &clang_type))
@@ -826,8 +827,7 @@ class SwiftRuntimeTypeVisitor {
 
   void SetFlavor() {
     auto mangled_name = m_type.GetMangledTypeName();
-    m_flavor =
-        SwiftLanguageRuntime::GetManglingFlavor(mangled_name.GetStringRef());
+    m_flavor = SwiftLanguageRuntime::GetManglingFlavor(mangled_name);
   }
 
 public:
@@ -1324,7 +1324,7 @@ SwiftRuntimeTypeVisitor::VisitImpl(std::optional<unsigned> visit_only,
     bool found_start = false;
     using namespace swift::Demangle;
     Demangler dem;
-    auto mangled = m_type.GetMangledTypeName().GetStringRef();
+    std::string mangled = m_type.GetMangledTypeName();
     NodePointer type_node = dem.demangleSymbol(mangled);
     llvm::StringRef type_name = TypeSystemSwiftTypeRef::GetBaseName(
         ts.CanonicalizeSugar(dem, type_node));
@@ -1485,7 +1485,7 @@ SwiftRuntimeTypeVisitor::VisitImpl(std::optional<unsigned> visit_only,
         return success;
       }
       return llvm::createStringError("class instance is not a record: " +
-                                     m_type.GetMangledTypeName().GetString());
+                                     m_type.GetMangledTypeName());
     }
 
     CompilerType instance_type = m_valobj->GetCompilerType();
@@ -1591,7 +1591,7 @@ SwiftRuntimeTypeVisitor::VisitImpl(std::optional<unsigned> visit_only,
 
           CompilerType super_type = GetTypeFromTypeRef(ts, type_ref, m_flavor);
           auto get_name = [&]() -> std::string {
-            auto child_name = super_type.GetTypeName().GetStringRef().str();
+            auto child_name = super_type.GetTypeName();
             // FIXME: This should be fixed in GetDisplayTypeName instead!
             if (child_name == "__C.NSObject")
               child_name = "ObjectiveC.NSObject";
@@ -1643,32 +1643,32 @@ SwiftRuntimeTypeVisitor::VisitImpl(std::optional<unsigned> visit_only,
   // Fixed array.
   if (auto *ati = llvm::dyn_cast<swift::reflection::ArrayTypeInfo>(ti)) {
     LLDB_LOG(GetLog(LLDBLog::Types), "{0}: ArrayTypeInfo()",
-             m_type.GetMangledTypeName().GetCString());
+             m_type.GetMangledTypeName());
     auto *el_ti = ati->getElementTypeInfo();
     if (!el_ti)
       return llvm::createStringError("array without element type info: " +
-                                     m_type.GetMangledTypeName().GetString());
+                                     m_type.GetMangledTypeName());
     // We could also get the value out of the mangled type name, but
     // this is cheaper.
     unsigned stride = el_ti->getStride();
     if (!stride)
       return llvm::createStringError("Array without element stride: " +
-                                     m_type.GetMangledTypeName().GetString());
+                                     m_type.GetMangledTypeName());
     unsigned count = ati->getSize() / stride;
     if (count_only)
       return count;
 
+    std::string mangled = m_type.GetMangledTypeName();
     swift::Demangle::Demangler dem;
-    swift::Demangle::NodePointer global =
-        dem.demangleSymbol(m_type.GetMangledTypeName().GetStringRef());
+    swift::Demangle::NodePointer global = dem.demangleSymbol(mangled);
     using Kind = Node::Kind;
     auto *dem_array_type = swift_demangle::ChildAtPath(
         global, {Kind::TypeMangling, Kind::Type, Kind::BuiltinFixedArray});
     if (!dem_array_type || dem_array_type->getNumChildren() != 2)
       return llvm::createStringError("Expected fixed array, but found: " +
-                                     m_type.GetMangledTypeName().GetString());
-    auto flavor = SwiftLanguageRuntime::GetManglingFlavor(
-        m_type.GetMangledTypeName().GetStringRef());
+                                     m_type.GetMangledTypeName());
+    auto flavor =
+        SwiftLanguageRuntime::GetManglingFlavor(m_type.GetMangledTypeName());
     CompilerType type =
         ts.RemangleAsType(dem, dem_array_type->getChild(1), flavor);
 
@@ -1709,21 +1709,20 @@ SwiftRuntimeTypeVisitor::VisitImpl(std::optional<unsigned> visit_only,
     
     CompilerType rep_type;
     const char *child_name;
-    
 
-    auto flavor = SwiftLanguageRuntime::GetManglingFlavor(
-        m_type.GetMangledTypeName().GetStringRef());
+    auto flavor =
+        SwiftLanguageRuntime::GetManglingFlavor(m_type.GetMangledTypeName());
 
     if (bti->usesValueRepresentation()) {
+      std::string mangled = m_type.GetMangledTypeName();
       swift::Demangle::Demangler dem;
-      swift::Demangle::NodePointer global =
-          dem.demangleSymbol(m_type.GetMangledTypeName().GetStringRef());
+      swift::Demangle::NodePointer global = dem.demangleSymbol(mangled);
       using Kind = Node::Kind;
       auto *dem_target_type = swift_demangle::ChildAtPath(
           global, {Kind::TypeMangling, Kind::Type, Kind::BuiltinBorrow});
       if (!dem_target_type || dem_target_type->getNumChildren() != 1)
         return llvm::createStringError("Expected borrow, but found: " +
-                                       m_type.GetMangledTypeName().GetString());
+                                       m_type.GetMangledTypeName());
       rep_type =
           ts.RemangleAsType(dem, dem_target_type->getChild(0), flavor);
       child_name = "targetValue";
@@ -1779,8 +1778,7 @@ SwiftRuntimeTypeVisitor::VisitImpl(std::optional<unsigned> visit_only,
                "without DWARF debug info",
                m_type.GetMangledTypeName());
       return llvm::createStringError("missing debug info for Clang type \"" +
-                                     m_type.GetDisplayTypeName().GetString() +
-                                     "\"");
+                                     m_type.GetDisplayTypeName() + "\"");
     }
     if (count_only)
       return 0;
@@ -2000,7 +1998,7 @@ SwiftLanguageRuntime::ProjectEnum(ValueObject &valobj) {
     return llvm::createStringError("enum with unexpected offset");
   }
   ValueObjectSP projected_sp = valobj.GetSyntheticChildAtOffset(
-      0, projected_type, /*can_create=*/true, ConstString(field_info.Name));
+      0, projected_type, /*can_create=*/true, field_info.Name);
   // Children inherit this flag, and it makes GetExpressionPath() emit a raw
   // address instead of a path.
   if (projected_sp)
@@ -2114,7 +2112,7 @@ CompilerType SwiftLanguageRuntime::GetBaseClass(CompilerType class_ty) {
   auto flavor =
       SwiftLanguageRuntime::GetManglingFlavor(class_ty.GetMangledTypeName());
   auto type_ref_or_err =
-      reflection_ctx->GetTypeRef(class_ty.GetMangledTypeName().GetStringRef());
+      reflection_ctx->GetTypeRef(class_ty.GetMangledTypeName());
   if (!type_ref_or_err) {
     LLDB_LOG_ERROR(GetLog(LLDBLog::Expressions | LLDBLog::Types),
                    type_ref_or_err.takeError(), "{0}");
@@ -2188,7 +2186,8 @@ CreatePackType(swift::Demangle::Demangler &dem, TypeSystemSwiftTypeRef &ts,
   for (const auto &element : elements) {
     auto *type = dem.createNode(Node::Kind::Type);
     auto *element_type = swift_demangle::GetDemangledType(
-        dem, element.element_type.GetMangledTypeName().GetStringRef());
+        dem,
+        ConstString(element.element_type.GetMangledTypeName()).GetStringRef());
     if (!element_type)
       return {};
     type->addChild(element_type, dem);
@@ -2433,8 +2432,8 @@ SwiftLanguageRuntime::BindGenericPackType(StackFrame &frame,
       // TODO: Remove unnecessary mangling roundtrip.
       // Wrap the type inside a SILPackType to mark it for GetChildAtIndex.
       CompilerType sil_pack_type = ts->CreateSILPackType(tuple, rewrite_indirect);
-      swift::Demangle::NodePointer global =
-          dem.demangleSymbol(sil_pack_type.GetMangledTypeName().GetStringRef());
+      swift::Demangle::NodePointer global = dem.demangleSymbol(
+          ConstString(sil_pack_type.GetMangledTypeName()).GetStringRef());
       using Kind = Node::Kind;
       auto *dem_sil_pack_type =
           swift_demangle::ChildAtPath(global, {Kind::TypeMangling, Kind::Type});
@@ -2445,7 +2444,7 @@ SwiftLanguageRuntime::BindGenericPackType(StackFrame &frame,
 
   swift::Demangle::Context dem_ctx;
   auto node = dem_ctx.demangleSymbolAsNode(
-      pack_type.GetMangledTypeName().GetStringRef());
+      ConstString(pack_type.GetMangledTypeName()).GetStringRef());
 
   bool indirect = false;
   auto flavor =
@@ -2468,7 +2467,7 @@ SwiftLanguageRuntime::BindGenericPackType(StackFrame &frame,
           return node;
         node = node->getChild(0);
         CompilerType pack_type = ts->RemangleAsType(dem, node, flavor);
-        ConstString mangled_pack_type = pack_type.GetMangledTypeName();
+        ConstString mangled_pack_type(pack_type.GetMangledTypeName());
         LLDB_LOG(GetLog(LLDBLog::Types), "decoded pack_expansion type: {0}",
                  mangled_pack_type);
         return expand_pack_type(mangled_pack_type,
@@ -2616,8 +2615,7 @@ SwiftLanguageRuntime::GetTypeRefFromMetadataAddress(
       GetTypeFromMetadataAddressEmbedded(metadata_addr, ts);
   if (!type_or_err)
     return type_or_err.takeError();
-  return reflection_ctx->GetTypeRef(
-      type_or_err->GetMangledTypeName().GetStringRef());
+  return reflection_ctx->GetTypeRef(type_or_err->GetMangledTypeName());
 }
 
 llvm::Expected<lldb::addr_t>
@@ -2715,7 +2713,7 @@ llvm::Expected<std::pair<CompilerType, uint64_t>> SwiftLanguageRuntime::
   if (!Flags(dynamic_type.GetTypeInfo()).AllSet(eTypeIsClass))
     return llvm::createStringError(
         "class-constrained existential resolved to non-class type " +
-        dynamic_type.GetMangledTypeName().GetStringRef());
+        dynamic_type.GetMangledTypeName());
 
   return std::make_pair(
       dynamic_type, maybe_addr_or_symbol->getResolvedAddress().getRawAddress());
@@ -2970,9 +2968,9 @@ bool SwiftLanguageRuntime::GetDynamicTypeAndAddress_Class(
       if (dynamic_type && is_anonymous_expr_context(node)) {
         swift::Demangle::Demangler static_dem;
         swift::Demangle::NodePointer static_node = static_dem.demangleSymbol(
-            class_type.GetMangledTypeName().GetStringRef());
-        CompilerType static_type =
-            ts->GetTypeFromMangledTypename(class_type.GetMangledTypeName());
+            ConstString(class_type.GetMangledTypeName()).GetStringRef());
+        CompilerType static_type = ts->GetTypeFromMangledTypename(
+            ConstString(class_type.GetMangledTypeName()));
         if (!is_anonymous_expr_context(static_node) &&
             ts->IsExpressionEvaluatorDefined(static_type.GetOpaqueQualType()))
           dynamic_type = class_type;
@@ -3005,7 +3003,7 @@ bool SwiftLanguageRuntime::GetDynamicTypeAndAddress_Class(
 #ifndef NDEBUG
   if (ModuleList::GetGlobalModuleListProperties()
           .GetSwiftValidateTypeSystem()) {
-    ConstString a = class_type_or_name.GetCompilerType().GetMangledTypeName();
+    ConstString a(class_type_or_name.GetCompilerType().GetMangledTypeName());
     ConstString b = SwiftLanguageRuntime::GetDynamicTypeName_ClassRemoteAST(
         in_value, instance_ptr);
     if (b && a != b)
@@ -3194,8 +3192,8 @@ bool SwiftLanguageRuntime::GetDynamicTypeAndAddress_Existential(
     if (reference_pair) {
       CompilerType ref_type = std::get<CompilerType>(*reference_pair);
       Address ref_address = std::get<Address>(*reference_pair);
-      ConstString a = class_type_or_name.GetCompilerType().GetMangledTypeName();
-      ConstString b = ref_type.GetMangledTypeName();
+      ConstString a(class_type_or_name.GetCompilerType().GetMangledTypeName());
+      ConstString b(ref_type.GetMangledTypeName());
       if (a != b)
         llvm::dbgs() << "RemoteAST and runtime diverge " << a << " != " << b
                      << "\n";
@@ -3251,7 +3249,7 @@ bool SwiftLanguageRuntime::GetDynamicTypeAndAddress_ExistentialMetatype(
       return false;
     }
     node = swift_demangle::GetDemangledTypeMangling(
-        dem, type_or_err->GetMangledTypeName().GetStringRef());
+        dem, ConstString(type_or_err->GetMangledTypeName()).GetStringRef());
   }
 
   // Wrap the resolved type in a metatype again for the data formatter to
@@ -3324,7 +3322,7 @@ SwiftLanguageRuntime::GetTypeMetadataForTypeNameAndFrame(StringRef mdvar_name,
   if (!scratch_type)
     return {};
   metadata_ptr_var_sp = ValueObjectCast::Create(
-      *metadata_ptr_var_sp, ConstString(mdvar_name), *scratch_type);
+      *metadata_ptr_var_sp, mdvar_name.str(), *scratch_type);
   if (!metadata_ptr_var_sp)
     return {};
 
@@ -3380,15 +3378,15 @@ CompilerType SwiftLanguageRuntime::BindGenericTypeParameters(
   }
 
   Demangler dem;
-  NodePointer unbound_node =
-      dem.demangleSymbol(unbound_type.GetMangledTypeName().GetStringRef());
+  NodePointer unbound_node = dem.demangleSymbol(
+      ConstString(unbound_type.GetMangledTypeName()).GetStringRef());
 
   auto tr_ts = ts->GetTypeSystemSwiftTypeRef();
   if (!tr_ts)
     return unbound_type;
 
   auto flavor = SwiftLanguageRuntime::GetManglingFlavor(
-      unbound_type.GetMangledTypeName().GetStringRef());
+      unbound_type.GetMangledTypeName());
   auto type_ref_or_err = reflection_ctx->GetTypeRef(dem, unbound_node, flavor);
   if (!type_ref_or_err) {
     LLDB_LOG_ERROR(GetLog(LLDBLog::Expressions | LLDBLog::Types),
@@ -3416,7 +3414,7 @@ CompilerType SwiftLanguageRuntime::BindGenericTypeParameters(
     }
 
     auto type_ref_or_err =
-        reflection_ctx->GetTypeRef(type.GetMangledTypeName().GetStringRef());
+        reflection_ctx->GetTypeRef(type.GetMangledTypeName());
     if (!type_ref_or_err) {
       LLDB_LOG_ERROR(
           GetLog(LLDBLog::Expressions | LLDBLog::Types),
@@ -3564,8 +3562,8 @@ SwiftLanguageRuntime::BindGenericTypeParameters(StackFrame &stack_frame,
   auto sc = stack_frame.GetSymbolContext(lldb::eSymbolContextEverything);
   if (auto ts =
           base_type.GetTypeSystem().dyn_cast_or_null<TypeSystemSwiftTypeRef>())
-    return BindGenericTypeParameters(stack_frame, *ts,
-                                     base_type.GetMangledTypeName());
+    return BindGenericTypeParameters(
+        stack_frame, *ts, ConstString(base_type.GetMangledTypeName()));
   return BindGenericTypeParametersRemoteAST(stack_frame, base_type);
 }
 
@@ -3844,10 +3842,10 @@ bool SwiftLanguageRuntime::GetDynamicTypeAndAddress_ClangType(
                                               value_type, local_buffer))
     return false;
 
-  StringRef dyn_name = dyn_class_type_or_name.GetName().GetStringRef();
+  std::string dyn_name = dyn_class_type_or_name.GetName();
   // If this is an Objective-C runtime value, skip; this is handled elsewhere.
   if (swift::Demangle::isOldFunctionTypeMangling(dyn_name) ||
-      dyn_name.starts_with("__NS"))
+      StringRef(dyn_name).starts_with("__NS"))
     return false;
 
   SwiftNominalType swift_class;
@@ -3867,8 +3865,7 @@ bool SwiftLanguageRuntime::GetDynamicTypeAndAddress_ClangType(
   {
     auto type = in_value.GetCompilerType();
     std::optional<swift::Mangle::ManglingFlavor> mangling_flavor =
-        SwiftLanguageRuntime::GetManglingFlavor(
-            type.GetMangledTypeName().GetStringRef());
+        SwiftLanguageRuntime::GetManglingFlavor(type.GetMangledTypeName());
     if (!mangling_flavor)
       return false;
 
@@ -4169,7 +4166,8 @@ SwiftLanguageRuntime::FixUpDynamicType(const TypeAndOrName &type_and_or_name,
 bool SwiftLanguageRuntime::IsTaggedPointer(lldb::addr_t addr,
                                            CompilerType type) {
   Demangler dem;
-  auto *root = dem.demangleSymbol(type.GetMangledTypeName().GetStringRef());
+  auto *root =
+      dem.demangleSymbol(ConstString(type.GetMangledTypeName()).GetStringRef());
   using Kind = Node::Kind;
   auto *unowned_node = swift_demangle::ChildAtPath(
       root, {Kind::TypeMangling, Kind::Type, Kind::Unowned});
@@ -4283,7 +4281,7 @@ SwiftLanguageRuntime::GetTypeRef(CompilerType type,
     LLDB_LOGF(log,
               "[SwiftLanguageRuntime::GetTypeRef] Getting typeref for "
               "type: %s\n",
-              type.GetMangledTypeName().GetCString());
+              type.GetMangledTypeName().c_str());
 
   auto ts = type.GetTypeSystem().dyn_cast_or_null<TypeSystemSwift>();
   if (!ts)
@@ -4301,7 +4299,7 @@ SwiftLanguageRuntime::GetTypeRef(CompilerType type,
   if (!type_ref_or_err)
     return llvm::joinErrors(
         llvm::createStringError("cannot get typeref for type %s",
-                                type.GetMangledTypeName().GetCString()),
+                                type.GetMangledTypeName().c_str()),
         type_ref_or_err.takeError());
 
   if (log && log->GetVerbose()) {
@@ -4492,7 +4490,7 @@ SwiftLanguageRuntime::ResolveTypeAlias(CompilerType alias) {
   auto flavor = SwiftLanguageRuntime::GetManglingFlavor(alias.GetMangledTypeName());
   // Extract the mangling of the alias type's parent type and its
   // generic substitutions if any.
-  auto mangled = alias.GetMangledTypeName().GetStringRef();
+  std::string mangled = alias.GetMangledTypeName();
   NodePointer type = swift_demangle::GetDemangledType(dem, mangled);
   if (!type || type->getKind() != Node::Kind::TypeAlias ||
       type->getNumChildren() != 2)
@@ -4642,8 +4640,8 @@ SwiftLanguageRuntime::GetBitAlignment(CompilerType type,
   return type_info_or_err->getAlignment() * 8;
 }
 
-bool SwiftLanguageRuntime::IsAllowedRuntimeValue(ConstString name) {
-  return name.GetStringRef() == "self";
+bool SwiftLanguageRuntime::IsAllowedRuntimeValue(llvm::StringRef name) {
+  return name == "self";
 }
 
 bool SwiftLanguageRuntime::CouldHaveDynamicValue(ValueObject &in_value) {
@@ -4672,7 +4670,7 @@ bool SwiftLanguageRuntime::IsPreferredLanguageRuntimeFor(
 
 CompilerType
 SwiftLanguageRuntime::GetConcreteType(ExecutionContextScope *exe_scope,
-                                      ConstString abstract_type_name) {
+                                      llvm::StringRef abstract_type_name) {
   if (!exe_scope)
     return CompilerType();
 

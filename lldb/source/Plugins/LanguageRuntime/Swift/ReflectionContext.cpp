@@ -602,8 +602,7 @@ class TargetReflectionContext : public ReflectionContextInterface {
                              swift::reflection::DescriptorFinder *df) {
     auto refl = m_reflection_only->GetTypeInfo(type, provider, nullptr);
     auto dwarf = m_dwarf_only->GetTypeInfo(type, provider, df);
-    ReportShadowComparison(type.GetMangledTypeName().GetStringRef(), refl,
-                           dwarf);
+    ReportShadowComparison(type.GetMangledTypeName(), refl, dwarf);
   }
 
   void
@@ -697,8 +696,8 @@ public:
   llvm::Expected<const swift::reflection::TypeInfo &>
   GetTypeInfo(CompilerType type, swift::remote::TypeInfoProvider *provider,
               swift::reflection::DescriptorFinder *descriptor_finder) override {
-    auto flavor = SwiftLanguageRuntime::GetManglingFlavor(
-        type.GetMangledTypeName().GetStringRef());
+    auto flavor =
+        SwiftLanguageRuntime::GetManglingFlavor(type.GetMangledTypeName());
     auto type_ref_or_err = GetCanonicalTypeRef(type);
     if (!type_ref_or_err)
       return type_ref_or_err.takeError();
@@ -755,7 +754,7 @@ public:
       CompilerType existential_type,
       swift::reflection::DescriptorFinder *descriptor_finder) override {
     assert(SwiftLanguageRuntime::GetManglingFlavor(
-               existential_type.GetMangledTypeName().GetStringRef()) !=
+               existential_type.GetMangledTypeName()) !=
                swift::Mangle::ManglingFlavor::Embedded &&
            "embedded existentials are resolved from metadata symbols instead");
     auto type_ref_or_err = GetCanonicalTypeRef(existential_type);
@@ -887,15 +886,14 @@ ReflectionContextInterface::GetCanonicalTypeRef(CompilerType type) {
   if (!tr_ts)
     return llvm::createStringError("no TypeSystemSwiftTypeRef");
 
-  ConstString mangled_name = type.GetMangledTypeName();
+  std::string mangled_name = type.GetMangledTypeName();
   swift::Demangle::Demangler dem;
   swift::Demangle::NodePointer node =
       tr_ts->GetCanonicalDemangleTree(dem, mangled_name);
   if (!node)
     return llvm::createStringError("could not canonically demangle type");
 
-  auto flavor =
-      SwiftLanguageRuntime::GetManglingFlavor(mangled_name.GetStringRef());
+  auto flavor = SwiftLanguageRuntime::GetManglingFlavor(mangled_name);
   return GetTypeRef(dem, tr_ts->RemoveMarkerProtocols(dem, node, flavor),
                     flavor);
 }

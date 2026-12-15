@@ -598,15 +598,14 @@ public:
   bool IsFixedSize(CompilerType compiler_type);
 
   // CompilerDecl functions
-  ConstString DeclGetName(void *opaque_decl) override {
-    return ConstString("");
-  }
+  std::string DeclGetName(void *opaque_decl) override { return {}; }
 
   // CompilerDeclContext functions
 
   std::vector<CompilerDecl>
-  DeclContextFindDeclByName(void *opaque_decl_ctx, ConstString name,
-                            const bool ignore_imported_decls) override {
+  DeclContextFindDeclByName(void *opaque_decl_ctx, llvm::StringRef name,
+                            const bool ignore_imported_decls,
+                            CompilerContextKind kinds) override {
     return {};
   }
 
@@ -689,13 +688,13 @@ public:
 
   // Accessors
 
-  ConstString GetTypeName(lldb::opaque_compiler_type_t type,
+  std::string GetTypeName(lldb::opaque_compiler_type_t type,
                           bool BaseOnly) override;
 
-  ConstString GetDisplayTypeName(lldb::opaque_compiler_type_t type,
+  std::string GetDisplayTypeName(lldb::opaque_compiler_type_t type,
                                  const SymbolContext *sc) override;
 
-  ConstString GetMangledTypeName(lldb::opaque_compiler_type_t type) override;
+  std::string GetMangledTypeName(lldb::opaque_compiler_type_t type) override;
 
   uint32_t GetTypeInfo(lldb::opaque_compiler_type_t type,
                        CompilerType *pointee_or_element_clang_type) override;

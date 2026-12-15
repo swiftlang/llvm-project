@@ -30,7 +30,7 @@
 #include "swift/Demangling/Demangler.h"
 
 #include "Plugins/Language/Swift/SwiftMangled.h"
-#include "Plugins/Process/Utility/RegisterContext_x86.h"
+#include "Register/Arch/RegisterContext_x86.h"
 #include "Utility/ARM64_DWARF_Registers.h"
 #include "Utility/WasmVirtualRegisters.h"
 #include "swift/Demangling/ManglingFlavor.h"
@@ -975,7 +975,7 @@ void SwiftLanguageRuntime::GetGenericParameterNamesForFunction(
         break;
       }
 
-      type_name = bound_type_or_err->GetDisplayTypeName();
+      type_name = ConstString(bound_type_or_err->GetDisplayTypeName());
       break;
     }
 
@@ -984,7 +984,7 @@ void SwiftLanguageRuntime::GetGenericParameterNamesForFunction(
       Type *archetype = var_sp->GetType();
       if (!archetype)
         continue;
-      type_name = archetype->GetName();
+      type_name = ConstString(archetype->GetName());
     }
     dict.insert({{depth, index}, type_name.GetStringRef()});
   }
@@ -1630,8 +1630,8 @@ SwiftLanguageRuntime::GetGenericSignature(llvm::StringRef function_name,
           swift::Demangle::Demangler dem;
           auto mangling = swift::Demangle::mangleNode(type_node, flavor);
           if (mangling.isSuccess())
-            signature.pack_expansions.back().mangled_type =
-                ts.RemangleAsType(dem, type_node, flavor).GetMangledTypeName();
+            signature.pack_expansions.back().mangled_type = ConstString(
+                ts.RemangleAsType(dem, type_node, flavor).GetMangledTypeName());
 
           // Assuming that there are no nested pack_expansions.
           return false;

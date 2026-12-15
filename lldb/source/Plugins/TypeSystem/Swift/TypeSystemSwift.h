@@ -300,8 +300,8 @@ public:
 
   /// Unavailable hardcoded functions that don't make sense for Swift.
   /// \{
-  ConstString DeclContextGetName(void *opaque_decl_ctx) override { return {}; }
-  ConstString DeclContextGetScopeQualifiedName(void *opaque_decl_ctx) override {
+  std::string DeclContextGetName(void *opaque_decl_ctx) override { return {}; }
+  std::string DeclContextGetScopeQualifiedName(void *opaque_decl_ctx) override {
     return {};
   }
   bool DeclContextIsClassMethod(void *opaque_decl_ctx) override {
@@ -431,6 +431,7 @@ public:
   }
 
   CompilerType GetPointerDiffType(bool is_signed) override { return {}; }
+  CompilerType GetSizeType() override { return {}; }
 
   unsigned GetPtrAuthKey(lldb::opaque_compiler_type_t type) override;
   unsigned GetPtrAuthDiscriminator(lldb::opaque_compiler_type_t type) override;

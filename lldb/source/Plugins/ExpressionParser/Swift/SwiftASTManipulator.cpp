@@ -68,10 +68,12 @@ void SwiftASTManipulatorBase::VariableInfo::Print(
     lldb_private::Stream &stream) const {
   stream.Printf("[name=%s, type = ", m_name.str().str().c_str());
 
-  if (m_type.IsValid())
-    stream.PutCString(m_type.GetTypeName().AsCString("<no type name>"));
-  else
+  if (m_type.IsValid()) {
+    std::string type_name = m_type.GetTypeName();
+    stream.PutCString(type_name.empty() ? "<no type name>" : type_name.c_str());
+  } else {
     stream.PutCString("<no type>");
+  }
 
   if (llvm::isa<VariableMetadataResult>(m_metadata.get()))
     stream.Printf(", is_result");
@@ -1339,7 +1341,7 @@ SwiftASTManipulator::MakeTypealias(swift::Identifier name, CompilerType &type,
         llvm::inconvertibleErrorCode(),
         "Could not make typealias from %s to %s in decl context (%p) and "
         "context (%p)",
-        name.get(), type.GetMangledTypeName().GetCString(),
+        name.get(), type.GetMangledTypeName().c_str(),
         static_cast<void *>(decl_ctx), static_cast<void *>(&ast_context));
 
   Log *log = GetLog(LLDBLog::Expressions);

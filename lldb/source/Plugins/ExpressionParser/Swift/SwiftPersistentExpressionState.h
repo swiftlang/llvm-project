@@ -72,7 +72,7 @@ public:
   CreatePersistentVariable(const lldb::ValueObjectSP &valobj_sp) override;
 
   lldb::ExpressionVariableSP
-  CreatePersistentVariable(ExecutionContextScope *exe_scope, ConstString name,
+  CreatePersistentVariable(ExecutionContextScope *exe_scope, std::string name,
                            const CompilerType &compiler_type,
                            lldb::ByteOrder byte_order,
                            uint32_t addr_byte_size) override;
@@ -83,10 +83,10 @@ public:
 
   void RemovePersistentVariable(lldb::ExpressionVariableSP variable) override;
 
-  ConstString GetNextPersistentVariableName(bool is_error = false) override;
+  std::string GetNextPersistentVariableName(bool is_error = false) override;
 
   std::optional<CompilerType>
-  GetCompilerTypeFromPersistentDecl(ConstString type_name) override;
+  GetCompilerTypeFromPersistentDecl(llvm::StringRef type_name) override;
 
   void RegisterSwiftPersistentDecl(CompilerDecl value_decl);
 
