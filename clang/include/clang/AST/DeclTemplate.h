@@ -2511,7 +2511,7 @@ public:
   /// a dependent member type of a templated type), return that
   /// type;  otherwise return null.
   TypeSourceInfo *getFriendType() const {
-    return Friend.dyn_cast<TypeSourceInfo*>();
+    return dyn_cast_if_present<TypeSourceInfo *>(Friend);
   }
 
   /// If this friend declaration names a templated function (or
