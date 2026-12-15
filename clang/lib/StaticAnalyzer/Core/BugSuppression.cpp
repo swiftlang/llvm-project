@@ -39,13 +39,9 @@ auto getSuppressions(const Decl *D) {
 }
 
 auto getSuppressions(const AttributedStmt *S) {
-  auto IsClangSuppress = [](const Attr *A) {
-    const auto *SA = dyn_cast<SuppressAttr>(A);
-    return SA && !SA->isGSL();
-  };
-  return llvm::map_range(
-      llvm::make_filter_range(S->getAttrs(), IsClangSuppress),
-      [](const Attr *A) { return cast<SuppressAttr>(A); });
+  return llvm::make_filter_range(
+      llvm::make_isa_range<SuppressAttr>(S->getAttrs()),
+      [](const SuppressAttr *A) { return !A->isGSL(); });
 }
 
 template <class NodeType> inline SourceRange getRange(const NodeType *Node) {
