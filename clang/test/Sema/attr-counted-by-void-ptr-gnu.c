@@ -4,8 +4,9 @@
 
 // expected-nowarn-no-diagnostics
 
-// FIXME: We don't allow `counted_by` on `void *` yet, unlike upstream.
-// See: https://github.com/swiftlang/llvm-project/issues/11807
+// FIXME: -fbounds-safety rejects `counted_by` on `void *` until it supports
+// treating `void` as a 1-byte element.
+// See https://github.com/swiftlang/llvm-project/issues/11807.
 
 #define NULL (void*)0
 #define __counted_by(f)  __attribute__((counted_by(f)))

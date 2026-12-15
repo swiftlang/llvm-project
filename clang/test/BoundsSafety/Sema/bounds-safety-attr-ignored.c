@@ -29,9 +29,9 @@ int foo1(int *__attribute__((counted_by(len))) ptr, int len) { // expected-error
 }
 
 // cxx-warning@+1{{'counted_by' attribute ignored}}
-int foo2(int len, int *__attribute__((counted_by(len))) ptr); // c-error{{counted_by attribute only applies to non-static data members}}
+int foo2(int len, int *__attribute__((counted_by(len))) ptr); // c-error{{'counted_by' attribute only applies to non-static data members}}
 
-// c-error@+2{{sized_by attribute only applies to non-static data members}}
+// c-error@+2{{'sized_by' attribute only applies to non-static data members}}
 // cxx-warning@+1{{'sized_by' attribute ignored}}
 void bar1(int size, void *__attribute__((sized_by(size))) ptr);
 void bar2(void *__attribute__((sized_by(size))) ptr, int size); // expected-error{{use of undeclared identifier 'size'}}
