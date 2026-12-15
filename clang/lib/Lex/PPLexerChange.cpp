@@ -502,8 +502,8 @@ bool Preprocessor::HandleEndOfFile(Token &Result, bool isEndOfMacro) {
                                   PPCallbacks::LexedFileChangeReason::ExitFile,
                                   FileType, ExitedFID, Loc);
     }
-    if (auto *CActions = getPPCachedActions()) {
-      if (ExitedFID.isValid())
+    if (ExitedFID.isValid()) {
+      if (auto *CActions = getPPCachedActions())
         CActions->exitedFile(*this, ExitedFID);
     }
 

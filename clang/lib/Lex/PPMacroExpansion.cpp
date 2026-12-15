@@ -1318,9 +1318,6 @@ EmbedResult Preprocessor::EvaluateHasEmbed(Token &Tok, IdentifierInfo *II) {
   bool isAngled =
       this->GetIncludeFilenameSpelling(FilenameTok.getLocation(), Filename);
 
-  if (auto *CActions = getPPCachedActions())
-    return CActions->evaluateHasEmbed(*this);
-
   // If GetIncludeFilenameSpelling set the start ptr to null, there was an
   // error.
 
@@ -1328,6 +1325,9 @@ EmbedResult Preprocessor::EvaluateHasEmbed(Token &Tok, IdentifierInfo *II) {
   // used, such as the right-hand side of '0 &&'.
   if (isInUnevaluatedPPOperand())
     return EmbedResult::NotFound;
+
+  if (auto *CActions = getPPCachedActions())
+    return CActions->evaluateHasEmbed(*this);
 
   OptionalFileEntryRef MaybeFileEntry =
       this->LookupEmbedFile(Filename, isAngled, false);
@@ -1348,9 +1348,11 @@ EmbedResult Preprocessor::EvaluateHasEmbed(Token &Tok, IdentifierInfo *II) {
 
 bool Preprocessor::EvaluateHasInclude(Token &Tok, IdentifierInfo *II) {
   std::optional<bool> Precomputed;
-  if (auto *CActions = getPPCachedActions()) {
-    Precomputed = CActions->evaluateHasInclude(*this, Tok.getLocation(),
-                                               /*IsIncludeNext*/ false);
+  if (!isInUnevaluatedPPOperand()) {
+    if (auto *CActions = getPPCachedActions()) {
+      Precomputed = CActions->evaluateHasInclude(*this, Tok.getLocation(),
+                                                /*IsIncludeNext=*/false);
+    }
   }
   return EvaluateHasIncludeCommon(Tok, II, *this, nullptr, nullptr,
                                   Precomputed);
@@ -1358,9 +1360,10 @@ bool Preprocessor::EvaluateHasInclude(Token &Tok, IdentifierInfo *II) {
 
 bool Preprocessor::EvaluateHasIncludeNext(Token &Tok, IdentifierInfo *II) {
   std::optional<bool> Precomputed;
-  if (auto *CActions = getPPCachedActions()) {
-    Precomputed = CActions->evaluateHasInclude(*this, Tok.getLocation(),
-                                               /*IsIncludeNext*/ true);
+  if (!isInUnevaluatedPPOperand()) {
+    if (auto *CActions = getPPCachedActions())
+      Precomputed = CActions->evaluateHasInclude(*this, Tok.getLocation(),
+                                                /*IsIncludeNext=*/true);
   }
   ConstSearchDirIterator Lookup = nullptr;
   const FileEntry *LookupFromFile;
