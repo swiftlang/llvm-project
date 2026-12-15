@@ -275,13 +275,13 @@ Type *SymbolFileType::GetType() {
   return m_type_sp.get();
 }
 
-Type::Type(lldb::user_id_t uid, SymbolFile *symbol_file, ConstString name,
+Type::Type(lldb::user_id_t uid, SymbolFile *symbol_file, std::string name,
            std::optional<uint64_t> byte_size, SymbolContextScope *context,
            user_id_t encoding_uid, EncodingDataType encoding_uid_type,
            const Declaration &decl, const CompilerType &compiler_type,
            ResolveState compiler_type_resolve_state, uint32_t opaque_payload)
-    : std::enable_shared_from_this<Type>(), UserID(uid), m_name(name),
-      m_symbol_file(symbol_file), m_context(context),
+    : std::enable_shared_from_this<Type>(), UserID(uid),
+      m_name(std::move(name)), m_symbol_file(symbol_file), m_context(context),
       m_encoding_uid(encoding_uid), m_encoding_uid_type(encoding_uid_type),
       m_decl(decl), m_compiler_type(compiler_type),
       m_compiler_type_resolve_state(compiler_type ? compiler_type_resolve_state
@@ -309,10 +309,10 @@ void Type::GetDescription(Stream *s, lldb::DescriptionLevel level,
 
   // Call the name accessor to make sure we resolve the type name
   if (show_name) {
-    ConstString type_name = GetName();
-    if (type_name) {
+    std::string type_name = GetName();
+    if (!type_name.empty()) {
       *s << ", name = \"" << type_name << '"';
-      ConstString qualified_type_name(GetQualifiedName());
+      std::string qualified_type_name = GetQualifiedName();
       if (qualified_type_name != type_name) {
         *s << ", qualified = \"" << qualified_type_name << '"';
       }
@@ -376,7 +376,7 @@ void Type::Dump(Stream *s, bool show_context, lldb::DescriptionLevel level) {
   s->Printf("%p: ", static_cast<void *>(this));
   s->Indent();
   *s << "Type" << static_cast<const UserID &>(*this) << ' ';
-  if (m_name)
+  if (!m_name.empty())
     *s << ", name = \"" << m_name << "\"";
 
   if (m_byte_size_has_value)
@@ -440,17 +440,16 @@ void Type::Dump(Stream *s, bool show_context, lldb::DescriptionLevel level) {
   s->EOL();
 }
 
-ConstString Type::GetName() {
-  if (!m_name)
-    m_name = ConstString(GetForwardCompilerType().GetTypeName());
+std::string Type::GetName() {
+  if (m_name.empty())
+    m_name = GetForwardCompilerType().GetTypeName();
   return m_name;
 }
 
-ConstString Type::GetBaseName() {
-  return ConstString(GetForwardCompilerType().GetTypeName(/*BaseOnly*/ true));
+void Type::DumpTypeName(Stream *s) {
+  std::string name = GetName();
+  s->PutCString(name.empty() ? "<invalid-type-name>" : name);
 }
-
-void Type::DumpTypeName(Stream *s) { GetName().Dump(s, "<invalid-type-name>"); }
 
 Type *Type::GetEncodingType() {
   if (m_encoding_type == nullptr && m_encoding_uid != LLDB_INVALID_UID)
@@ -589,7 +588,7 @@ bool Type::ResolveCompilerType(ResolveState compiler_type_resolve_state) {
   if (m_resolving_compiler_type) {
     LLDB_LOG(GetLog(LLDBLog::Symbols),
              "Cycle detected while resolving type {0:x} ({1})", GetID(),
-             m_name.AsCString("<anonymous>"));
+             m_name.empty() ? "<anonymous>" : m_name.c_str());
     return false;
   }
   llvm::SaveAndRestore<bool> guard(m_resolving_compiler_type, true);
@@ -645,9 +644,9 @@ bool Type::ResolveCompilerType(ResolveState compiler_type_resolve_state) {
 
       case eEncodingIsTypedefUID:
         m_compiler_type = encoding_type->GetForwardCompilerType().CreateTypedef(
-            m_name.AsCString("__lldb_invalid_typedef_name"),
+            m_name.empty() ? "__lldb_invalid_typedef_name" : m_name.c_str(),
             GetSymbolFile()->GetDeclContextContainingUID(GetID()), m_payload);
-        m_name.Clear();
+        m_name.clear();
         break;
 
       case eEncodingIsPointerUID:
@@ -710,7 +709,7 @@ bool Type::ResolveCompilerType(ResolveState compiler_type_resolve_state) {
 
         case eEncodingIsTypedefUID:
           m_compiler_type = void_compiler_type.CreateTypedef(
-              m_name.AsCString("__lldb_invalid_typedef_name"),
+              m_name.empty() ? "__lldb_invalid_typedef_name" : m_name.c_str(),
               GetSymbolFile()->GetDeclContextContainingUID(GetID()), m_payload);
           break;
 
@@ -759,17 +758,17 @@ bool Type::ResolveCompilerType(ResolveState compiler_type_resolve_state) {
   }
 
   /* TO_UPSTREAM(BoundsSafety) ON */
-  if (m_name.GetStringRef().starts_with("__bounds_safety::wide_ptr")) {
+  if (llvm::StringRef(m_name).starts_with("__bounds_safety::wide_ptr")) {
     std::string name;
     m_compiler_type = m_compiler_type.GetFieldAtIndex(0, name, nullptr, nullptr, nullptr);
     m_symbol_file->CompleteType(m_compiler_type);
 
-    if (m_name.GetStringRef().contains("bidi_indexable"))
+    if (llvm::StringRef(m_name).contains("bidi_indexable"))
       m_compiler_type = m_compiler_type.AddBoundsSafetyBidiIndexableAttribute();
     else
       m_compiler_type = m_compiler_type.AddBoundsSafetyIndexableAttribute();
 
-    m_name = ConstString(m_compiler_type.GetTypeName());
+    m_name = m_compiler_type.GetTypeName();
   }
   /* TO_UPSTREAM(BoundsSafety) OFF */
 
@@ -826,8 +825,8 @@ CompilerType Type::GetForwardCompilerType() {
   return m_compiler_type;
 }
 
-ConstString Type::GetQualifiedName() {
-  return ConstString(GetForwardCompilerType().GetTypeName());
+std::string Type::GetQualifiedName() {
+  return GetForwardCompilerType().GetTypeName();
 }
 
 std::optional<Type::ParsedName>
@@ -911,7 +910,7 @@ ModuleSP Type::GetExeModule() {
 TypeAndOrName::TypeAndOrName(TypeSP &in_type_sp) {
   if (in_type_sp) {
     m_compiler_type = in_type_sp->GetForwardCompilerType();
-    m_type_name = in_type_sp->GetName();
+    m_type_name = ConstString(in_type_sp->GetName());
   }
 }
 
@@ -956,7 +955,7 @@ void TypeAndOrName::SetName(llvm::StringRef type_name) {
 void TypeAndOrName::SetTypeSP(lldb::TypeSP type_sp) {
   if (type_sp) {
     m_compiler_type = type_sp->GetForwardCompilerType();
-    m_type_name = type_sp->GetName();
+    m_type_name = ConstString(type_sp->GetName());
   } else
     Clear();
 }
