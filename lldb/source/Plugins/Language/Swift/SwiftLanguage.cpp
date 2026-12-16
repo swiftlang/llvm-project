@@ -2748,8 +2748,7 @@ static bool IsVariableInScope(llvm::StringRef name, const SymbolContext &sc) {
   sc.block->AppendVariables(
       /*can_create=*/true, /*get_parent_variables=*/true,
       /*stop_if_block_is_inlined_function=*/true,
-      [&](Variable *var) { return var->GetName().GetStringRef() == name; },
-      &variables);
+      [&](Variable *var) { return var->GetName() == name; }, &variables);
   return !variables.Empty();
 }
 

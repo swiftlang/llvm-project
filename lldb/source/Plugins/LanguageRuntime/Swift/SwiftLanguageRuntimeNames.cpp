@@ -927,7 +927,7 @@ void SwiftLanguageRuntime::GetGenericParameterNamesForFunction(
 
   for (unsigned i = 0; i < var_list->GetSize(); ++i) {
     VariableSP var_sp = var_list->GetVariableAtIndex(i);
-    llvm::StringRef name = var_sp->GetName().GetStringRef();
+    llvm::StringRef name = var_sp->GetName();
     if (!name.consume_front(g_dollar_tau_underscore))
       continue;
 

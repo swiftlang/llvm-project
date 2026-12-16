@@ -2151,7 +2151,7 @@ bool SwiftLanguageRuntime::IsSelf(Variable &variable) {
   // A variable is self if its name if "self", and it's either a
   // function argument or a local variable and it's scope is a
   // constructor. These checks are sorted from cheap to expensive.
-  if (variable.GetUnqualifiedName().GetStringRef() != "self")
+  if (variable.GetUnqualifiedName() != "self")
     return false;
 
   if (variable.GetScope() == lldb::eValueTypeVariableArgument)
@@ -3309,7 +3309,7 @@ SwiftLanguageRuntime::GetTypeMetadataForTypeNameAndFrame(StringRef mdvar_name,
   if (!var_list)
     return {};
 
-  VariableSP var_sp(var_list->FindVariable(ConstString(mdvar_name)));
+  VariableSP var_sp(var_list->FindVariable(mdvar_name));
   if (!var_sp)
     return {};
 
