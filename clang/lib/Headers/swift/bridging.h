@@ -302,21 +302,21 @@
 #define SWIFT_RETURNS_UNRETAINED                                               \
   __attribute__((swift_attr("returns_unretained")))
 
-/// Applied to a foreign reference type annotated with
-/// SWIFT_SHARED_REFERENCE. Indicates that APIs returning this type are
-/// assumed to return an unowned (+0) value by default, unless explicitly annotated
-/// with SWIFT_RETURNS_RETAINED.
+/// Applied to a foreign reference type annotated with SWIFT_SHARED_REFERENCE.
+/// APIs returning this type are assumed to return an unowned (+0) value by
+/// default, unless explicitly annotated with SWIFT_RETURNS_RETAINED.
 ///
 /// For example:
+///
 /// ```c++
-/// struct SWIFT_SHARED_REFERENCE(retainBar, releaseBar)
-/// SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT
-/// Bar { ... };
+/// struct Bar {
+///   ...
+/// } SWIFT_SHARED_REFERENCE(.retain, .release)
+///   SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 /// ```
 ///
-/// In Swift, APIs returning `Bar*` will be assumed to return an unowned
-/// value.
-#define SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT                                    \
+/// In Swift, APIs returning `Bar*` will be assumed to return an unowned value.
+#define SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT                                \
   __attribute__((swift_attr("returned_as_unretained_by_default")))
 
 /// Applied to a foreign reference type annotated with SWIFT_SHARED_REFERENCE.
