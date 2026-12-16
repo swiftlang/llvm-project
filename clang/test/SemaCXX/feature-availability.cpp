@@ -357,6 +357,17 @@ int gBlock_unguarded = ^int(void) {
   return 1;
 }();
 
+void test_unknown_domain() {
+  if (__builtin_available(domain:nonexistent)) // expected-error {{cannot find definition of feature attribute 'nonexistent'}}
+    ;
+}
+
+template <class T> int test_unknown_domain_template() {
+  if (__builtin_available(domain:nonexistent)) // expected-error {{cannot find definition of feature attribute 'nonexistent'}}
+    return 1;
+  return 0;
+}
+
 // if constexpr does not currently guard feature availability; only regular if
 // does. This may be revisited in the future.
 void test_if_constexpr() {
