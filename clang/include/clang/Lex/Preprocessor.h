@@ -1412,7 +1412,16 @@ public:
   void removePPCallbacks();
   /// \}
 
-  PPCachedActions *getPPCachedActions() const { return CachedActions.get(); }
+  bool hasPPCachedActions() const {
+    return CachedActions.get();
+  }
+
+  // Returns the cache for preprocess queries.
+  // Must not be used from within unevaluated contexts.
+  PPCachedActions *getPPCachedActions() const {
+    assert(!isInUnevaluatedPPOperand());
+    return CachedActions.get();
+  }
   void setPPCachedActions(std::unique_ptr<PPCachedActions> CA) {
     CachedActions = std::move(CA);
   }

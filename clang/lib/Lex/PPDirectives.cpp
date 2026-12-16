@@ -2121,7 +2121,7 @@ bool Preprocessor::checkModuleIsAvailable(const LangOptions &LangOpts,
 
 std::pair<ConstSearchDirIterator, const FileEntry *>
 Preprocessor::getIncludeNextStart(const Token &IncludeNextTok) const {
-  if (getPPCachedActions()) {
+  if (hasPPCachedActions()) {
     // We have pre-recorded include lookups.
     return std::make_pair(nullptr, nullptr);
   }
