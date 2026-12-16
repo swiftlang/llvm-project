@@ -275,6 +275,9 @@ void test0(void) {
   // CHECK: fix-it:"{{.*}}feature-availability.c":{[[@LINE-2]]:3-[[@LINE-2]]:3}:"if (__builtin_available(domain:feature1)) {"
   // CHECK: fix-it:"{{.*}}feature-availability.c":{[[@LINE-3]]:12-[[@LINE-3]]:12}:"} else {}"
 
+  if (__builtin_available(domain:nonexistent)) // expected-error {{cannot find definition of feature attribute 'nonexistent'}}
+    ;
+
   if (__builtin_available(domain:feature1, domain:feature2)) // expected-error {{cannot pass a domain argument along with other arguments}}
     ;
 

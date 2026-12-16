@@ -279,6 +279,15 @@ void test_deprecated1(void) {
 }
 #endif
 
+void test_unknown_domain(void) {
+  if (@available(domain:nonexistent)) // expected-error {{cannot find definition of feature attribute 'nonexistent'}}
+    ;
+}
+
+// An unknown domain is diagnosed only as unknown.
+int g_unknown_domain_check = @available(domain:nonexistent);
+// expected-error@-1 {{cannot find definition of feature attribute 'nonexistent'}}
+
 // A domain availability check can only be used as the condition of an 'if'
 // statement.
 int g_domain_check = @available(domain:feature1);

@@ -5335,6 +5335,15 @@ ExprResult SemaObjC::ActOnObjCAvailabilityCheckExpr(
   ASTContext &Context = getASTContext();
 
   if (AvailSpecs.front().isDomainName()) {
+    const AvailabilitySpec &Spec = AvailSpecs.front();
+
+    // Reject a nonexistent domain.
+    if (Context.getFeatureAvailInfo(Spec.getDomainName()).isInvalid()) {
+      Diag(Spec.getBeginLoc(), diag::err_features_invalid_name)
+          << Spec.getDomainName();
+      return ExprError();
+    }
+
     // A notional function scope is pushed when default member initializers are
     // parsed, so also check that we are in an actual function, method, or
     // block body.
@@ -5347,7 +5356,6 @@ ExprResult SemaObjC::ActOnObjCAvailabilityCheckExpr(
       // 'if' statement.
       Diag(AtLoc, diag::err_availability_domain_check_not_condition)
           << !getLangOpts().ObjC;
-    auto Spec = AvailSpecs.front();
 
     SemaRef.diagnoseDeprecatedAvailabilityDomain(Spec.getDomainName(), AtLoc,
                                                  Spec.getBeginLoc());
