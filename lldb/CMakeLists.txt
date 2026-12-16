@@ -82,6 +82,36 @@ if (LLDB_LINK_SWIFT_COMPILER_DYLIB)
   endif()
 endif()
 
+# On Darwin, build the Swift plugins as a shared library whenever LLDB is
+# configured to support it.
+if (APPLE AND LLDB_LINK_SWIFT_COMPILER_DYLIB AND
+    LLDB_ENABLE_DYNAMIC_SCRIPTINTERPRETERS)
+  set(default_build_swift_plugin_dylib ON)
+else()
+  set(default_build_swift_plugin_dylib OFF)
+endif()
+option(LLDB_BUILD_SWIFT_PLUGIN_DYLIB
+  "Build the Swift plugins as a shared library that liblldb loads at runtime"
+  ${default_build_swift_plugin_dylib})
+
+if (LLDB_BUILD_SWIFT_PLUGIN_DYLIB)
+  # liblldb and the Swift plugins have to share one copy of LLVM, clang and
+  # the Swift compiler, or values that cross between two copies break.
+  if (NOT LLDB_LINK_SWIFT_COMPILER_DYLIB)
+    message(FATAL_ERROR
+      "LLDB_BUILD_SWIFT_PLUGIN_DYLIB requires LLDB_LINK_SWIFT_COMPILER_DYLIB")
+  endif()
+  # Only then does liblldb export the lldb_private symbols that dynamically
+  # loaded plugins use.
+  if (NOT LLDB_ENABLE_DYNAMIC_SCRIPTINTERPRETERS)
+    message(FATAL_ERROR
+      "LLDB_BUILD_SWIFT_PLUGIN_DYLIB requires LLDB_ENABLE_DYNAMIC_SCRIPTINTERPRETERS")
+  endif()
+  if (CMAKE_SYSTEM_NAME MATCHES "Windows")
+    message(FATAL_ERROR "LLDB_BUILD_SWIFT_PLUGIN_DYLIB is not supported on Windows")
+  endif()
+endif()
+
 if (LLDB_ENABLE_SWIFT_SUPPORT)
   if(EXISTS "${LLVM_EXTERNAL_SWIFT_SOURCE_DIR}")
      cmake_path(CONVERT "${LLVM_EXTERNAL_SWIFT_SOURCE_DIR}" TO_CMAKE_PATH_LIST NORMALIZED_LLVM_EXTERNAL_SWIFT_SOURCE_DIR NORMALIZE)
@@ -94,6 +124,7 @@ if (LLDB_ENABLE_SWIFT_SUPPORT)
           "${CMAKE_CURRENT_SOURCE_DIR}/../swift/cmake/modules")
   endif()
 endif()
+# END - Swift Mods
 
 set(LLDB_INCLUDE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
@@ -259,5 +290,21 @@ if(LLDB_INCLUDE_TESTS)
 endif()
 
 if(LLDB_BUILT_STANDALONE AND NOT LLVM_ENABLE_IDE)
+  # BEGIN SWIFT
+  # liblldb loads the Swift plugins from liblldbPluginSwift, so install the
+  # library wherever liblldb goes.
+  if (LLDB_BUILD_SWIFT_PLUGIN_DYLIB)
+    set(components_vars LLVM_DISTRIBUTION_COMPONENTS)
+    foreach(distribution ${LLVM_DISTRIBUTIONS})
+      list(APPEND components_vars LLVM_${distribution}_DISTRIBUTION_COMPONENTS)
+    endforeach()
+    foreach(components_var ${components_vars})
+      if ("liblldb" IN_LIST ${components_var} AND
+          NOT "lldbPluginSwift" IN_LIST ${components_var})
+        list(APPEND ${components_var} lldbPluginSwift)
+      endif()
+    endforeach()
+  endif()
+  # END SWIFT
   llvm_distribution_add_targets()
 endif()

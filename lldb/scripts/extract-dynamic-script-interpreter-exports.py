@@ -6,6 +6,9 @@ re-export surface beyond what the plugin actually consumes.
 """
 
 import argparse
+# BEGIN SWIFT
+import re
+# END SWIFT
 import subprocess
 import sys
 
@@ -29,6 +32,30 @@ EXPORT_PREFIXES = (
     "_ZTSN4llvm",
     "_ZTIN4llvm",
 )
+
+# BEGIN SWIFT
+# The Swift plugins (liblldbPluginSwift) need these two, which the script
+# interpreters don't.
+
+# Thunks mangle as _ZTh<offset>_<encoding> or _ZTv<offset>_<offset>_<encoding>,
+# so their prefix doesn't name the namespace.
+THUNK = re.compile(r"_ZT[hv](?:n?\d+_)+")
+
+
+def is_exported(sym, prefixes):
+    m = THUNK.match(sym)
+    if m:
+        sym = "_Z" + sym[m.end() :]
+    return sym.startswith(prefixes)
+
+
+def class_prefixes(name):
+    """Return the mangled-name prefixes of a class in the global namespace."""
+    encoded = f"{len(name)}{name}"
+    return (f"_ZN{encoded}", f"_ZNK{encoded}", f"_ZTV{encoded}")
+
+
+# END SWIFT
 
 
 def normalize(sym, mach_o):
@@ -77,10 +104,25 @@ def main():
         action="store_true",
         help="Strip the leading underscore Mach-O prepends to every symbol.",
     )
+    # BEGIN SWIFT
+    parser.add_argument(
+        "--class",
+        dest="classes",
+        action="append",
+        default=[],
+        help="Also export the members of this class in the global namespace.",
+    )
+    # END SWIFT
     parser.add_argument(
         "objects", nargs="+", help="Object files (or archives) to scan."
     )
     args = parser.parse_args()
+
+    # BEGIN SWIFT
+    prefixes = EXPORT_PREFIXES
+    for name in args.classes:
+        prefixes += class_prefixes(name)
+    # END SWIFT
 
     undefined = set()
     defined = set()
@@ -89,7 +131,9 @@ def main():
         undefined.update(u)
         defined.update(d)
 
-    syms = {s for s in (undefined - defined) if s.startswith(EXPORT_PREFIXES)}
+    # BEGIN SWIFT
+    syms = {s for s in (undefined - defined) if is_exported(s, prefixes)}
+    # END SWIFT
 
     with open(args.output, "w", newline="\n") as f:
         for s in sorted(syms):

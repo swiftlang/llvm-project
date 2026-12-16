@@ -148,6 +148,12 @@ if(LLDB_ENABLE_DYNAMIC_SCRIPTINTERPRETERS)
     add_lldb_test_dependency(lldbPluginScriptInterpreterLua)
   endif()
 endif()
+# BEGIN SWIFT
+# Likewise for the Swift plugins.
+if(LLDB_BUILD_SWIFT_PLUGIN_DYLIB)
+  add_lldb_test_dependency(lldbPluginSwift)
+endif()
+# END SWIFT
 
 if(TARGET lldb-framework)
   add_lldb_test_dependency(lldb-framework)
