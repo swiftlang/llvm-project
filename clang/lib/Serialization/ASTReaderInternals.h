@@ -408,7 +408,7 @@ private:
 
 /// The on-disk hash table used for known header files.
 using HeaderFileInfoLookupTable =
-    llvm::OnDiskChainedHashTable<HeaderFileInfoTrait>;
+    llvm::OnDiskIterableChainedHashTable<HeaderFileInfoTrait>;
 
 /// This trait class is used for searching the on-disk hash table that stores
 /// feature availability information. The hash table maps feature names to Decl
