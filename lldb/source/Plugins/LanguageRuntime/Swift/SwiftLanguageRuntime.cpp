@@ -1030,7 +1030,7 @@ bool SwiftLanguageRuntime::AddModuleToReflectionContext(
     if (obj_file->GetType() != ObjectFile::eTypeJIT)
       LLDB_LOG(GetLog(LLDBLog::Types),
                "{0}: failed to get start address for \"{1}\".", __FUNCTION__,
-               module_sp->GetObjectName()
+               !module_sp->GetObjectName().empty()
                    ? module_sp->GetObjectName()
                    : obj_file->GetFileSpec().GetFilename());
     return false;
@@ -1038,7 +1038,7 @@ bool SwiftLanguageRuntime::AddModuleToReflectionContext(
   bool found = HasReflectionInfo(obj_file);
   LLDB_LOG_VERBOSE(GetLog(LLDBLog::Types), "{0} reflection metadata in \"{1}\"",
                    found ? "Adding" : "No",
-                   module_sp->GetObjectName()
+                   !module_sp->GetObjectName().empty()
                        ? module_sp->GetObjectName()
                        : obj_file->GetFileSpec().GetFilename());
   if (!found)
@@ -2028,14 +2028,14 @@ protected:
       return nullptr;
     }
 
-    llvm::Expected<size_t> GetIndexOfChildWithName(ConstString name) override {
+    llvm::Expected<size_t>
+    GetIndexOfChildWithName(llvm::StringRef name) override {
       for (size_t idx = 0; idx < m_projection->field_projections.size();
            idx++) {
-        if (m_projection->field_projections.at(idx).name == name)
+        if (m_projection->field_projections.at(idx).name.GetStringRef() == name)
           return idx;
       }
-      return llvm::createStringError("Type has no child named '%s'",
-                                     name.AsCString(""));
+      return llvm::createStringErrorV("Type has no child named '{0}'", name);
     }
 
     lldb::ChildCacheState Update() override {
