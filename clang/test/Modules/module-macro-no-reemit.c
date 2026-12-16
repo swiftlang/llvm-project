@@ -11,17 +11,21 @@
 // Build A -> B (with submodules Sub1 -> Sub2) -> C, plus sibling D -> A.
 // RUN: %clang_cc1 -fmodules -fno-implicit-modules -fmodules-local-submodule-visibility \
 // RUN:   -x c -fmodule-map-file=%t/module.modulemap -I %t \
+// RUN:   -fmodule-related-to-pch \
 // RUN:   -emit-module -fmodule-name=A %t/module.modulemap -o %t/A.pcm
 // RUN: %clang_cc1 -fmodules -fno-implicit-modules -fmodules-local-submodule-visibility \
 // RUN:   -x c -fmodule-map-file=%t/module.modulemap -I %t \
+// RUN:   -fmodule-related-to-pch \
 // RUN:   -fmodule-file=A=%t/A.pcm \
 // RUN:   -emit-module -fmodule-name=B %t/module.modulemap -o %t/B.pcm
 // RUN: %clang_cc1 -fmodules -fno-implicit-modules -fmodules-local-submodule-visibility \
 // RUN:   -x c -fmodule-map-file=%t/module.modulemap -I %t \
+// RUN:   -fmodule-related-to-pch \
 // RUN:   -fmodule-file=A=%t/A.pcm -fmodule-file=B=%t/B.pcm \
 // RUN:   -emit-module -fmodule-name=C %t/module.modulemap -o %t/C.pcm
 // RUN: %clang_cc1 -fmodules -fno-implicit-modules -fmodules-local-submodule-visibility \
 // RUN:   -x c -fmodule-map-file=%t/module.modulemap -I %t \
+// RUN:   -fmodule-related-to-pch \
 // RUN:   -fmodule-file=A=%t/A.pcm \
 // RUN:   -emit-module -fmodule-name=D %t/module.modulemap -o %t/D.pcm
 
@@ -56,6 +60,7 @@
 // sibling ambiguity order.
 // RUN: %clang_cc1 -fmodules -fno-implicit-modules -fmodules-local-submodule-visibility \
 // RUN:   -x c -fmodule-map-file=%t/module.modulemap -I %t \
+// RUN:   -fmodule-related-to-pch \
 // RUN:   -fmodule-file=A=%t/A.pcm -fmodule-file=B=%t/B.pcm \
 // RUN:   -fmodule-file=C=%t/C.pcm -fmodule-file=D=%t/D.pcm \
 // RUN:   -fsyntax-only -verify %t/tu_chain.c
@@ -63,6 +68,7 @@
 // Test incremental loading order: resolve A's macros first, then import B and C.
 // RUN: %clang_cc1 -fmodules -fno-implicit-modules -fmodules-local-submodule-visibility \
 // RUN:   -x c -fmodule-map-file=%t/module.modulemap -I %t \
+// RUN:   -fmodule-related-to-pch \
 // RUN:   -fmodule-file=A=%t/A.pcm -fmodule-file=B=%t/B.pcm \
 // RUN:   -fmodule-file=C=%t/C.pcm \
 // RUN:   -fsyntax-only -verify %t/tu_incremental.c
@@ -70,11 +76,13 @@
 // Test PCH importing C and consumed alongside sibling D.
 // RUN: %clang_cc1 -fmodules -fno-implicit-modules -fmodules-local-submodule-visibility \
 // RUN:   -x c -fmodule-map-file=%t/module.modulemap -I %t \
+// RUN:   -fmodule-related-to-pch \
 // RUN:   -fmodule-file=A=%t/A.pcm -fmodule-file=B=%t/B.pcm \
 // RUN:   -fmodule-file=C=%t/C.pcm \
 // RUN:   -emit-pch %t/prefix.h -o %t/prefix.pch
 // RUN: %clang_cc1 -fmodules -fno-implicit-modules -fmodules-local-submodule-visibility \
 // RUN:   -x c -fmodule-map-file=%t/module.modulemap -I %t \
+// RUN:   -fmodule-related-to-pch \
 // RUN:   -fmodule-file=A=%t/A.pcm -fmodule-file=B=%t/B.pcm \
 // RUN:   -fmodule-file=C=%t/C.pcm -fmodule-file=D=%t/D.pcm \
 // RUN:   -include-pch %t/prefix.pch -fsyntax-only -verify %t/tu_pch.c
