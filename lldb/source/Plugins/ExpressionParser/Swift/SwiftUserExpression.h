@@ -165,7 +165,7 @@ private:
   class ResultDelegate : public Materializer::PersistentVariableDelegate {
   public:
     ResultDelegate(lldb::TargetSP target, SwiftUserExpression &, bool is_error);
-    ConstString GetName() override;
+    std::string GetName() override;
     void DidDematerialize(lldb::ExpressionVariableSP &variable) override;
 
     void RegisterPersistentState(PersistentExpressionState *persistent_state);
@@ -185,7 +185,7 @@ private:
       : public Materializer::PersistentVariableDelegate {
   public:
     PersistentVariableDelegate(SwiftUserExpression &);
-    ConstString GetName() override;
+    std::string GetName() override;
     void DidDematerialize(lldb::ExpressionVariableSP &variable) override;
   };
 

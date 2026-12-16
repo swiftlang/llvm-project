@@ -400,7 +400,7 @@ public:
   bool IsPreferredLanguageRuntimeFor(ValueObject &in_value) override;
   llvm::Error GetObjectDescription(Stream &str, ValueObject &object) override;
   CompilerType GetConcreteType(ExecutionContextScope *exe_scope,
-                               ConstString abstract_type_name) override;
+                               llvm::StringRef abstract_type_name) override;
   CompilerType GetBaseClass(CompilerType class_ty);
 
   CompilerType GetTypeFromMetadata(TypeSystemSwift &tss, Address address);
@@ -651,7 +651,7 @@ public:
   static bool IsSwiftClassName(const char *name);
   /// Determines wether \c variable is the "self" object.
   static bool IsSelf(Variable &variable);
-  bool IsAllowedRuntimeValue(ConstString name) override;
+  bool IsAllowedRuntimeValue(llvm::StringRef name) override;
 
   lldb::SyntheticChildrenSP
   GetBridgedSyntheticChildProvider(ValueObject &valobj);

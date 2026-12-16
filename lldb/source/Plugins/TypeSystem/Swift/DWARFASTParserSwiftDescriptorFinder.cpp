@@ -177,7 +177,8 @@ getTypeAndDie(TypeSystemSwiftTypeRef &ts, const swift::reflection::TypeRef *TR,
 
   TypeSP lldb_type = ts.FindTypeInModule(type.GetOpaqueQualType());
   if (!lldb_type && llvm::isa<swift::reflection::BuiltinTypeRef>(TR))
-    lldb_type = ts.FindBuiltinTypeInModule(type.GetMangledTypeName());
+    lldb_type =
+        ts.FindBuiltinTypeInModule(ConstString(type.GetMangledTypeName()));
   if (!lldb_type) {
     if (ts.ContainsBoundGenericType(type.GetOpaqueQualType())) {
       CompilerType generic_type = ts.MapOutOfContext(type.GetOpaqueQualType());
@@ -382,7 +383,7 @@ public:
       bool is_var = false;
       fields.emplace_back(std::make_unique<DWARFFieldRecordImpl>(
           is_indirect_case, is_var, ConstString(member_field_name),
-          canonical.GetMangledTypeName()));
+          ConstString(canonical.GetMangledTypeName())));
     }
     return fields;
   }
@@ -459,7 +460,7 @@ public:
                    member_compiler_type.GetMangledTypeName());
           canonical = member_compiler_type;
         }
-        member_mangled_typename = canonical.GetMangledTypeName();
+        member_mangled_typename = ConstString(canonical.GetMangledTypeName());
       }
 
       // Unused by type info construction.
@@ -570,9 +571,8 @@ DWARFASTParserSwift::getBuiltinTypeDescriptor(
   auto addressable_for_dependencies = false;
 
   return std::make_unique<DWARFBuiltinTypeDescriptorImpl>(
-      byte_size, alignment, stride, num_extra_inhabitants,
-      borrowability, addressable_for_dependencies,
-      type.GetMangledTypeName());
+      byte_size, alignment, stride, num_extra_inhabitants, borrowability,
+      addressable_for_dependencies, ConstString(type.GetMangledTypeName()));
 }
 
 namespace {
@@ -626,6 +626,6 @@ DWARFASTParserSwift::getFieldDescriptor(const swift::reflection::TypeRef *TR,
   NodePointer superclass_pointer = GetCanonicalDemangleTree(superclass_die);
 
   return std::make_unique<DWARFFieldDescriptorImpl>(
-      *kind, superclass_pointer, m_swift_typesystem, type.GetMangledTypeName(),
-      die);
+      *kind, superclass_pointer, m_swift_typesystem,
+      ConstString(type.GetMangledTypeName()), die);
 }

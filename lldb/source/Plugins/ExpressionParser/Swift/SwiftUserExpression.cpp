@@ -340,13 +340,11 @@ static llvm::Error AddVariableInfo(
     lldb::VariableSP variable_sp, DiagnosticManager &diagnostic_manager,
     lldb::StackFrameSP &stack_frame_sp,
     SwiftASTContextForExpressions &ast_context, SwiftLanguageRuntime *runtime,
-    llvm::SmallDenseSet<const char *, 8> &processed_variables,
+    llvm::SmallDenseSet<llvm::StringRef, 8> &processed_variables,
     llvm::SmallVectorImpl<SwiftASTManipulator::VariableInfo> &local_variables,
     lldb::DynamicValueType use_dynamic,
     lldb::BindGenericTypes bind_generic_types, std::string &self_type_error) {
   StringRef name = variable_sp->GetUnqualifiedName();
-  const char *name_cstr = name.data();
-  assert(StringRef(name_cstr) == name && "missing null terminator");
   if (name.empty())
     return llvm::Error::success();
 
@@ -354,7 +352,7 @@ static llvm::Error AddVariableInfo(
   // is processed (as the special self argument) even if it is
   // shadowed by a local variable.
   bool is_self = SwiftLanguageRuntime::IsSelf(*variable_sp);
-  const char *overridden_name = name_cstr;
+  StringRef overridden_name = name;
   if (is_self)
     overridden_name = "$__lldb_injected_self";
 
@@ -455,12 +453,14 @@ static llvm::Error AddVariableInfo(
 
     // Not realizing self is a fatal error for an expression and the
     // Swift compiler error alone is not particularly useful.
-    if (is_self)
+    if (is_self) {
+      std::string type_name = target_type.GetDisplayTypeName();
       return llvm::createStringError(
           llvm::inconvertibleErrorCode(),
           "Discarding self because we couldn't fully realize it, "
           "our best attempt was: %s.",
-          target_type.GetDisplayTypeName().AsCString("<unknown>"));
+          type_name.empty() ? "<unknown>" : type_name.c_str());
+    }
     return llvm::Error::success();
   }
 
@@ -579,7 +579,8 @@ static llvm::Error RegisterAllVariables(
 
   // Proceed from the innermost scope outwards, adding all variables
   // not already shadowed by an inner declaration.
-  llvm::SmallDenseSet<const char *, 8> processed_names;
+  // The names are owned by \c variables.
+  llvm::SmallDenseSet<llvm::StringRef, 8> processed_names;
   for (size_t vi = 0, ve = variables.GetSize(); vi != ve; ++vi)
     if (auto error = AddVariableInfo(
             {variables.GetVariableAtIndex(vi)}, diagnostic_manager,
@@ -1261,7 +1262,7 @@ SwiftUserExpression::ResultDelegate::ResultDelegate(
     lldb::TargetSP target, SwiftUserExpression &, bool is_error)
     : m_target_sp(target), m_is_error(is_error) {}
 
-ConstString SwiftUserExpression::ResultDelegate::GetName() {
+std::string SwiftUserExpression::ResultDelegate::GetName() {
   return m_persistent_state->GetNextPersistentVariableName(m_is_error);
 }
 
@@ -1282,8 +1283,8 @@ lldb::ExpressionVariableSP &SwiftUserExpression::ResultDelegate::GetVariable() {
 SwiftUserExpression::PersistentVariableDelegate::PersistentVariableDelegate(
     SwiftUserExpression &) {}
 
-ConstString SwiftUserExpression::PersistentVariableDelegate::GetName() {
-  return ConstString();
+std::string SwiftUserExpression::PersistentVariableDelegate::GetName() {
+  return {};
 }
 
 void SwiftUserExpression::PersistentVariableDelegate::DidDematerialize(

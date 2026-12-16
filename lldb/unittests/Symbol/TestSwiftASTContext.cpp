@@ -349,8 +349,7 @@ TEST_F(TestSwiftASTContext, GetTypeNameNullType) {
 #ifndef NDEBUG
   // The mock constructor is only available in asserts mode.
   auto context = std::make_shared<SwiftASTContextTester>();
-  EXPECT_EQ(context->GetTypeName(nullptr, false),
-            ConstString("<invalid type>"));
+  EXPECT_EQ(context->GetTypeName(nullptr, false), "<invalid type>");
 #endif
 }
 
@@ -359,8 +358,7 @@ TEST_F(TestSwiftASTContext, GetTypeNameFatalError) {
   // The mock constructor is only available in asserts mode.
   auto context = std::make_shared<SwiftASTContextTester>();
   context->RaiseFatalError("unit test error");
-  EXPECT_EQ(context->GetTypeName(nullptr, false),
-            ConstString("<invalid Swift context>"));
+  EXPECT_EQ(context->GetTypeName(nullptr, false), "<invalid Swift context>");
 #endif
 }
 #endif // NDEBUG

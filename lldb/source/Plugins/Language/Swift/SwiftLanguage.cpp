@@ -111,19 +111,20 @@ void SwiftLanguage::Initialize() {
   }
 
   lldb_private::formatters::NSString_Additionals::GetAdditionalSummaries()
-      .emplace(
+      .try_emplace(
           g_SwiftSharedStringClass,
           lldb_private::formatters::swift::SwiftSharedString_SummaryProvider);
   lldb_private::formatters::NSString_Additionals::GetAdditionalSummaries()
-      .emplace(
+      .try_emplace(
           g_SwiftStringStorageClass,
           lldb_private::formatters::swift::SwiftStringStorage_SummaryProvider);
   lldb_private::formatters::NSArray_Additionals::GetAdditionalSummaries()
-      .emplace(g_NSArrayClass1,
-               lldb_private::formatters::swift::Array_SummaryProvider);
+      .try_emplace(g_NSArrayClass1,
+                   lldb_private::formatters::swift::Array_SummaryProvider);
   lldb_private::formatters::NSArray_Additionals::GetAdditionalSynthetics()
-      .emplace(g_NSArrayClass1,
-               lldb_private::formatters::swift::ArraySyntheticFrontEndCreator);
+      .try_emplace(
+          g_NSArrayClass1,
+          lldb_private::formatters::swift::ArraySyntheticFrontEndCreator);
 
   static std::once_flag g_initialize_swift_modules_once;
   std::call_once(g_initialize_swift_modules_once, initializeSwiftModules);
@@ -997,9 +998,8 @@ SwiftLanguage::GetHardcodedSummaries() {
         return swift_metatype_summary_sp;
       }
       llvm::StringRef tau_ = u8"$\u03C4_";
-      if (valobj.GetName().GetLength() > 12 &&
-          valobj.GetName().GetStringRef().starts_with(tau_) &&
-          type.GetTypeName() == g_RawPointerType) {
+      if (valobj.GetName().size() > 12 && valobj.GetName().starts_with(tau_) &&
+          type.GetTypeName() == g_RawPointerType.GetStringRef()) {
         if (!swift_metatype_summary_sp.get()) {
           TypeSummaryImpl::Flags flags;
           flags.SetCascades(true)
@@ -1144,12 +1144,12 @@ class ValueObjectWrapperSyntheticChildren : public SyntheticChildren {
       return idx == 0 ? m_backend.GetSP() : nullptr;
     }
 
-    llvm::Expected<size_t> GetIndexOfChildWithName(ConstString name) override {
+    llvm::Expected<size_t>
+    GetIndexOfChildWithName(llvm::StringRef name) override {
       if (m_backend.GetName() == name) {
         return 0;
       }
-      return llvm::createStringError("Type has no child named '%s'",
-                                     name.AsCString(""));
+      return llvm::createStringErrorV("Type has no child named '{0}'", name);
     }
 
     lldb::ChildCacheState Update() override {
@@ -1159,7 +1159,7 @@ class ValueObjectWrapperSyntheticChildren : public SyntheticChildren {
     bool MightHaveChildren() override { return true; }
 
     std::string GetSyntheticTypeName() override {
-      return m_backend.GetCompilerType().GetTypeName().GetStringRef().str();
+      return m_backend.GetCompilerType().GetTypeName();
     }
   };
 
@@ -1291,7 +1291,7 @@ SwiftLanguage::GetHardcodedSynthetics() {
               if ((TypeSystemClang::IsObjCObjectPointerType(type) ||
                    TypeSystemClang::IsObjCObjectOrInterfaceType(type)) &&
                   SwiftLanguageRuntime::IsSwiftClassName(
-                      type.GetTypeName().GetCString()))
+                      type.GetTypeName().c_str()))
                 return true;
 
               return false;
@@ -1413,7 +1413,7 @@ SwiftLanguage::GetHardcodedSynthetics() {
         }
       }
 
-      casted_to_swift->SetName(ConstString("Swift_Type"));
+      casted_to_swift->SetName("Swift_Type");
 
       SyntheticChildrenSP synth_sp;
       if (should_wrap_in_ptr) {
@@ -1512,7 +1512,7 @@ SwiftLanguage::GetHardcodedSynthetics() {
         return nullptr;
       }
 
-      casted->SetName(ConstString("Clang_Type"));
+      casted->SetName("Clang_Type");
 
       SyntheticChildrenSP synth_sp =
           SyntheticChildrenSP(new ValueObjectWrapperSyntheticChildren(
@@ -1567,9 +1567,10 @@ SwiftLanguage::GetPossibleFormattersMatches(
   if (!runtime->GetDynamicTypeAndAddress(valobj, use_dynamic, type_and_or_name,
                                          address, value_type, local_buffer))
     return result;
-  if (ConstString name = type_and_or_name.GetName())
+  if (std::string name = type_and_or_name.GetName(); !name.empty())
     result.push_back(
-        {name, valobj.GetTargetSP()->GetDebugger().GetScriptInterpreter(),
+        {std::move(name),
+         valobj.GetTargetSP()->GetDebugger().GetScriptInterpreter(),
          TypeImpl(compiler_type), FormattersMatchCandidate::Flags{}});
   return result;
 }
@@ -1747,7 +1748,7 @@ std::unique_ptr<Language::TypeScavenger> SwiftLanguage::GetTypeScavenger() {
                                 .dyn_cast_or_null<SwiftASTContext>())
                       if (auto ts = swift_ast_ctx->GetTypeSystemSwiftTypeRef())
                         result_type = ts->GetTypeFromMangledTypename(
-                            result_type.GetMangledTypeName());
+                            ConstString(result_type.GetMangledTypeName()));
                   }
                   results.insert(TypeOrDecl(result_type));
                 }
@@ -1938,7 +1939,7 @@ LazyBool SwiftLanguage::IsLogicalTrue(ValueObject &valobj, Status &error) {
   Flags type_flags(valobj_type.GetTypeInfo());
   if (valobj_type.GetTypeSystem().isa_and_nonnull<TypeSystemSwift>()) {
     if (type_flags.AllSet(eTypeIsStructUnion) &&
-        valobj_type.GetTypeName() == g_SwiftBool) {
+        valobj_type.GetTypeName() == g_SwiftBool.GetStringRef()) {
       ValueObjectSP your_value_sp(valobj.GetChildMemberWithName(g_value, true));
       if (!your_value_sp) {
         error = Status::FromErrorString("unexpected data layout");
@@ -2103,7 +2104,7 @@ std::string SwiftLanguage::GetFunctionDisplayArgs(
       continue;
     StreamString ss;
     const char *var_representation = nullptr;
-    const char *var_name = var_value_sp->GetName().GetCString();
+    std::string var_name = var_value_sp->GetName().str();
     if (var_value_sp->GetCompilerType().IsValid()) {
       if (var_value_sp && exe_scope->CalculateTarget())
         var_value_sp = var_value_sp->GetQualifiedRepresentationIfAvailable(
@@ -2133,13 +2134,13 @@ std::string SwiftLanguage::GetFunctionDisplayArgs(
       s.PutCString(", ");
     if (var_value_sp->GetError().Success()) {
       if (var_representation)
-        s.Printf("%s=%s", var_name, var_representation);
+        s.Printf("%s=%s", var_name.c_str(), var_representation);
       else
-        s.Printf("%s=%s at %s", var_name,
-                 var_value_sp->GetTypeName().GetCString(),
+        s.Printf("%s=%s at %s", var_name.c_str(),
+                 var_value_sp->GetTypeName().c_str(),
                  var_value_sp->GetLocationAsCString());
     } else
-      s.Printf("%s=<unavailable>", var_name);
+      s.Printf("%s=<unavailable>", var_name.c_str());
   }
 
   if (close_paren)

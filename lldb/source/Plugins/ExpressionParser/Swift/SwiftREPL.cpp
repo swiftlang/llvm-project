@@ -451,12 +451,12 @@ lldb::offset_t SwiftREPL::GetDesiredIndentation(const StringList &lines,
 lldb::LanguageType SwiftREPL::GetLanguage() { return eLanguageTypeSwift; }
 
 bool isThrownError(ValueObjectSP valobj_sp) {
-  ConstString name = valobj_sp->GetName();
-  size_t length = name.GetLength();
+  llvm::StringRef name = valobj_sp->GetName();
+  size_t length = name.size();
   if (length < 3)
     return false;
 
-  const char *name_cstr = name.AsCString(nullptr);
+  const char *name_cstr = name.data();
   if (name_cstr[0] != '$')
     return false;
   if (name_cstr[1] != 'E')
@@ -480,7 +480,7 @@ bool SwiftREPL::PrintOneVariable(Debugger &debugger,
     if (lldb::ValueObjectSP valobj_sp = var->GetValueObject()) {
       Flags valobj_type_flags(valobj_sp->GetCompilerType().GetTypeInfo());
       const bool is_swift(valobj_type_flags.AllSet(eTypeIsSwift));
-      if ((var->GetName().AsCString("anonymous")[0] != '$') && is_swift) {
+      if (!var->GetName().starts_with("$") && is_swift) {
         is_computed = llvm::cast<SwiftExpressionVariable>(var)->GetIsComputed();
       } else {
         return false;
@@ -525,6 +525,7 @@ bool SwiftREPL::PrintOneVariable(Debugger &debugger,
       if (type_name.empty() || var_name.empty())
         return false;
 
+      std::string type_name_str(type_name);
       // Try to get the SwiftASTContext representation of the type. It
       // will hide Objective-C implemention details that are not
       // publicly declared in the SDK.
@@ -544,10 +545,9 @@ bool SwiftREPL::PrintOneVariable(Debugger &debugger,
               dynamic_type.GetTypeSystem().dyn_cast_or_null<TypeSystemSwift>();
           if (ts &&
               ts->IsImportedType(dynamic_type.GetOpaqueQualType(), nullptr))
-            type_name = static_type.GetDisplayTypeName().GetStringRef();
+            type_name_str = static_type.GetDisplayTypeName();
         }
       }
-      std::string type_name_str(type_name);
       for (auto iter = type_name_str.find(" *"); iter != std::string::npos;
            iter = type_name_str.find(" *")) {
         type_name_str.erase(iter, 2);

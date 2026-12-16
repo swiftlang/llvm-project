@@ -57,8 +57,8 @@ ExtractSomeIfAny(ValueObject *optional,
   if (!optional)
     return {};
 
-  static ConstString g_some("some");
-  static ConstString g_none("none");
+  static const std::string g_some("some");
+  static const std::string g_none("none");
 
   ValueObjectSP non_synth_valobj = optional->GetNonSyntheticValue();
   if (!non_synth_valobj)
@@ -163,9 +163,9 @@ ExtractSomeIfAny(ValueObject *optional,
   if (!*projected)
     return nullptr;
 
-  ConstString value = (*projected)->GetName();
+  llvm::StringRef value = (*projected)->GetName();
 
-  if (!value)
+  if (value.empty())
     return {};
 
   if (value != g_some)
@@ -318,7 +318,7 @@ lldb::ValueObjectSP lldb_private::formatters::swift::
   // A clone is a ValueObjectCast, which stands in for its parent
   // rather than nesting under it, so the children hang off the
   // Optional directly.
-  if (ValueObjectSP transparent_sp = some->Clone(ConstString()))
+  if (ValueObjectSP transparent_sp = some->Clone(""))
     some = transparent_sp;
 
   // Children inherit this flag, and it makes GetExpressionPath() emit a raw
@@ -357,11 +357,11 @@ bool lldb_private::formatters::swift::SwiftOptionalSyntheticFrontEnd::
   return IsEmpty() ? false : true;
 }
 
-llvm::Expected<size_t> lldb_private::formatters::swift::
-    SwiftOptionalSyntheticFrontEnd::GetIndexOfChildWithName(ConstString name) {
+llvm::Expected<size_t>
+lldb_private::formatters::swift::SwiftOptionalSyntheticFrontEnd::
+    GetIndexOfChildWithName(llvm::StringRef name) {
   if (IsEmpty())
-    return llvm::createStringError("Type has no child named '%s'",
-                                   name.AsCString(""));
+    return llvm::createStringErrorV("Type has no child named '{0}'", name);
 
   return m_some->GetIndexOfChildWithName(name);
 }

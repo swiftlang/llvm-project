@@ -66,14 +66,15 @@ public:
   GetDescriptorFinder(ExecutionContextScope *exe_scope = nullptr) override {
     return m_real->GetDescriptorFinder(exe_scope);
   }
-  ConstString DeclGetName(void *opaque_decl) override {
+  std::string DeclGetName(void *opaque_decl) override {
     return m_real->DeclGetName(opaque_decl);
   }
   std::vector<CompilerDecl>
-  DeclContextFindDeclByName(void *opaque_decl_ctx, ConstString name,
-                            const bool ignore_imported_decls) override {
+  DeclContextFindDeclByName(void *opaque_decl_ctx, llvm::StringRef name,
+                            const bool ignore_imported_decls,
+                            CompilerContextKind kinds) override {
     return m_real->DeclContextFindDeclByName(opaque_decl_ctx, name,
-                                             ignore_imported_decls);
+                                             ignore_imported_decls, kinds);
   }
   bool DeclContextIsContainedInLookup(void *opaque_decl_ctx,
                                       void *other_opaque_decl_ctx) override {
@@ -116,15 +117,15 @@ public:
   uint32_t GetPointerByteSize() override {
     return m_real->GetPointerByteSize();
   }
-  ConstString GetTypeName(lldb::opaque_compiler_type_t type,
+  std::string GetTypeName(lldb::opaque_compiler_type_t type,
                           bool BaseOnly) override {
     return m_real->GetTypeName(type, BaseOnly);
   }
-  ConstString GetDisplayTypeName(lldb::opaque_compiler_type_t type,
+  std::string GetDisplayTypeName(lldb::opaque_compiler_type_t type,
                                  const SymbolContext *sc) override {
     return m_real->GetDisplayTypeName(type, sc);
   }
-  ConstString GetMangledTypeName(lldb::opaque_compiler_type_t type) override {
+  std::string GetMangledTypeName(lldb::opaque_compiler_type_t type) override {
     return m_real->GetMangledTypeName(type);
   }
   uint32_t GetTypeInfo(lldb::opaque_compiler_type_t type,

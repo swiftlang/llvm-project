@@ -127,7 +127,7 @@ public:
       return;
     }
 
-    ConstString name = m_delegate
+    std::string name = m_delegate
                            ? m_delegate->GetName()
                            : persistent_state->GetNextPersistentVariableName();
 
@@ -199,7 +199,7 @@ public:
               {SwiftASTContext::GetSwiftASTContext(
                    &m_swift_decl->getASTContext()),
                m_swift_decl},
-              name.GetStringRef());
+              name);
     }
 
     return;
@@ -389,8 +389,7 @@ public:
       if (last_component.empty())
         continue;
 
-      if (m_persistent_variable_sp->GetName().GetStringRef() ==
-              last_component) {
+      if (m_persistent_variable_sp->GetName() == last_component) {
         ExecutionContextScope *exe_scope =
             execution_unit->GetBestExecutionContextScope();
 
@@ -405,7 +404,7 @@ public:
             m_persistent_variable_sp->GetCompilerType();
 
         m_persistent_variable_sp->m_live_sp = ValueObjectConstResult::Create(
-            exe_scope, compiler_type, m_persistent_variable_sp->GetName(),
+            exe_scope, compiler_type, m_persistent_variable_sp->GetName().str(),
             variable.m_remote_addr, eAddressTypeLoad,
             execution_unit->GetAddressByteSize());
 
@@ -463,7 +462,7 @@ public:
 
     dump_stream.Printf("0x%" PRIx64 ": EntityPersistentVariable (%s)\n",
                        load_addr,
-                       m_persistent_variable_sp->GetName().AsCString(""));
+                       m_persistent_variable_sp->GetName().str().c_str());
 
     {
       dump_stream.Printf("Pointer:\n");

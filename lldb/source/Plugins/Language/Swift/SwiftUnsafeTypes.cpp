@@ -57,10 +57,9 @@ SwiftUnsafeType::SwiftUnsafeType(ValueObject &valobj, UnsafePointerKind kind)
 lldb::addr_t SwiftUnsafeType::GetAddress(llvm::StringRef child_name) {
   ConstString name(child_name);
   ValueObjectSP optional_value_sp(m_valobj.GetChildMemberWithName(name, true));
-  assert(optional_value_sp && optional_value_sp->GetCompilerType()
-                                  .GetTypeName()
-                                  .GetStringRef()
-                                  .starts_with("Swift.Optional"));
+  assert(optional_value_sp &&
+         llvm::StringRef(optional_value_sp->GetCompilerType().GetTypeName())
+             .starts_with("Swift.Optional"));
 
   if (!optional_value_sp || !optional_value_sp->GetSyntheticValue()) {
     LLDB_LOG(GetLog(LLDBLog::DataFormatters),
@@ -101,7 +100,7 @@ lldb::addr_t SwiftUnsafeType::GetAddress(llvm::StringRef child_name) {
   ValueObjectSP unsafe_ptr_value_sp = synth_optional_sp;
   // Work around a bug in GetSyntheticValue(), which doesn't return
   // the result of SyntheticFrontend::GetSyntheticValue().
-  assert(type.GetTypeName().GetStringRef().starts_with("Swift.Unsafe"));
+  assert(llvm::StringRef(type.GetTypeName()).starts_with("Swift.Unsafe"));
   if (!type.IsValid()) {
     LLDB_LOG(GetLog(LLDBLog::DataFormatters),
              "{0}: Couldn't get the compiler type for the "
@@ -468,7 +467,8 @@ std::unique_ptr<SwiftUnsafeType> SwiftUnsafeType::Create(ValueObject &valobj) {
     return nullptr;
   }
 
-  llvm::StringRef valobj_type_name(type.GetTypeName().GetCString());
+  std::string type_name = type.GetTypeName();
+  llvm::StringRef valobj_type_name(type_name);
   valobj_type_name.consume_front("Swift.");
   bool is_unsafe = valobj_type_name.consume_front("Unsafe");
   valobj_type_name.consume_front("Mutable");
@@ -586,7 +586,7 @@ ExtractChildrenFromSwiftPointerValueObject(ValueObjectSP valobj_sp,
     idx_name.Printf("[%zu]", i);
     DataExtractor data(buffer_data, i * element_stride, element_stride);
     children.push_back(valobj_sp->CreateChildValueObjectFromData(
-        idx_name.GetString(), data, exe_ctx_ref, element_type));
+        idx_name.GetString().str(), data, exe_ctx_ref, element_type));
   }
 
   return children;
@@ -611,7 +611,7 @@ public:
   lldb::ValueObjectSP GetChildAtIndex(uint32_t idx) override;
   lldb::ChildCacheState Update() override;
   bool MightHaveChildren() override;
-  llvm::Expected<size_t> GetIndexOfChildWithName(ConstString name) override;
+  llvm::Expected<size_t> GetIndexOfChildWithName(llvm::StringRef name) override;
 
 private:
   std::unique_ptr<SwiftUnsafeType> m_unsafe_ptr;
@@ -680,11 +680,10 @@ bool lldb_private::formatters::swift::UnsafeTypeSyntheticFrontEnd::
 }
 
 llvm::Expected<size_t> lldb_private::formatters::swift::
-    UnsafeTypeSyntheticFrontEnd::GetIndexOfChildWithName(ConstString name) {
+    UnsafeTypeSyntheticFrontEnd::GetIndexOfChildWithName(llvm::StringRef name) {
   if (m_unsafe_ptr && m_unsafe_ptr->HasPointee() && name == "pointee")
     return 0;
-  return llvm::createStringError("Type has no child named '%s'",
-                                 name.AsCString(""));
+  return llvm::createStringErrorV("Type has no child named '{0}'", name);
 }
 
 SyntheticChildrenFrontEnd *

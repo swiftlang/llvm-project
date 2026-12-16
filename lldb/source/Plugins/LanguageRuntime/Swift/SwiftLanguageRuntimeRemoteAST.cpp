@@ -112,7 +112,7 @@ std::optional<uint64_t> SwiftLanguageRuntime::GetMemberVariableOffsetRemoteAST(
     LLDB_LOGF(GetLog(LLDBLog::Types),
               "[MemberVariableOffsetResolver] type is a class - trying to "
               "get metadata for valueobject %s",
-              (instance ? instance->GetName().AsCString("") : "<null>"));
+              (instance ? instance->GetName().str().c_str() : "<null>"));
     if (instance) {
       lldb::addr_t pointer = instance->GetPointerValue().address;
       if (!pointer || pointer == LLDB_INVALID_ADDRESS)
@@ -138,7 +138,7 @@ std::optional<uint64_t> SwiftLanguageRuntime::GetMemberVariableOffsetRemoteAST(
           LLDB_LOGF(
               GetLog(LLDBLog::Types),
               "[MemberVariableOffsetResolver] resolved non-class type = %s",
-              bound.GetTypeName().AsCString(""));
+              bound.GetTypeName().c_str());
 
           swift_type = scratch_ctx->GetCanonicalSwiftType(bound).getPointer();
           MemberID key{swift_type, ConstString(member_name).GetCString()};
@@ -209,7 +209,7 @@ ConstString SwiftLanguageRuntime::GetDynamicTypeName_ClassRemoteAST(
         /*skipArtificial=*/true);
     if (instance_type) {
       auto ref_type = ToCompilerType(instance_type.getValue());
-      ConstString name = ref_type.GetMangledTypeName();
+      ConstString name(ref_type.GetMangledTypeName());
       if (!name)
         LLDB_LOG(GetLog(LLDBLog::Types), "could not get type metadata:{0}\n",
                  instance_type.getFailure().render());
@@ -275,8 +275,8 @@ SwiftLanguageRuntime::BindGenericTypeParametersRemoteAST(
   auto sc = stack_frame.GetSymbolContext(lldb::eSymbolContextEverything);
   if (auto ts =
           base_type.GetTypeSystem().dyn_cast_or_null<TypeSystemSwiftTypeRef>())
-    return BindGenericTypeParameters(stack_frame, *ts,
-                                     base_type.GetMangledTypeName());
+    return BindGenericTypeParameters(
+        stack_frame, *ts, ConstString(base_type.GetMangledTypeName()));
 
   Status error;
   auto &target = GetProcess().GetTarget();
@@ -486,7 +486,7 @@ CompilerType SwiftLanguageRuntime::MetadataPromise::FulfillTypePromise(
                        result.getValue().getPointer()};
     if (log)
       log->Printf("[MetadataPromise] result is type %s",
-                  m_compiler_type->GetTypeName().AsCString(""));
+                  m_compiler_type->GetTypeName().c_str());
     return m_compiler_type.value();
   } else {
     const auto &failure = result.getFailure();
