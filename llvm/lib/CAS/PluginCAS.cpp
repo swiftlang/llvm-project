@@ -17,6 +17,7 @@
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/CAS/ActionCache.h"
 #include "llvm/CAS/ObjectStore.h"
+#include "llvm/Support/Compiler.h"
 #include "llvm/Support/DynamicLibrary.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/MemoryBuffer.h"
@@ -25,6 +26,17 @@ using namespace llvm;
 using namespace llvm::cas;
 
 namespace {
+
+/// The number of plugin callbacks that the current thread is running.
+static LLVM_THREAD_LOCAL unsigned PluginCallbackDepth = 0;
+
+/// Marks the current thread as running a callback from the plugin, which may
+/// run on one of the plugin's own threads or inside another call into the
+/// plugin, to check that the plugin isn't disposed of there.
+struct PluginCallbackScope {
+  PluginCallbackScope() { ++PluginCallbackDepth; }
+  ~PluginCallbackScope() { --PluginCallbackDepth; }
+};
 
 class PluginCASContext : public CASContext {
 public:
@@ -36,7 +48,15 @@ public:
   create(StringRef PluginPath, StringRef OnDiskPath,
          ArrayRef<std::pair<std::string, std::string>> PluginArgs);
 
-  ~PluginCASContext() { Functions.cas_dispose(c_cas); }
+  ~PluginCASContext() {
+    // In-flight requests keep the CAS alive, and their callbacks may run on
+    // the plugin's threads, which can't dispose of it. So clients must not
+    // release their last reference to the CAS while they have requests in
+    // flight, or from inside a callback.
+    assert(PluginCallbackDepth == 0 &&
+           "plugin CAS released from a plugin callback");
+    Functions.cas_dispose(c_cas);
+  }
 
   llcas_functions_t Functions{};
   llcas_cas_t c_cas = nullptr;
@@ -360,6 +380,7 @@ void PluginObjectStore::loadIfExistsAsync(
   };
   auto LoadObjCB = [](void *c_ctx, llcas_lookup_result_t c_result,
                       llcas_loaded_object_t c_obj, char *c_err) {
+    PluginCallbackScope Scope;
     auto getObjAndDispose =
         [&](LoadObjCtx *Ctx) -> Expected<std::optional<ObjectHandle>> {
       llvm::scope_exit _([Ctx]() { delete Ctx; });
@@ -611,6 +632,7 @@ void PluginActionCache::getImplAsync(
   };
   auto CacheGetCB = [](void *c_ctx, llcas_lookup_result_t c_result,
                        llcas_objectid_t c_value, char *c_err) {
+    PluginCallbackScope Scope;
     auto getValueAndDispose =
         [&](CacheGetCtx *Ctx) -> Expected<std::optional<CASID>> {
       llvm::scope_exit _([Ctx]() { delete Ctx; });
@@ -680,6 +702,7 @@ void PluginActionCache::putImplAsync(ArrayRef<uint8_t> ResolvedKey,
     unique_function<void(Error)> Callback;
   };
   auto CachePutCB = [](void *c_ctx, bool failed, char *c_err) {
+    PluginCallbackScope Scope;
     auto checkForErrorAndDispose = [&](CachePutCtx *Ctx) -> Error {
       llvm::scope_exit _([Ctx]() { delete Ctx; });
       if (failed)

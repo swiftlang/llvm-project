@@ -98,7 +98,8 @@ public:
     TMBuilder.Options.MCOptions.LibraryOptions = &LibraryOptions;
   }
 
-  /// Waits for the asynchronous cache requests that are still in flight.
+  /// Waits for the asynchronous cache requests that are still in flight, for
+  /// a limited time.
   LLVM_ABI ~ThinLTOCodeGenerator();
 
   /// Add given module to the code generator.
