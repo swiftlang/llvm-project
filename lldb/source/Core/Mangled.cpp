@@ -271,7 +271,7 @@ ConstString Mangled::GetDemangledName( // BEGIN SWIFT
     options.sc = sc;
     // END SWIFT
     Language::DemangledName demangled =
-        lang->DemangleSymbol(m_mangled, scheme, options);
+        lang->DemangleSymbol(m_mangled.GetStringRef(), scheme, options);
     // BEGIN SWIFT
     if (!demangled.cache)
       return ConstString(demangled.name);
@@ -300,7 +300,7 @@ std::optional<DemangledNameInfo> Mangled::ComputeDemangledInfo() const {
 
   Language::DemangleOptions options;
   options.want_info = true;
-  return lang->DemangleSymbol(m_mangled, scheme, options).info;
+  return lang->DemangleSymbol(m_mangled.GetStringRef(), scheme, options).info;
 }
 
 ConstString Mangled::GetDisplayDemangledName(
@@ -309,7 +309,8 @@ ConstString Mangled::GetDisplayDemangledName(
     // END SWIFT
 ) const {
   if (Language *lang = Language::FindPlugin(GuessLanguage()))
-    if (ConstString display_name = lang->GetDisplayDemangledName(*this, sc))
+    if (ConstString display_name =
+            ConstString(lang->GetDisplayDemangledName(*this, sc)))
       return display_name;
   return GetDemangledName();
 }
@@ -337,7 +338,7 @@ ConstString Mangled::GetName(Mangled::NamePreference preference,
 
   if (preference == ePreferDemangledWithoutArguments) {
     if (Language *lang = Language::FindPlugin(GuessLanguage())) {
-      return lang->GetDemangledFunctionNameWithoutArguments(*this);
+      return ConstString(lang->GetDemangledFunctionNameWithoutArguments(*this));
     }
   }
   if (preference == ePreferDemangled) {
