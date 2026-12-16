@@ -406,8 +406,8 @@ define void @vnsrl_0_i64(ptr %in, ptr %out) {
 ; ZVE32F:       # %bb.0: # %entry
 ; ZVE32F-NEXT:    ld a2, 0(a0)
 ; ZVE32F-NEXT:    ld a0, 16(a0)
-; ZVE32F-NEXT:    sd a0, 8(a1)
 ; ZVE32F-NEXT:    sd a2, 0(a1)
+; ZVE32F-NEXT:    sd a0, 8(a1)
 ; ZVE32F-NEXT:    ret
 ;
 ; ZVZIP-LABEL: vnsrl_0_i64:
@@ -441,8 +441,8 @@ define void @vnsrl_64_i64(ptr %in, ptr %out) {
 ; ZVE32F:       # %bb.0: # %entry
 ; ZVE32F-NEXT:    ld a2, 8(a0)
 ; ZVE32F-NEXT:    ld a0, 24(a0)
-; ZVE32F-NEXT:    sd a0, 8(a1)
 ; ZVE32F-NEXT:    sd a2, 0(a1)
+; ZVE32F-NEXT:    sd a0, 8(a1)
 ; ZVE32F-NEXT:    ret
 ;
 ; ZVZIP-LABEL: vnsrl_64_i64:
@@ -475,8 +475,8 @@ define void @vnsrl_0_double(ptr %in, ptr %out) {
 ; ZVE32F:       # %bb.0: # %entry
 ; ZVE32F-NEXT:    ld a2, 0(a0)
 ; ZVE32F-NEXT:    ld a0, 16(a0)
-; ZVE32F-NEXT:    sd a0, 8(a1)
 ; ZVE32F-NEXT:    sd a2, 0(a1)
+; ZVE32F-NEXT:    sd a0, 8(a1)
 ; ZVE32F-NEXT:    ret
 ;
 ; ZVZIP-LABEL: vnsrl_0_double:
@@ -510,8 +510,8 @@ define void @vnsrl_64_double(ptr %in, ptr %out) {
 ; ZVE32F:       # %bb.0: # %entry
 ; ZVE32F-NEXT:    ld a2, 8(a0)
 ; ZVE32F-NEXT:    ld a0, 24(a0)
-; ZVE32F-NEXT:    sd a0, 8(a1)
 ; ZVE32F-NEXT:    sd a2, 0(a1)
+; ZVE32F-NEXT:    sd a0, 8(a1)
 ; ZVE32F-NEXT:    ret
 ;
 ; ZVZIP-LABEL: vnsrl_64_double:
@@ -1407,8 +1407,8 @@ define void @vnsrl_0_double_two_source(ptr %in0, ptr %in1, ptr %out) {
 ;
 ; ZVE32F-LABEL: vnsrl_0_double_two_source:
 ; ZVE32F:       # %bb.0: # %entry
-; ZVE32F-NEXT:    ld a0, 0(a0)
 ; ZVE32F-NEXT:    ld a1, 0(a1)
+; ZVE32F-NEXT:    ld a0, 0(a0)
 ; ZVE32F-NEXT:    sd a1, 8(a2)
 ; ZVE32F-NEXT:    sd a0, 0(a2)
 ; ZVE32F-NEXT:    ret
@@ -1442,8 +1442,8 @@ define void @vnsrl_64_double_two_source(ptr %in0, ptr %in1, ptr %out) {
 ;
 ; ZVE32F-LABEL: vnsrl_64_double_two_source:
 ; ZVE32F:       # %bb.0: # %entry
-; ZVE32F-NEXT:    ld a0, 8(a0)
 ; ZVE32F-NEXT:    ld a1, 8(a1)
+; ZVE32F-NEXT:    ld a0, 8(a0)
 ; ZVE32F-NEXT:    sd a1, 8(a2)
 ; ZVE32F-NEXT:    sd a0, 0(a2)
 ; ZVE32F-NEXT:    ret

@@ -1738,17 +1738,18 @@ define amdgpu_ps i48 @s_fshr_v2i24(i48 inreg %lhs.arg, i48 inreg %rhs.arg, i48 i
 ; GFX6-NEXT:    v_lshrrev_b32_e32 v2, 16, v0
 ; GFX6-NEXT:    v_lshrrev_b32_e32 v3, 8, v0
 ; GFX6-NEXT:    buffer_store_byte v0, off, s[8:11], 0 offset:27
+; GFX6-NEXT:    buffer_store_byte v1, off, s[8:11], 0 offset:26
 ; GFX6-NEXT:    buffer_store_byte v2, off, s[8:11], 0 offset:29
 ; GFX6-NEXT:    buffer_store_byte v3, off, s[8:11], 0 offset:28
-; GFX6-NEXT:    buffer_store_byte v1, off, s[8:11], 0 offset:26
 ; GFX6-NEXT:    s_waitcnt expcnt(3)
 ; GFX6-NEXT:    buffer_load_dword v0, off, s[8:11], 0 offset:24
-; GFX6-NEXT:    s_waitcnt expcnt(0)
+; GFX6-NEXT:    s_waitcnt expcnt(2)
 ; GFX6-NEXT:    buffer_load_ushort v1, off, s[8:11], 0 offset:28
 ; GFX6-NEXT:    s_waitcnt vmcnt(1)
 ; GFX6-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX6-NEXT:    s_waitcnt vmcnt(0)
 ; GFX6-NEXT:    v_readfirstlane_b32 s1, v1
+; GFX6-NEXT:    s_waitcnt expcnt(0)
 ; GFX6-NEXT:    ; return to shader part epilog
 ;
 ; GFX8-LABEL: s_fshr_v2i24:
@@ -1831,9 +1832,9 @@ define amdgpu_ps i48 @s_fshr_v2i24(i48 inreg %lhs.arg, i48 inreg %rhs.arg, i48 i
 ; GFX8-NEXT:    v_lshrrev_b32_e32 v2, 16, v1
 ; GFX8-NEXT:    v_lshrrev_b32_e32 v3, 8, v1
 ; GFX8-NEXT:    buffer_store_byte v1, off, s[8:11], 0 offset:27
+; GFX8-NEXT:    buffer_store_byte v0, off, s[8:11], 0 offset:26
 ; GFX8-NEXT:    buffer_store_byte v2, off, s[8:11], 0 offset:29
 ; GFX8-NEXT:    buffer_store_byte v3, off, s[8:11], 0 offset:28
-; GFX8-NEXT:    buffer_store_byte v0, off, s[8:11], 0 offset:26
 ; GFX8-NEXT:    buffer_load_dword v0, off, s[8:11], 0 offset:24
 ; GFX8-NEXT:    buffer_load_ushort v1, off, s[8:11], 0 offset:28
 ; GFX8-NEXT:    s_waitcnt vmcnt(1)
@@ -1901,22 +1902,22 @@ define amdgpu_ps i48 @s_fshr_v2i24(i48 inreg %lhs.arg, i48 inreg %rhs.arg, i48 i
 ; GFX9-NEXT:    v_or3_b32 v0, v4, v11, v0
 ; GFX9-NEXT:    v_mul_hi_u32 v4, v8, s1
 ; GFX9-NEXT:    v_lshlrev_b32_e32 v3, 8, v3
-; GFX9-NEXT:    v_mul_u32_u24_e32 v1, 24, v1
 ; GFX9-NEXT:    v_lshl_or_b32 v2, v2, 24, v3
+; GFX9-NEXT:    v_mul_u32_u24_e32 v1, 24, v1
 ; GFX9-NEXT:    v_mul_u32_u24_e32 v3, 24, v4
-; GFX9-NEXT:    v_sub_u32_e32 v1, v6, v1
 ; GFX9-NEXT:    v_sub_u32_e32 v3, s4, v3
-; GFX9-NEXT:    v_add_u32_e32 v1, 8, v1
+; GFX9-NEXT:    v_sub_u32_e32 v1, v6, v1
 ; GFX9-NEXT:    v_lshl_or_b32 v9, v10, 24, s2
 ; GFX9-NEXT:    v_add_u32_e32 v3, 8, v3
-; GFX9-NEXT:    v_alignbit_b32 v0, v0, v2, v1
+; GFX9-NEXT:    v_add_u32_e32 v1, 8, v1
 ; GFX9-NEXT:    v_alignbit_b32 v3, v7, v9, v3
-; GFX9-NEXT:    v_lshrrev_b32_e32 v1, 8, v0
+; GFX9-NEXT:    v_alignbit_b32 v0, v0, v2, v1
 ; GFX9-NEXT:    buffer_store_byte_d16_hi v3, off, s[8:11], 0 offset:26
 ; GFX9-NEXT:    buffer_store_short v3, off, s[8:11], 0 offset:24
 ; GFX9-NEXT:    buffer_store_byte_d16_hi v0, off, s[8:11], 0 offset:29
-; GFX9-NEXT:    buffer_store_byte v1, off, s[8:11], 0 offset:28
+; GFX9-NEXT:    v_lshrrev_b32_e32 v1, 8, v0
 ; GFX9-NEXT:    buffer_store_byte v0, off, s[8:11], 0 offset:27
+; GFX9-NEXT:    buffer_store_byte v1, off, s[8:11], 0 offset:28
 ; GFX9-NEXT:    buffer_load_dword v0, off, s[8:11], 0 offset:24
 ; GFX9-NEXT:    s_nop 0
 ; GFX9-NEXT:    buffer_load_ushort v1, off, s[8:11], 0 offset:28
@@ -1999,8 +2000,8 @@ define amdgpu_ps i48 @s_fshr_v2i24(i48 inreg %lhs.arg, i48 inreg %rhs.arg, i48 i
 ; GFX10-NEXT:    buffer_store_byte_d16_hi v0, off, s[8:11], 0 offset:29
 ; GFX10-NEXT:    buffer_store_byte v0, off, s[8:11], 0 offset:27
 ; GFX10-NEXT:    buffer_store_byte_d16_hi v1, off, s[8:11], 0 offset:26
-; GFX10-NEXT:    buffer_store_byte v2, off, s[8:11], 0 offset:28
 ; GFX10-NEXT:    buffer_store_short v1, off, s[8:11], 0 offset:24
+; GFX10-NEXT:    buffer_store_byte v2, off, s[8:11], 0 offset:28
 ; GFX10-NEXT:    s_clause 0x1
 ; GFX10-NEXT:    buffer_load_dword v0, off, s[8:11], 0 offset:24
 ; GFX10-NEXT:    buffer_load_ushort v1, off, s[8:11], 0 offset:28

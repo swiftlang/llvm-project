@@ -1271,9 +1271,9 @@ define <1 x double> @sitofp_v1f64_v1i32(<1 x i32> %x) #0 {
 ; CHECK-NEXT:    movw r1, #0
 ; CHECK-NEXT:    eor r0, r0, #-2147483648
 ; CHECK-NEXT:    movt r1, #17200
-; CHECK-NEXT:    vldr d16, .LCPI59_0
-; CHECK-NEXT:    str r1, [sp, #4]
 ; CHECK-NEXT:    str r0, [sp]
+; CHECK-NEXT:    str r1, [sp, #4]
+; CHECK-NEXT:    vldr d16, .LCPI59_0
 ; CHECK-NEXT:    vldr d17, [sp]
 ; CHECK-NEXT:    vsub.f64 d0, d17, d16
 ; CHECK-NEXT:    add sp, sp, #8
@@ -1293,10 +1293,10 @@ define <1 x double> @uitofp_v1f64_v1i32(<1 x i32> %x) #0 {
 ; CHECK-NEXT:    .pad #8
 ; CHECK-NEXT:    sub sp, sp, #8
 ; CHECK-NEXT:    movw r1, #0
-; CHECK-NEXT:    vldr d16, .LCPI60_0
-; CHECK-NEXT:    movt r1, #17200
-; CHECK-NEXT:    str r1, [sp, #4]
 ; CHECK-NEXT:    str r0, [sp]
+; CHECK-NEXT:    movt r1, #17200
+; CHECK-NEXT:    vldr d16, .LCPI60_0
+; CHECK-NEXT:    str r1, [sp, #4]
 ; CHECK-NEXT:    vldr d17, [sp]
 ; CHECK-NEXT:    vsub.f64 d0, d17, d16
 ; CHECK-NEXT:    add sp, sp, #8
