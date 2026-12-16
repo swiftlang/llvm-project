@@ -344,7 +344,7 @@ static llvm::Error AddVariableInfo(
     llvm::SmallVectorImpl<SwiftASTManipulator::VariableInfo> &local_variables,
     lldb::DynamicValueType use_dynamic,
     lldb::BindGenericTypes bind_generic_types, std::string &self_type_error) {
-  StringRef name = variable_sp->GetUnqualifiedName().GetStringRef();
+  StringRef name = variable_sp->GetUnqualifiedName();
   const char *name_cstr = name.data();
   assert(StringRef(name_cstr) == name && "missing null terminator");
   if (name.empty())
@@ -479,7 +479,7 @@ static llvm::Error AddVariableInfo(
 
   // A one-off clone of variable_sp with the type replaced by target_type.
   auto patched_variable_sp = std::make_shared<lldb_private::Variable>(
-      0, variable_sp->GetName().GetCString(), "",
+      0, variable_sp->GetName().str(), "",
       std::make_shared<lldb_private::SymbolFileType>(
           *variable_sp->GetType()->GetSymbolFile(),
           variable_sp->GetType()->GetSymbolFile()->MakeType(

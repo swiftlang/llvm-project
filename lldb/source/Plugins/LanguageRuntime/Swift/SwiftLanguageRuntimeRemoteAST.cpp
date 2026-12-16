@@ -539,8 +539,8 @@ SwiftLanguageRuntime::GetPromiseForTypeNameAndFrame(llvm::StringRef type_name,
   if (!var_list)
     return nullptr;
 
-  VariableSP var_sp(var_list->FindVariable(
-      ConstString(type_metadata_ptr_var_name.GetData())));
+  VariableSP var_sp(
+      var_list->FindVariable(type_metadata_ptr_var_name.GetString()));
   if (!var_sp)
     return nullptr;
 

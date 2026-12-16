@@ -547,7 +547,7 @@ lldb::VariableSP SwiftExpressionParser::FindSelfVariable(Block *block) {
   if (!variable_list_sp)
     return {};
 
-  return variable_list_sp->FindVariable(ConstString("self"));
+  return variable_list_sp->FindVariable("self");
 }
 
 /// Adds the type aliases the type-checker needs to type-check the expression.
