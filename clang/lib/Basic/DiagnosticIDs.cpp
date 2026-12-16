@@ -445,6 +445,13 @@ std::optional<unsigned> DiagnosticIDs::getMaxCustomDiagID() const {
   return std::nullopt;
 }
 
+bool DiagnosticIDs::isExcludedFromWeverything(unsigned DiagID) {
+  switch (DiagID) {
+    default:
+      return false;
+  }
+}
+
 const DiagnosticIDs::CustomDiagDesc &
 DiagnosticIDs::getCustomDiagDesc(unsigned DiagID) const {
   assert(IsCustomDiag(DiagID));
@@ -577,7 +584,8 @@ diag::Severity DiagnosticIDs::getDiagnosticListHighestSeverity(
     // Upgrade ignored diagnostics if -Weverything is enabled.
     if (State->EnableAllWarnings && Result == diag::Severity::Ignored &&
         !Mapping.isUser() &&
-        (IsCustomDiag || getDiagClass(DiagID) != CLASS_REMARK))
+        (IsCustomDiag || getDiagClass(DiagID) != CLASS_REMARK) &&
+        !DiagnosticIDs::isExcludedFromWeverything(DiagID))
       Result = diag::Severity::Warning;
 
     // Ignore -pedantic diagnostics inside __extension__ blocks.

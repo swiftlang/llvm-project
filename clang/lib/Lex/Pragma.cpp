@@ -1416,7 +1416,8 @@ public:
       // Special handling for pragma clang diagnostic ... "-Weverything".
       // There is no formal group named "everything", so there has to be a
       // special case for it.
-      PP.getDiagnostics().setSeverityForAll(Flavor, SV, DiagLoc);
+      PP.getDiagnostics().setSeverityForAll(
+          Flavor, SV, DiagLoc, /*SkipIfExcludedFromWeverything=*/true);
     } else
       unknownDiag = PP.getDiagnostics().setSeverityForGroup(Flavor, Group, SV,
                                                             DiagLoc);
