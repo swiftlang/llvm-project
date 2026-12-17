@@ -4258,6 +4258,14 @@ private:
   llvm::DenseMap<uint64_t, lldb::addr_t> m_tid_to_task_addr_location;
 };
 
+static bool HasNullOrUnreadablePC(Thread &thread) {
+  RegisterContextSP reg_ctx = thread.GetRegisterContext();
+  if (!reg_ctx)
+    return true;
+  addr_t pc = reg_ctx->GetPC(LLDB_INVALID_ADDRESS);
+  return pc == 0 || pc == LLDB_INVALID_ADDRESS;
+}
+
 llvm::SmallVector<std::optional<lldb::addr_t>>
 CachingTaskFinder::GetTaskAddrLocations(llvm::ArrayRef<Thread *> threads) {
   llvm::SmallVector<std::optional<addr_t>> addr_locations;
@@ -4277,6 +4285,14 @@ CachingTaskFinder::GetTaskAddrLocations(llvm::ArrayRef<Thread *> threads) {
       assert(task_addr_location);
       assert(it->second == *task_addr_location);
 #endif
+      continue;
+    }
+    if (HasNullOrUnreadablePC(real_thread)) {
+      LLDB_LOG(GetLog(LLDBLog::OS),
+               "CachingTaskFinder: skipping thread {0:x} with null or "
+               "unreadable pc",
+               real_thread.GetID());
+      addr_locations.push_back(std::nullopt);
       continue;
     }
     llvm::Expected<addr_t> addr_loc = ComputeTaskAddrLocation(real_thread);
