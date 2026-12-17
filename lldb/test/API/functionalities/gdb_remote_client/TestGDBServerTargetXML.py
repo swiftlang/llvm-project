@@ -1150,6 +1150,7 @@ class TestGDBServerTargetXML(GDBRemoteTestBase):
         self.match("register read x0", ["x0 = 0x0807060504030201"])
         self.match("register read pc", ["pc = 0x1817161514131211"])
 
+    @skipIfXmlSupportMissing
     @skipIfRemote
     @skipIfLLVMTargetMissing("AArch64")
     def test_register_offset_past_register_data(self):
