@@ -10,6 +10,7 @@
 #define LLVM_CLANG_DEPENDENCYSCANNING_DEPENDENCYSCANNINGSERVICE_H
 
 #include "clang/Basic/AtomicLineLogger.h"
+#include "clang/Basic/BitmaskEnum.h"
 #include "clang/CAS/CASOptions.h"
 #include "clang/DependencyScanning/DependencyScanningFilesystem.h"
 #include "clang/DependencyScanning/InProcessModuleCache.h"
@@ -136,7 +137,20 @@ struct DependencyScanningServiceOptions {
 /// is used by the individual dependency scanning workers.
 class DependencyScanningService {
 public:
-  explicit DependencyScanningService(DependencyScanningServiceOptions Opts);
+  explicit DependencyScanningService(DependencyScanningServiceOptions Opts)
+      : Opts(std::move(Opts)), Logger(this->Opts.LogPath) {
+    ModCacheEntries.ValidateAgainstInvalidatedPaths =
+        this->Opts.ValidateAgainstInvalidatedPaths;
+    ModCacheEntries.BuildSessionTimestamp = this->Opts.BuildSessionTimestamp;
+    if (this->Opts.FlushModuleCache)
+      ModCacheEntries.startBackgroundFlushing(Logger);
+    // Include-tree compilation completely subsumes header search and VFS
+    // optimizations due to how it works. Disable these optimizations so we're
+    // not doing unneeded work.
+    if (std::holds_alternative<IncludeTreeCompilation>(this->Opts.Compilation))
+      this->Opts.OptimizeArgs &=
+          ~ScanningOptimizations::FullIncludeTreeIrrelevant;
+  }
 
   ~DependencyScanningService() {
     if (Opts.FlushModuleCache) {
