@@ -15,9 +15,10 @@ from lldbsuite.test.lldbgdbclient import GDBRemoteTestBase
 
 class MultiDocResponder(MockGDBServerResponder):
     # docs is a dictionary of filename -> file content.
-    def __init__(self, docs):
+    def __init__(self, docs, register_data=None):
         super().__init__()
         self.docs = docs
+        self.register_data = register_data
 
     def qXferRead(self, obj, annex, offset, length):
         try:
@@ -29,6 +30,8 @@ class MultiDocResponder(MockGDBServerResponder):
         return "E01"
 
     def readRegisters(self):
+        if self.register_data is not None:
+            return self.register_data
         return "".join(
             [
                 # Data for all registers requested by the tests below.
@@ -42,8 +45,8 @@ class MultiDocResponder(MockGDBServerResponder):
 
 
 class TestXMLRegisterFlags(GDBRemoteTestBase):
-    def setup_multidoc_test(self, docs):
-        self.server.responder = MultiDocResponder(docs)
+    def setup_multidoc_test(self, docs, register_data=None):
+        self.server.responder = MultiDocResponder(docs, register_data)
         target = self.dbg.CreateTarget("")
 
         if self.TraceOn():
@@ -83,7 +86,7 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
           <flags id="cpsr_flags" size="4">
             {}
           </flags>
-          <reg name="pc" bitsize="64"/>
+          <reg name="pc" regnum="34" bitsize="64"/>
           <reg name="x0" regnum="0" bitsize="64" type="x0_flags"/>
           <reg name="cpsr" regnum="33" bitsize="32" type="cpsr_flags"/>""".format(
                 flags
@@ -183,7 +186,7 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
              <field name="lsb" start="0" end="0"/>
              <field name="msb" start="63" end="63"/>
            </flags>
-           <reg name="pc" bitsize="64"/>
+           <reg name="pc" regnum="34" bitsize="64"/>
            <reg name="x0" regnum="0" bitsize="64" type="x0_flags"/>
            <reg name="cpsr" regnum="33" bitsize="32" type="cpsr_flags"/>"""
         )
@@ -258,7 +261,7 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
           <flags id="x0_flags" size="8">
             <field name="foo" start="0" end="0"/>
           </flags>
-          <reg name="pc" bitsize="64"/>
+          <reg name="pc" regnum="34" bitsize="64"/>
           <reg name="x0" regnum="0" bitsize="64" type="x0_flags"/>
           <reg name="cpsr" regnum="33" bitsize="32" type="cpsr_flags"/>"""
         )
@@ -508,7 +511,7 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
                   <flags id="cpsr_flags" size="4">
                     <field name="B" start="0" end="0"/>
                   </flags>
-                  <reg name="pc" bitsize="64"/>
+                  <reg name="pc" regnum="34" bitsize="64"/>
                   <reg name="x0" regnum="0" bitsize="64" type="x0_flags"/>
                   <reg name="cpsr" regnum="33" bitsize="32" type="cpsr_flags"/>
                 </feature>
@@ -540,7 +543,7 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
                   <flags id="x0_flags" size="8">
                     <field name="B" start="0" end="0"/>
                   </flags>
-                  <reg name="pc" bitsize="64"/>
+                  <reg name="pc" regnum="34" bitsize="64"/>
                   <reg name="x0" regnum="0" bitsize="64" type="x0_flags"/>
                 </feature>"""
                 ),
@@ -584,7 +587,7 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
                   <flags id="my_flags" size="8">
                     <field name="correct" start="0" end="0"/>
                   </flags>
-                  <reg name="pc" bitsize="64"/>
+                  <reg name="pc" regnum="34" bitsize="64"/>
                   <reg name="x0" regnum="0" bitsize="64" type="my_flags"/>
                 </feature>"""
                 ),
@@ -600,7 +603,9 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
                 </feature>
             """
                 ),
-            }
+            },
+            # x0, x1 and pc are 64 bits each, more than the default data has.
+            "77777777EEEEEEEE" "77777777EEEEEEEE" "0000000000000000",
         )
 
         self.expect("register read x0", substrs=["(correct = 1)"])
@@ -673,7 +678,7 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
           <flags id="cpsr_flags" size="4">
             <field name="E" start="0" end="0" type="some_enum"/>
           </flags>
-          <reg name="pc" bitsize="64"/>
+          <reg name="pc" regnum="34" bitsize="64"/>
           <reg name="x0" regnum="0" bitsize="64"/>
           <reg name="cpsr" regnum="33" bitsize="32" type="cpsr_flags"/>"""
         )
@@ -695,7 +700,7 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
           <flags id="cpsr_flags" size="4">
             <field name="E" start="0" end="1" type="some_enum"/>
           </flags>
-          <reg name="pc" bitsize="64"/>
+          <reg name="pc" regnum="34" bitsize="64"/>
           <reg name="x0" regnum="0" bitsize="64"/>
           <reg name="cpsr" regnum="33" bitsize="32" type="cpsr_flags"/>"""
         )
@@ -719,7 +724,7 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
           <flags id="cpsr_flags" size="4">
             <field name="E" start="0" end="0" type="some_enum"/>
           </flags>
-          <reg name="pc" bitsize="64"/>
+          <reg name="pc" regnum="34" bitsize="64"/>
           <reg name="x0" regnum="0" bitsize="64"/>
           <reg name="cpsr" regnum="33" bitsize="32" type="cpsr_flags"/>"""
         )
@@ -747,7 +752,7 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
           <flags id="cpsr_flags" size="4">
             <field name="E" start="0" end="0" type="some_enum"/>
           </flags>
-          <reg name="pc" bitsize="64"/>
+          <reg name="pc" regnum="34" bitsize="64"/>
           <reg name="x0" regnum="0" bitsize="64"/>
           <reg name="cpsr" regnum="33" bitsize="32" type="cpsr_flags"/>"""
         )
@@ -774,7 +779,7 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
           <flags id="cpsr_flags" size="4">
             <field name="E" start="0" end="1" type="some_enum"/>
           </flags>
-          <reg name="pc" bitsize="64"/>
+          <reg name="pc" regnum="34" bitsize="64"/>
           <reg name="x0" regnum="0" bitsize="64"/>
           <reg name="cpsr" regnum="33" bitsize="32" type="cpsr_flags"/>"""
         )
@@ -802,7 +807,7 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
           <flags id="cpsr_flags" size="4">
             <field name="E" start="0" end="2" type="some_enum"/>
           </flags>
-          <reg name="pc" bitsize="64"/>
+          <reg name="pc" regnum="34" bitsize="64"/>
           <reg name="x0" regnum="0" bitsize="64"/>
           <reg name="cpsr" regnum="33" bitsize="32" type="cpsr_flags"/>"""
         )
@@ -825,7 +830,7 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
           <flags id="cpsr_flags" size="4">
             <field name="E" start="0" end="0" type="some_enum"/>
           </flags>
-          <reg name="pc" bitsize="64"/>
+          <reg name="pc" regnum="34" bitsize="64"/>
           <reg name="x0" regnum="0" bitsize="64"/>
           <reg name="cpsr" regnum="33" bitsize="32" type="cpsr_flags"/>"""
         )
@@ -845,7 +850,7 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
           <flags id="cpsr_flags" size="4">
             <field name="E" start="0" end="0" type="some_enum"/>
           </flags>
-          <reg name="pc" bitsize="64"/>
+          <reg name="pc" regnum="34" bitsize="64"/>
           <reg name="x0" regnum="0" bitsize="64"/>
           <reg name="cpsr" regnum="33" bitsize="32" type="cpsr_flags"/>"""
         )
@@ -867,7 +872,7 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
           <flags id="cpsr_flags" size="4">
             <field name="E" start="0" end="0" type="some_enum"/>
           </flags>
-          <reg name="pc" bitsize="64"/>
+          <reg name="pc" regnum="34" bitsize="64"/>
           <reg name="x0" regnum="0" bitsize="64"/>
           <reg name="cpsr" regnum="33" bitsize="32" type="cpsr_flags"/>"""
         )
@@ -891,7 +896,7 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
           <flags id="cpsr_flags" size="4">
             <field name="E" start="0" end="2" type="some_enum"/>
           </flags>
-          <reg name="pc" bitsize="64"/>
+          <reg name="pc" regnum="34" bitsize="64"/>
           <reg name="x0" regnum="0" bitsize="64"/>
           <reg name="cpsr" regnum="33" bitsize="32" type="cpsr_flags"/>"""
         )
@@ -920,7 +925,7 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
             <field name="foo" start="0" end="1" type="some_enum"/>
             <field name="bar" start="2" end="10" type="some_enum"/>
           </flags>
-          <reg name="pc" bitsize="64"/>
+          <reg name="pc" regnum="34" bitsize="64"/>
           <reg name="x0" regnum="0" bitsize="64"/>
           <reg name="cpsr" regnum="33" bitsize="32" type="cpsr_flags"/>"""
         )
@@ -948,7 +953,7 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
           <flags id="x0_flags" size="8">
             <field name="foo" start="0" end="63" type="some_enum"/>
           </flags>
-          <reg name="pc" bitsize="64"/>
+          <reg name="pc" regnum="34" bitsize="64"/>
           <reg name="x0" regnum="0" bitsize="64" type="x0_flags"/>
           <reg name="cpsr" regnum="33" bitsize="32"/>"""
         )
@@ -969,7 +974,7 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
             <field name="invalid" start="0" end="64"/>
             <field name="valid" start="0" end="63"/>
           </flags>
-          <reg name="pc" bitsize="64"/>
+          <reg name="pc" regnum="34" bitsize="64"/>
           <reg name="x0" regnum="0" bitsize="64" type="x0_flags"/>
           <reg name="cpsr" regnum="33" bitsize="32"/>"""
         )
@@ -997,7 +1002,7 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
             <field name="f1" start="0" end="0" type="some_enum"/>
             <field name="f2" start="1" end="1" type="some_enum"/>
           </flags>
-          <reg name="pc" bitsize="64"/>
+          <reg name="pc" regnum="34" bitsize="64"/>
           <reg name="x0" regnum="0" bitsize="64" type="x0_flags"/>
           <reg name="cpsr" regnum="33" bitsize="32" type="cpsr_flags"/>"""
         )
@@ -1036,7 +1041,7 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
             <field name="foo" start="0" end="0" type="foo_enum"/>
             <field name="foo" start="1" end="1" type="foo_alt_enum"/>
           </flags>
-          <reg name="pc" bitsize="64"/>
+          <reg name="pc" regnum="34" bitsize="64"/>
           <reg name="x0" regnum="0" bitsize="64" type="x0_flags"/>
           <reg name="cpsr" regnum="33" bitsize="32"/>"""
         )
