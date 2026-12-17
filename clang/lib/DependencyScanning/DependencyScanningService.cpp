@@ -53,6 +53,7 @@ DependencyScanningService::DependencyScanningService(
     : Opts(std::move(OptsArg)), Logger(this->Opts.LogPath) {
   ModCacheEntries.ValidateAgainstInvalidatedPaths =
       Opts.ValidateAgainstInvalidatedPaths;
+  ModCacheEntries.BuildSessionTimestamp = Opts.BuildSessionTimestamp;
   if (this->Opts.FlushModuleCache)
     ModCacheEntries.startBackgroundFlushing(Logger);
   // Include-tree compilation completely subsumes header search and VFS
