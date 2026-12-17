@@ -512,8 +512,8 @@ LLDBMemoryReader::resolveIndirectAddressAtOffset(
   const bool force_live_memory = true;
   bool did_read_live_memory = false;
 
-  // Relative offsets are always 4 bytes long, regardless of target.
-  uint32_t live_offset = 0;
+  // Relative offsets are always signed 32-bit values, regardless of target.
+  int32_t live_offset = 0;
   size_t size = sizeof(live_offset);
   if (size !=
       target.ReadMemory(lldb_addr, &live_offset, size, error, force_live_memory,
@@ -535,7 +535,7 @@ LLDBMemoryReader::resolveIndirectAddressAtOffset(
   // Some Swift metadata encodes the directness directly into the offset,
   // in that case clear the directness bit.
   if (directnessEncodedInOffset)
-    live_offset &= ~1u;
+    live_offset &= ~1;
 
   // Now, get the live address counterpart of the lldb address this function
   // started with, and add the live offset we just read to it.
