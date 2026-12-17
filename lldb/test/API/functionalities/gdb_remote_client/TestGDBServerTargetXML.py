@@ -1157,27 +1157,37 @@ class TestGDBServerTargetXML(GDBRemoteTestBase):
         """Test that lldb ignores an expedited register whose offset puts it
         past the end of the register data."""
 
-        class MyResponder(MockGDBServerXMLResponder):
+        class MyResponder(MockGDBServerResponder):
+            def qXferRead(self, obj, annex, offset, length):
+                if annex == "target.xml":
+                    return (
+                        """<?xml version="1.0"?>
+                        <target version="1.0">
+                          <architecture>aarch64</architecture>
+                          <feature name="org.gnu.gdb.aarch64.core">
+                            <reg name="x0" regnum="0" bitsize="64" offset="0"/>
+                            <reg name="pc" regnum="1" bitsize="64" offset="8" generic="pc"/>
+                            <reg name="big" regnum="2" bitsize="128" offset="4294967280"/>
+                          </feature>
+                        </target>""",
+                        False,
+                    )
+                else:
+                    return None, False
+
+            def readRegister(self, regnum):
+                return "E01"
+
+            def readRegisters(self):
+                return "0102030405060708" "1112131415161718"
+
             def qfThreadInfo(self):
                 return "m1"
 
             def haltReason(self):
                 return "T05thread:1;threads:1;02:" + "41" * 16 + ";"
 
-        self.server.responder = MyResponder(
-            {
-                "target.xml": """<?xml version="1.0"?>
-                    <target version="1.0">
-                      <architecture>aarch64</architecture>
-                      <feature name="org.gnu.gdb.aarch64.core">
-                        <reg name="x0" regnum="0" bitsize="64" offset="0"/>
-                        <reg name="pc" regnum="1" bitsize="64" offset="8" generic="pc"/>
-                        <reg name="big" regnum="2" bitsize="128" offset="4294967280"/>
-                      </feature>
-                    </target>"""
-            },
-            "0102030405060708" "1112131415161718",
-        )
+        self.server.responder = MyResponder()
 
         target = self.createTarget("basic_eh_frame-aarch64.yaml")
         process = self.connect(target)

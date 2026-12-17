@@ -15,9 +15,10 @@ from lldbsuite.test.lldbgdbclient import GDBRemoteTestBase
 
 class MultiDocResponder(MockGDBServerResponder):
     # docs is a dictionary of filename -> file content.
-    def __init__(self, docs):
+    def __init__(self, docs, register_data=None):
         super().__init__()
         self.docs = docs
+        self.register_data = register_data
 
     def qXferRead(self, obj, annex, offset, length):
         try:
@@ -29,6 +30,8 @@ class MultiDocResponder(MockGDBServerResponder):
         return "E01"
 
     def readRegisters(self):
+        if self.register_data is not None:
+            return self.register_data
         return "".join(
             [
                 # Data for all registers requested by the tests below.
@@ -42,8 +45,8 @@ class MultiDocResponder(MockGDBServerResponder):
 
 
 class TestXMLRegisterFlags(GDBRemoteTestBase):
-    def setup_multidoc_test(self, docs):
-        self.server.responder = MultiDocResponder(docs)
+    def setup_multidoc_test(self, docs, register_data=None):
+        self.server.responder = MultiDocResponder(docs, register_data)
         target = self.dbg.CreateTarget("")
 
         if self.TraceOn():
@@ -586,7 +589,6 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
                   </flags>
                   <reg name="pc" regnum="34" bitsize="64"/>
                   <reg name="x0" regnum="0" bitsize="64" type="my_flags"/>
-                  <reg name="x0" regnum="0" bitsize="64" type="x0_flags"/>
                 </feature>"""
                 ),
                 # The my_flags here is ignored, so x1 will use the my_flags from above.
@@ -601,7 +603,9 @@ class TestXMLRegisterFlags(GDBRemoteTestBase):
                 </feature>
             """
                 ),
-            }
+            },
+            # x0, x1 and pc are 64 bits each, more than the default data has.
+            "77777777EEEEEEEE" "77777777EEEEEEEE" "0000000000000000",
         )
 
         self.expect("register read x0", substrs=["(correct = 1)"])
