@@ -90,6 +90,7 @@ protected:
           createInvocation(Args, CIOpts);
       ASSERT_TRUE(Invocation);
       Invocation->getFrontendOpts().DisableFree = false;
+      Invocation->getFrontendOpts().ProgramAction = frontend::GeneratePCH;
       CompilerInstance Instance(std::move(Invocation));
       Instance.setDiagnostics(Diags);
       Instance.getFrontendOpts().OutputFile = PCHPath;
