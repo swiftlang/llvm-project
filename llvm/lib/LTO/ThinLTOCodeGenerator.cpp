@@ -773,7 +773,7 @@ public:
       }
 
       if (Err)
-        report_fatal_error(std::move(Err));
+        handleCASError(std::move(Err), Logger);
       Cb();
     });
   }
