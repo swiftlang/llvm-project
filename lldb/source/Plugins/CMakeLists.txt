@@ -34,6 +34,14 @@ if(LLDB_ENABLE_PROTOCOL_SERVERS)
   add_subdirectory(Protocol)
 endif()
 
+# BEGIN SWIFT
+# Takes the Swift plugins out of LLDB_PLUGINS, so this has to come after the
+# plugins and before LLDB_PLUGINS is read.
+if (LLDB_BUILD_SWIFT_PLUGIN_DYLIB)
+  add_subdirectory(Swift)
+endif()
+# END SWIFT
+
 set(LLDB_STRIPPED_PLUGINS)
 get_property(LLDB_ALL_PLUGINS GLOBAL PROPERTY LLDB_PLUGINS)
 

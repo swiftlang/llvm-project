@@ -1,0 +1,26 @@
+//===----------------------------------------------------------------------===//
+//
+// This source file is part of the Swift.org open source project
+//
+// Copyright (c) 2026 Apple Inc. and the Swift project authors
+// Licensed under Apache License v2.0 with Runtime Library Exception
+//
+// See https://swift.org/LICENSE.txt for license information
+// See https://swift.org/CONTRIBUTORS.txt for the list of Swift project authors
+//
+//===----------------------------------------------------------------------===//
+//
+// Enumerates the plugins in liblldbPluginSwift, in the order of the static
+// plugin list. Clients define LLDB_PLUGIN(PluginName) before including it.
+//
+// Generated at configuration time from SwiftPlugins.def.in. Don't modify it
+// directly.
+//
+//===----------------------------------------------------------------------===//
+
+#ifndef LLDB_PLUGIN
+#error Please define the macro LLDB_PLUGIN(PluginName)
+#endif
+
+@LLDB_SWIFT_PLUGINS@
+#undef LLDB_PLUGIN
