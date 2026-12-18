@@ -926,7 +926,8 @@ public:
   /// Mainly to be used by -Wno-everything to disable all warnings but allow
   /// subsequent -W options to enable specific warnings.
   void setSeverityForAll(diag::Flavor Flavor, diag::Severity Map,
-                         SourceLocation Loc = SourceLocation());
+                         SourceLocation Loc = SourceLocation(),
+                         bool SkipIfExcludedFromWeverything = false);
 
   bool hasErrorOccurred() const { return ErrorOccurred; }
 

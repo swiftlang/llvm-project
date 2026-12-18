@@ -346,6 +346,9 @@ public:
   /// Given a diagnostic ID, return the previous stable IDs of the diagnostic.
   llvm::SmallVector<StringRef, 4> getLegacyStableIDs(unsigned DiagID) const;
 
+  /// Given a diagnostic ID, return whether it's excluded from -Weverything.
+  static bool isExcludedFromWeverything(unsigned DiagID);
+
   /// Return true if the unmapped diagnostic levelof the specified
   /// diagnostic ID is a Warning or Extension.
   ///

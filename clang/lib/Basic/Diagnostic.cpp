@@ -532,14 +532,17 @@ bool DiagnosticsEngine::setDiagnosticGroupErrorAsFatal(StringRef Group,
 
 void DiagnosticsEngine::setSeverityForAll(diag::Flavor Flavor,
                                           diag::Severity Map,
-                                          SourceLocation Loc) {
+                                          SourceLocation Loc,
+                                          bool SkipIfExcludedFromWeverything) {
   // Get all the diagnostics.
   std::vector<diag::kind> AllDiags;
   DiagnosticIDs::getAllDiagnostics(Flavor, AllDiags);
 
   // Set the mapping.
   for (diag::kind Diag : AllDiags)
-    if (Diags->isWarningOrExtension(Diag))
+    if (Diags->isWarningOrExtension(Diag) &&
+        !(SkipIfExcludedFromWeverything &&
+          DiagnosticIDs::isExcludedFromWeverything(Diag)))
       setSeverity(Diag, Map, Loc);
 }
 
