@@ -367,7 +367,7 @@ else
     # We are building C/C++. Use CFLAGS.
     LDFLAGS += $(CFLAGS)
 endif
-LDFLAGS += $(LD_EXTRAS) $(ARCH_LDFLAGS)
+LDFLAGS += $(LD_EXTRAS) $(SWIFT_EMBEDDED_LD_EXTRAS) $(ARCH_LDFLAGS)
 ifeq (,$(filter $(OS), Windows_NT Android Darwin Wasm))
 	ifneq (,$(filter YES,$(ENABLE_THREADS)))
 		LDFLAGS += -pthread

@@ -50,6 +50,11 @@ else
 	SWIFT_DEBUG_INFO_FLAG ?= $(DEBUG_INFO_FLAG)
 endif
 
+# Upgrade -g to -gdwarf-types.
+ifeq "$(SWIFT_DWARF_VALIDATION)" "1"
+  SWIFT_DEBUG_INFO_FLAG := $(patsubst -g,-gdwarf-types,$(SWIFT_DEBUG_INFO_FLAG))
+endif
+
 SWIFTFLAGS ?= $(SWIFT_DEBUG_INFO_FLAG) -Onone -Xfrontend -serialize-debugging-options
 
 ifeq "$(MAKE_PDB)" "YES"
@@ -259,15 +264,15 @@ ifneq "$(SWIFT_CONCURRENCY)" ""
   # except WASI. We inject it via the swift flags so the tests that compile in
   # both variants can stay unchanged.
 	SWIFTFLAGS += -Xfrontend -import-module -Xfrontend _Concurrency
-	LD_EXTRAS +=  -Xlinker $(SWIFT_EMBEDDED_LIB_DIR)/libswift_Concurrency.a
-	LD_EXTRAS +=  -Xlinker $(SWIFT_EMBEDDED_LIB_DIR)/libswift_ConcurrencyDefaultExecutor.a
+	SWIFT_EMBEDDED_LD_EXTRAS +=  -Xlinker $(SWIFT_EMBEDDED_LIB_DIR)/libswift_Concurrency.a
+	SWIFT_EMBEDDED_LD_EXTRAS +=  -Xlinker $(SWIFT_EMBEDDED_LIB_DIR)/libswift_ConcurrencyDefaultExecutor.a
 	ifeq "$(OS)" "Darwin"
-		LD_EXTRAS +=  -Xlinker $(SWIFT_EMBEDDED_LIB_DIR)/libswiftEmbeddedPlatformMultiThreadedDarwin.a
+		SWIFT_EMBEDDED_LD_EXTRAS +=  -Xlinker $(SWIFT_EMBEDDED_LIB_DIR)/libswiftEmbeddedPlatformMultiThreadedDarwin.a
 	else
-		LD_EXTRAS +=  -Xlinker $(SWIFT_EMBEDDED_LIB_DIR)/libswiftEmbeddedPlatformSingleThreaded.a
+		SWIFT_EMBEDDED_LD_EXTRAS +=  -Xlinker $(SWIFT_EMBEDDED_LIB_DIR)/libswiftEmbeddedPlatformSingleThreaded.a
 	endif
-	LD_EXTRAS += -lc++
-	LD_EXTRAS += -Xlinker -dead_strip
+	SWIFT_EMBEDDED_LD_EXTRAS += -lc++
+	SWIFT_EMBEDDED_LD_EXTRAS += -Xlinker -dead_strip
 endif
 endif
 
@@ -281,13 +286,17 @@ endif
 # concurrency support above has already selected the threading shim it needs.
 # The threading shim comes first because it calls into the POSIX
 # implementation's allocation hooks.
+#
+# These libraries go into SWIFT_EMBEDDED_LD_EXTRAS rather than LD_EXTRAS
+# because tests that build a dylib with a recursive make pass LD_EXTRAS= on
+# its command line, which overrides every assignment to LD_EXTRAS here.
 #----------------------------------------------------------------------
 ifeq "$(SWIFT_EMBEDDED_MODE)" "1"
 ifneq "$(OS)" "Windows_NT"
 ifeq "$(SWIFT_CONCURRENCY)" ""
-	LD_EXTRAS +=  -Xlinker $(SWIFT_EMBEDDED_LIB_DIR)/libswiftEmbeddedPlatformSingleThreaded.a
+	SWIFT_EMBEDDED_LD_EXTRAS +=  -Xlinker $(SWIFT_EMBEDDED_LIB_DIR)/libswiftEmbeddedPlatformSingleThreaded.a
 endif
-	LD_EXTRAS +=  -Xlinker $(SWIFT_EMBEDDED_LIB_DIR)/libswiftEmbeddedPlatformPOSIX.a
+	SWIFT_EMBEDDED_LD_EXTRAS +=  -Xlinker $(SWIFT_EMBEDDED_LIB_DIR)/libswiftEmbeddedPlatformPOSIX.a
 endif
 endif
 
@@ -383,7 +392,7 @@ LD_SWIFTFLAGS =
 endif
 $(EXE): $(OBJECTS) $(call tool_prereq,$(SWIFTC_PATH))
 	@echo "### Linking" $(EXE)
-	$(SWIFTC) $(LD_EXTRAS) $(SWIFT_RPATH_FLAGS) $(LD_SWIFTFLAGS) $(OBJECTS) $(SWIFT_LINK_FLAGS) $(SWIFT_EXE_LINK_FLAGS) -o "$(EXE)"
+	$(SWIFTC) $(LD_EXTRAS) $(SWIFT_EMBEDDED_LD_EXTRAS) $(SWIFT_RPATH_FLAGS) $(LD_SWIFTFLAGS) $(OBJECTS) $(SWIFT_LINK_FLAGS) $(SWIFT_EXE_LINK_FLAGS) -o "$(EXE)"
 ifneq "$(CODESIGN)" ""
 	$(CODESIGN) -s - "$(EXE)"
 endif
@@ -397,7 +406,7 @@ endif
 
 $(EXE): $(OBJECTS) $(call tool_prereq,$(SWIFTC_PATH))
 	@echo "### Linking" $(EXE)
-	$(SWIFTC) $(LD_EXTRAS) $(SWIFT_RPATH_FLAGS) $(LD_SWIFTFLAGS) $(WRAPPED_SWIFTMODULE) $(OBJECTS) $(SWIFT_LINK_FLAGS) $(SWIFT_EXE_LINK_FLAGS) -o "$(EXE)"
+	$(SWIFTC) $(LD_EXTRAS) $(SWIFT_EMBEDDED_LD_EXTRAS) $(SWIFT_RPATH_FLAGS) $(LD_SWIFTFLAGS) $(WRAPPED_SWIFTMODULE) $(OBJECTS) $(SWIFT_LINK_FLAGS) $(SWIFT_EXE_LINK_FLAGS) -o "$(EXE)"
 ifneq "$(HIDE_SWIFTMODULE)" ""
 	rm -f $(MODULENAME).swiftmodule
 endif
@@ -408,14 +417,14 @@ ifeq "$(OS)" "Darwin"
 DYLIB_SWIFT_FLAGS=  \
         -Xlinker -dylib \
         -Xlinker -install_name -Xlinker "$(DYLIB_INSTALL_NAME)" \
-        $(LD_EXTRAS) $(SWIFT_RPATH_FLAGS)
+        $(LD_EXTRAS) $(SWIFT_EMBEDDED_LD_EXTRAS) $(SWIFT_RPATH_FLAGS)
 ifeq "$(DYLIB_HIDE_SWIFTMODULE)" ""
 DYLIB_SWIFT_FLAGS+= -Xlinker -add_ast_path -Xlinker $(MODULENAME).swiftmodule
 endif
 
 else # !Darwin
 
-DYLIB_SWIFT_FLAGS=$(LD_EXTRAS) $(SWIFT_RPATH_FLAGS)
+DYLIB_SWIFT_FLAGS=$(LD_EXTRAS) $(SWIFT_EMBEDDED_LD_EXTRAS) $(SWIFT_RPATH_FLAGS)
 ifeq "$(DYLIB_HIDE_SWIFTMODULE)" ""
 DYLIB_OBJECTS += $(BUILDDIR)/$(MODULENAME).o
 endif
