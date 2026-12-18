@@ -983,9 +983,8 @@ void IRExecutionUnit::PopulateSectionList(
     if (record.m_size > 0) {
       size_t non_jit_size = m_section_size_map.lookup(record.m_name);
       lldb::SectionSP section_sp(new lldb_private::JITSection(
-          obj_file->GetModule(), obj_file, record.m_section_id,
-          ConstString(record.m_name), record.m_sect_type,
-          record.m_process_address, record.m_size,
+          obj_file->GetModule(), obj_file, record.m_section_id, record.m_name,
+          record.m_sect_type, record.m_process_address, record.m_size,
           record.m_host_address, // file_offset (which is the host address for
                                  // the data)
           record.m_size,         // file_size
