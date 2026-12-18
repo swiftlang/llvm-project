@@ -127,10 +127,11 @@ void dependencies::configureInvocationForCaching(CowCompilerInvocation &CI,
     // Clear APINotes options.
     CI.getMutAPINotesOpts().ModuleSearchPaths = {};
 
-    // Reset debug/coverage compilation directory if source paths are absolute.
+    // Reset compilation directories if source paths are absolute.
     if (!HasRelativeIncludes) {
       CodeGenOpts.DebugCompilationDir.clear();
       CodeGenOpts.CoverageCompilationDir.clear();
+      CodeGenOpts.SanitizeCompilationDir.clear();
     }
 
     // Update output paths, and clear working directory.
