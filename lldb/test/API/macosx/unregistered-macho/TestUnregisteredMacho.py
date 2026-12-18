@@ -16,6 +16,7 @@ class TestUnregisteredMacho(TestBase):
     # to support this
     @no_debug_info_test
     @requireDarwin
+    @skipIfOutOfTreeDebugserver
     def test(self):
         self.build()
         target, process, thread, bkpt = lldbutil.run_to_source_breakpoint(
