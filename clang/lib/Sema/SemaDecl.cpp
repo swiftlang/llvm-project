@@ -5148,7 +5148,7 @@ bool Sema::MergeFunctionDecl(FunctionDecl *New, NamedDecl *&OldD, Scope *S,
       }
     }
 
-    if (Context.typesAreCompatible(OldQType, NewQType)) {
+    if (ObjC().typesAreCompatible(OldQType, NewQType)) {
       const FunctionType *OldFuncType = OldQType->getAs<FunctionType>();
       const FunctionType *NewFuncType = NewQType->getAs<FunctionType>();
       const FunctionProtoType *OldProto = nullptr;
@@ -5209,19 +5209,19 @@ bool Sema::MergeFunctionDecl(FunctionDecl *New, NamedDecl *&OldD, Scope *S,
       = New->getType()->getAs<FunctionProtoType>();
 
     // Determine whether this is the GNU C extension.
-    QualType MergedReturn = Context.mergeTypes(OldProto->getReturnType(),
-                                               NewProto->getReturnType());
+    QualType MergedReturn =
+        ObjC().mergeTypes(OldProto->getReturnType(), NewProto->getReturnType());
     bool LooseCompatible = !MergedReturn.isNull();
     for (unsigned Idx = 0, End = Old->getNumParams();
          LooseCompatible && Idx != End; ++Idx) {
       ParmVarDecl *OldParm = Old->getParamDecl(Idx);
       ParmVarDecl *NewParm = New->getParamDecl(Idx);
-      if (Context.typesAreCompatible(OldParm->getType(),
-                                     NewProto->getParamType(Idx))) {
+      if (ObjC().typesAreCompatible(OldParm->getType(),
+                                    NewProto->getParamType(Idx))) {
         ArgTypes.push_back(NewParm->getType());
-      } else if (Context.typesAreCompatible(OldParm->getType(),
-                                            NewParm->getType(),
-                                            /*CompareUnqualified=*/true)) {
+      } else if (ObjC().typesAreCompatible(OldParm->getType(),
+                                           NewParm->getType(),
+                                           /*CompareUnqualified=*/true)) {
         GNUCompatibleParamWarning Warn = { OldParm, NewParm,
                                            NewProto->getParamType(Idx) };
         Warnings.push_back(Warn);
@@ -5315,13 +5315,13 @@ bool Sema::MergeCompatibleFunctionDecls(FunctionDecl *New, FunctionDecl *Old,
   // function decl' error. For example, we can redeclare the implicit decl of
   // `memcmp`, and add `__sized_by()` attributes to its parameters.
   // In attribute-only mode, those attributes are sugars though, and will be
-  // dropped by `Context.mergeTypes()` below. If both canonical types are the
+  // dropped by `ObjC().mergeTypes()` below. If both canonical types are the
   // same, we can keep the new type to retain sugars.
   if (getLangOpts().BoundsSafetyAttributes) {
     if (Old->isImplicit() &&
         Old->getType().getCanonicalType() ==
             New->getType().getCanonicalType() &&
-        !Context.mergeTypes(Old->getType(), New->getType()).isNull()) {
+        !ObjC().mergeTypes(Old->getType(), New->getType()).isNull()) {
       return false;
     }
   }
@@ -5329,7 +5329,7 @@ bool Sema::MergeCompatibleFunctionDecls(FunctionDecl *New, FunctionDecl *Old,
   // Merge the function types so the we get the composite types for the return
   // and argument types. Per C11 6.2.7/4, only update the type if the old decl
   // was visible.
-  QualType Merged = Context.mergeTypes(Old->getType(), New->getType());
+  QualType Merged = ObjC().mergeTypes(Old->getType(), New->getType());
   if (!Merged.isNull() && MergeTypeWithOld)
     New->setType(Merged);
 
@@ -5438,7 +5438,7 @@ void Sema::MergeVarDeclTypes(VarDecl *New, VarDecl *Old,
     // C 6.2.7p2:
     //   All declarations that refer to the same object or function shall have
     //   compatible type.
-    MergedT = Context.mergeTypes(New->getType(), Old->getType());
+    MergedT = ObjC().mergeTypes(New->getType(), Old->getType());
   }
   if (MergedT.isNull()) {
     // It's OK if we couldn't merge types if either type is dependent, for a
@@ -18269,7 +18269,7 @@ Decl *Sema::ActOnFinishFunctionBody(Decl *dcl, Stmt *Body, bool IsInstantiation,
       if (FSI->ObjCWarnForNoDesignatedInitChain) {
         const ObjCMethodDecl *InitMethod = nullptr;
         bool isDesignated =
-            MD->isDesignatedInitializerForTheInterface(&InitMethod);
+            ObjC().IsDesignatedInitializerForTheInterface(MD, &InitMethod);
         assert(isDesignated && InitMethod);
         (void)isDesignated;
 

@@ -453,9 +453,6 @@ Sema::Sema(Preprocessor &pp, ASTContext &ctxt, ASTConsumer &consumer,
   // Tell diagnostics how to render things from the AST library.
   Diags.SetArgToStringFn(&FormatASTNodeDiagnosticArgument, &Context);
 
-  Context.setDeclVisibilityCallback(
-      [this](const NamedDecl *D) { return isVisible(D); });
-
   // This evaluation context exists to ensure that there's always at least one
   // valid evaluation context available. It is never removed from the
   // evaluation stack.
@@ -748,9 +745,6 @@ Sema::~Sema() {
   // different behavior.
   if (ExternalSource)
     ExternalSource->ForgetSema();
-
-  // Clear the ASTContext's callback to us.
-  Context.setDeclVisibilityCallback(nullptr);
 
   // Delete cached satisfactions.
   for (auto [_, Node] : SatisfactionCache)
