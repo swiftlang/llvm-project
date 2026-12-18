@@ -3797,6 +3797,16 @@ DoesContinuationPointToSameFunction(addr_t async_reg, SymbolContext &sc,
   return sc.symbol->ContainsFileAddress(continuation_addr.GetFileAddress());
 }
 
+/// Returns the offset, relative to the start of the funclet whose prologue is
+/// \p prologue, of the last instruction at which the async register holds the
+/// context of the callee that returned, or UINT64_MAX if the async register
+/// holds that context everywhere in the funclet. The offset is inclusive: the
+/// async register still holds that context at the instruction at the offset.
+static llvm::Expected<uint64_t>
+GetIndirectContextEndOffset(Target &target, const AddressRange &prologue) {
+  return prologue.GetByteSize();
+}
+
 /// Returns true if the async register should be dereferenced once to obtain the
 /// CFA of the currently executing function. This is the case at the start of
 /// "Q" funclets, before the low level code changes the meaning of the async
@@ -3805,10 +3815,9 @@ DoesContinuationPointToSameFunction(addr_t async_reg, SymbolContext &sc,
 /// targets.
 /// FIXME: In the few instructions between the end of the prologue and the
 /// transition point, this approximation fails. rdar://139676623
-static llvm::Expected<bool> IsIndirectContext(Process &process,
-                                              StringRef mangled_name,
-                                              Address pc, SymbolContext &sc,
-                                              addr_t async_reg) {
+llvm::Expected<bool> SwiftLanguageRuntime::IsIndirectContext(
+    Process &process, StringRef mangled_name, Address pc, SymbolContext &sc,
+    addr_t async_reg, const AddressRange &prologue) {
   if (!SwiftLanguageRuntime::IsSwiftAsyncAwaitResumePartialFunctionSymbol(
           mangled_name))
     return false;
@@ -3821,18 +3830,20 @@ static llvm::Expected<bool> IsIndirectContext(Process &process,
   if (process.GetTarget().GetArchitecture().GetTriple().isArm64e())
     return DoesContinuationPointToSameFunction(async_reg, sc, process);
 
-  // This is checked prior to calling this function.
-  assert(sc.function || sc.symbol);
-  uint32_t prologue_size = sc.function ? sc.function->GetPrologueByteSize()
-                                       : sc.symbol->GetPrologueByteSize();
-  Address func_start_addr =
-      sc.function ? sc.function->GetAddress() : sc.symbol->GetAddress();
-  // Include one instruction after the prologue. This is where breakpoints
-  // by function name are set, so it's important to get this point right. This
-  // instruction is exactly at address "base + prologue", so adding 1
-  // in the range will do.
-  AddressRange prologue_range(func_start_addr, prologue_size + 1);
-  return prologue_range.ContainsLoadAddress(pc, &process.GetTarget());
+  Target &target = process.GetTarget();
+  const addr_t func_start = prologue.GetBaseAddress().GetLoadAddress(&target);
+  if (func_start == LLDB_INVALID_ADDRESS)
+    return llvm::createStringError("the funclet is not loaded");
+  auto it = m_indirect_ctx_end_offsets.find(func_start);
+  if (it == m_indirect_ctx_end_offsets.end()) {
+    llvm::Expected<uint64_t> end_offset =
+        GetIndirectContextEndOffset(target, prologue);
+    if (!end_offset)
+      return end_offset.takeError();
+    it = m_indirect_ctx_end_offsets.try_emplace(func_start, *end_offset).first;
+  }
+  const addr_t pc_addr = pc.GetLoadAddress(&target);
+  return func_start <= pc_addr && pc_addr - func_start <= it->second;
 }
 
 // Examine the register state and detect the transition from a real
@@ -3883,12 +3894,15 @@ SwiftLanguageRuntime::GetRuntimeUnwindPlan(ProcessSP process_sp,
   }
 
   Address func_start_addr;
+  uint32_t prologue_size = 0;
   ConstString mangled_name;
   if (sc.function) {
     func_start_addr = sc.function->GetAddress();
+    prologue_size = sc.function->GetPrologueByteSize();
     mangled_name = sc.function->GetMangled().GetMangledName();
   } else if (sc.symbol) {
     func_start_addr = sc.symbol->GetAddress();
+    prologue_size = sc.symbol->GetPrologueByteSize();
     mangled_name = sc.symbol->GetMangled().GetMangledName();
   } else {
     return UnwindPlanSP();
@@ -3909,7 +3923,8 @@ SwiftLanguageRuntime::GetRuntimeUnwindPlan(ProcessSP process_sp,
     return log_expected(async_reg.takeError());
 
   llvm::Expected<bool> maybe_indirect_context =
-      IsIndirectContext(*process_sp, mangled_name, pc, sc, *async_reg);
+      IsIndirectContext(*process_sp, mangled_name, pc, sc, *async_reg,
+                        AddressRange(func_start_addr, prologue_size));
   if (!maybe_indirect_context)
     return log_expected(maybe_indirect_context.takeError());
 
