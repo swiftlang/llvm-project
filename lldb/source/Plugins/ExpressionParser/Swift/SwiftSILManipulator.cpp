@@ -123,6 +123,14 @@ swift::SILValue SwiftSILManipulator::emitLValueForVariable(
           swift::SILType::getPrimitiveAddressType(var_type),
           /*isStrict*/ true);
 
+  // SIL diagnostics find a variable's name through its debug_value.
+  swift::SILDebugVariable debug_var(var->getName().str(), var->isLet(),
+                                    /*ArgNo=*/0);
+  debug_var.DIExpr.prependElements({swift::SILDIExprElement::createOperator(
+      swift::SILDIExprOperator::Dereference)});
+  m_builder.createDebugValue(swift::RegularLocation(var), address_of_variable,
+                             debug_var);
+
   if (info.needs_init) {
     info.needs_init = false;
     return swift::SILValue(m_builder.createMarkUninitialized(
