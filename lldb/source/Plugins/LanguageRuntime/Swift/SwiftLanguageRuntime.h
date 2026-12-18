@@ -984,6 +984,11 @@ protected:
 
   llvm::StringMap<std::vector<std::string>> m_conformances;
 
+  /// Maps await resume funclets (their load address) to the byte offset of the
+  /// last instruction at which its async register holds the context of the
+  /// callee that returned.
+  llvm::DenseMap<lldb::addr_t, uint64_t> m_indirect_ctx_end_offsets;
+
 private:
   /// Don't call these directly.
   /// \{

@@ -3797,6 +3797,16 @@ DoesContinuationPointToSameFunction(addr_t async_reg, SymbolContext &sc,
   return sc.symbol->ContainsFileAddress(continuation_addr.GetFileAddress());
 }
 
+/// Returns the offset, relative to the start of the funclet whose prologue is
+/// \p prologue, of the last instruction at which the async register holds the
+/// context of the callee that returned, or UINT64_MAX if the async register
+/// holds that context everywhere in the funclet. The offset is inclusive: the
+/// async register still holds that context at the instruction at the offset.
+static llvm::Expected<uint64_t>
+GetIndirectContextEndOffset(Target &target, const AddressRange &prologue) {
+  return prologue.GetByteSize();
+}
+
 /// Returns true if the async register should be dereferenced once to obtain the
 /// CFA of the currently executing function. This is the case at the start of
 /// "Q" funclets, before the low level code changes the meaning of the async
@@ -3820,13 +3830,20 @@ llvm::Expected<bool> SwiftLanguageRuntime::IsIndirectContext(
   if (process.GetTarget().GetArchitecture().GetTriple().isArm64e())
     return DoesContinuationPointToSameFunction(async_reg, sc, process);
 
-  // Include one instruction after the prologue. This is where breakpoints
-  // by function name are set, so it's important to get this point right. This
-  // instruction is exactly at address "base + prologue", so adding 1
-  // in the range will do.
-  AddressRange prologue_range(prologue.GetBaseAddress(),
-                              prologue.GetByteSize() + 1);
-  return prologue_range.ContainsLoadAddress(pc, &process.GetTarget());
+  Target &target = process.GetTarget();
+  const addr_t func_start = prologue.GetBaseAddress().GetLoadAddress(&target);
+  if (func_start == LLDB_INVALID_ADDRESS)
+    return llvm::createStringError("the funclet is not loaded");
+  auto it = m_indirect_ctx_end_offsets.find(func_start);
+  if (it == m_indirect_ctx_end_offsets.end()) {
+    llvm::Expected<uint64_t> end_offset =
+        GetIndirectContextEndOffset(target, prologue);
+    if (!end_offset)
+      return end_offset.takeError();
+    it = m_indirect_ctx_end_offsets.try_emplace(func_start, *end_offset).first;
+  }
+  const addr_t pc_addr = pc.GetLoadAddress(&target);
+  return func_start <= pc_addr && pc_addr - func_start <= it->second;
 }
 
 // Examine the register state and detect the transition from a real
