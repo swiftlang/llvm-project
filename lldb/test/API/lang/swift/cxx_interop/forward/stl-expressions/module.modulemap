@@ -1,0 +1,5 @@
+module STL {
+  header "stl.h"
+  requires cplusplus
+  export *
+}
