@@ -119,6 +119,11 @@ class TestSwiftForwardInteropCopyAndMoveOnly(TestBase):
         self.expect("expr let $nc = NonCopyable(33)")
         self.expect_expr("$nc.x", result_value="33")
         self.expect_expr("NonCopyable(34).x", result_value="34")
+        self.expect(
+            "expr let $moved = $nc",
+            error=True,
+            substrs=["'$nc' is borrowed and cannot be consumed"],
+        )
         self.assertEqual(self.counter("numMoved"), 2)
 
     @swiftClangImporterTest
@@ -135,12 +140,3 @@ class TestSwiftForwardInteropCopyAndMoveOnly(TestBase):
 
         if False:  # rdar://126944533
             self.expect("po nonCopyable", substrs=["x : 5"])
-
-        if False:  # rdar://190774598
-            # The diagnostic calls the persistent variable 'unknown'.
-            self.expect("expr let $nc = NonCopyable(35)")
-            self.expect(
-                "expr let $moved = $nc",
-                error=True,
-                substrs=["'$nc' is borrowed and cannot be consumed"],
-            )
