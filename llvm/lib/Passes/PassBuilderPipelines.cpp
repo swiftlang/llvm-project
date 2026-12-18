@@ -2409,6 +2409,9 @@ PassBuilder::buildO0DefaultPipeline(OptimizationLevel Level,
   MPM.addPass(AlwaysInlinerPass(
       /*InsertLifetimeIntrinsics=*/false));
 
+  if (*PTO.MergeFunctions)
+    MPM.addPass(MergeFunctionsPass());
+
   if (Opts.enable_matrix)
     MPM.addPass(
         createModuleToFunctionPassAdaptor(LowerMatrixIntrinsicsPass(true)));
