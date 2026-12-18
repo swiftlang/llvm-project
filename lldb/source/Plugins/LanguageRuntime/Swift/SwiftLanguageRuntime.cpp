@@ -3805,10 +3805,9 @@ DoesContinuationPointToSameFunction(addr_t async_reg, SymbolContext &sc,
 /// targets.
 /// FIXME: In the few instructions between the end of the prologue and the
 /// transition point, this approximation fails. rdar://139676623
-llvm::Expected<bool>
-SwiftLanguageRuntime::IsIndirectContext(Process &process,
-                                        StringRef mangled_name, Address pc,
-                                        SymbolContext &sc, addr_t async_reg) {
+llvm::Expected<bool> SwiftLanguageRuntime::IsIndirectContext(
+    Process &process, StringRef mangled_name, Address pc, SymbolContext &sc,
+    addr_t async_reg, const AddressRange &prologue) {
   if (!SwiftLanguageRuntime::IsSwiftAsyncAwaitResumePartialFunctionSymbol(
           mangled_name))
     return false;
@@ -3821,17 +3820,12 @@ SwiftLanguageRuntime::IsIndirectContext(Process &process,
   if (process.GetTarget().GetArchitecture().GetTriple().isArm64e())
     return DoesContinuationPointToSameFunction(async_reg, sc, process);
 
-  // This is checked prior to calling this function.
-  assert(sc.function || sc.symbol);
-  uint32_t prologue_size = sc.function ? sc.function->GetPrologueByteSize()
-                                       : sc.symbol->GetPrologueByteSize();
-  Address func_start_addr =
-      sc.function ? sc.function->GetAddress() : sc.symbol->GetAddress();
   // Include one instruction after the prologue. This is where breakpoints
   // by function name are set, so it's important to get this point right. This
   // instruction is exactly at address "base + prologue", so adding 1
   // in the range will do.
-  AddressRange prologue_range(func_start_addr, prologue_size + 1);
+  AddressRange prologue_range(prologue.GetBaseAddress(),
+                              prologue.GetByteSize() + 1);
   return prologue_range.ContainsLoadAddress(pc, &process.GetTarget());
 }
 
@@ -3883,12 +3877,15 @@ SwiftLanguageRuntime::GetRuntimeUnwindPlan(ProcessSP process_sp,
   }
 
   Address func_start_addr;
+  uint32_t prologue_size = 0;
   ConstString mangled_name;
   if (sc.function) {
     func_start_addr = sc.function->GetAddress();
+    prologue_size = sc.function->GetPrologueByteSize();
     mangled_name = sc.function->GetMangled().GetMangledName();
   } else if (sc.symbol) {
     func_start_addr = sc.symbol->GetAddress();
+    prologue_size = sc.symbol->GetPrologueByteSize();
     mangled_name = sc.symbol->GetMangled().GetMangledName();
   } else {
     return UnwindPlanSP();
@@ -3909,7 +3906,8 @@ SwiftLanguageRuntime::GetRuntimeUnwindPlan(ProcessSP process_sp,
     return log_expected(async_reg.takeError());
 
   llvm::Expected<bool> maybe_indirect_context =
-      IsIndirectContext(*process_sp, mangled_name, pc, sc, *async_reg);
+      IsIndirectContext(*process_sp, mangled_name, pc, sc, *async_reg,
+                        AddressRange(func_start_addr, prologue_size));
   if (!maybe_indirect_context)
     return log_expected(maybe_indirect_context.takeError());
 

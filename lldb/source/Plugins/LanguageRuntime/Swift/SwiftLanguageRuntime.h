@@ -1000,7 +1000,8 @@ private:
   llvm::Expected<bool> IsIndirectContext(Process &process,
                                          llvm::StringRef mangled_name,
                                          Address pc, SymbolContext &sc,
-                                         lldb::addr_t async_reg);
+                                         lldb::addr_t async_reg,
+                                         const AddressRange &prologue);
 
   /// Whether \p SetupReflection() has been run.
   bool m_initialized_reflection_ctx = false;
