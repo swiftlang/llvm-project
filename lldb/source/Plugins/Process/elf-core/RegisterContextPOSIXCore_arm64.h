@@ -80,8 +80,6 @@ private:
 
   lldb_private::Arm64RegisterFlagsDetector m_register_flags_detector;
 
-  const uint8_t *GetSVEBuffer(uint64_t offset = 0);
-
   void ConfigureRegisterContext();
 
   uint32_t CalculateSVEOffset(const lldb_private::RegisterInfo *reg_info);
