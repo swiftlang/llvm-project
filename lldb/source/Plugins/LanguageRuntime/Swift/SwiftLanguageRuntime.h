@@ -997,6 +997,11 @@ private:
   void SetupSwiftError();
   /// \}
 
+  llvm::Expected<bool> IsIndirectContext(Process &process,
+                                         llvm::StringRef mangled_name,
+                                         Address pc, SymbolContext &sc,
+                                         lldb::addr_t async_reg);
+
   /// Whether \p SetupReflection() has been run.
   bool m_initialized_reflection_ctx = false;
 

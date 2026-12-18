@@ -3805,10 +3805,10 @@ DoesContinuationPointToSameFunction(addr_t async_reg, SymbolContext &sc,
 /// targets.
 /// FIXME: In the few instructions between the end of the prologue and the
 /// transition point, this approximation fails. rdar://139676623
-static llvm::Expected<bool> IsIndirectContext(Process &process,
-                                              StringRef mangled_name,
-                                              Address pc, SymbolContext &sc,
-                                              addr_t async_reg) {
+llvm::Expected<bool>
+SwiftLanguageRuntime::IsIndirectContext(Process &process,
+                                        StringRef mangled_name, Address pc,
+                                        SymbolContext &sc, addr_t async_reg) {
   if (!SwiftLanguageRuntime::IsSwiftAsyncAwaitResumePartialFunctionSymbol(
           mangled_name))
     return false;
