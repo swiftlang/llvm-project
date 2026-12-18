@@ -8,7 +8,6 @@ class TestSwiftGenericError(TestBase):
 
     @swiftTest
     @skipEmbeddedSwiftOnLinux
-    @skipEmbeddedSwiftOnWindows
     def test(self):
         """Test that a generic argument bound to an Error shows the concrete error"""
         self.build()
