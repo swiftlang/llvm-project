@@ -501,7 +501,7 @@ static std::string FindClassName(StringRef symbol_name,
 static ThreadPlanSP
 CreateThreadPlanRunToSCInList(Thread &thread, const SymbolContextList &sc_list,
                               bool stop_others) {
-  std::vector<addr_t> load_addresses;
+  std::vector<ProcessAddress> load_addresses;
   Target &target = thread.GetProcess()->GetTarget();
   for (const SymbolContext &sc : sc_list) {
     const Symbol *ctor_symbol = sc.symbol;
