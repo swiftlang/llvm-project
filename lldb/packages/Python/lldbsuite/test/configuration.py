@@ -19,7 +19,6 @@ import unittest
 # LLDB Modules
 import lldbsuite
 
-
 # The test suite.
 suite = unittest.TestSuite()
 
@@ -29,8 +28,8 @@ categories_list = None
 use_categories = False
 # Categories we want to skip
 skip_categories = ["frame-diagnose"]
-if platform.system() == 'Linux':
-    skip_categories.append('watchpoints')
+if platform.system() == "Linux":
+    skip_categories.append("watchpoints")
 # Categories we expect to fail
 xfail_categories = []
 # use this to track per-category failures
