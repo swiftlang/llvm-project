@@ -43,6 +43,7 @@
 #include "llvm/Passes/PassBuilder.h"
 #include "llvm/Passes/StandardInstrumentations.h"
 #include "llvm/Remarks/HotnessThresholdParser.h"
+#include "llvm/Support/BuryPointer.h"
 #include "llvm/Support/CachePruning.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/Error.h"
@@ -113,6 +114,11 @@ static cl::opt<unsigned> CacheTimeoutMs(
     cl::desc("How long to wait for outstanding thinLTO cache requests after "
              "all objects are produced, in milliseconds"),
     cl::init(5000), cl::Hidden);
+static cl::opt<unsigned> CacheCancelTimeoutMs(
+    "thinlto-cache-cancel-timeout-ms",
+    cl::desc("How long to wait for cancelled thinLTO cache requests before "
+             "abandoning them, in milliseconds"),
+    cl::init(1000), cl::Hidden);
 static cl::opt<bool> StrictCASErrors(
     "thinlto-strict-cas-errors",
     cl::desc("Treat CAS errors during ThinLTO as fatal errors"),
@@ -570,6 +576,33 @@ struct CancellationToken {
   }
 };
 
+/// The asynchronous CAS requests that a run started, so that it can cancel the
+/// ones still in flight when it stops waiting for them. Their callbacks don't
+/// remove them, because a callback can run before the request that it belongs
+/// to was added, and cancelling a request that has completed does nothing.
+class CancellableCASRequests {
+  std::mutex Mutex;
+  std::vector<std::unique_ptr<cas::Cancellable>> Requests;
+  bool Cancelled = false;
+
+public:
+  void add(std::unique_ptr<cas::Cancellable> Request) {
+    if (!Request)
+      return;
+    std::lock_guard Lock(Mutex);
+    if (Cancelled)
+      Request->cancel();
+    Requests.push_back(std::move(Request));
+  }
+
+  void cancelAll() {
+    std::lock_guard Lock(Mutex);
+    Cancelled = true;
+    for (auto &Request : Requests)
+      Request->cancel();
+  }
+};
+
 static void handleCASError(
     Error E, llvm::function_ref<void(llvm::function_ref<void(raw_ostream &OS)>)>
                  Logger) {
@@ -661,11 +694,13 @@ public:
       std::shared_ptr<CancellationToken> GetCancelTok,
       std::shared_ptr<CancellationToken> PutCancelTok,
       std::shared_ptr<Awaitable<std::size_t>> PendingRequests,
+      std::shared_ptr<CancellableCASRequests> CancelRequests,
       cas::ObjectStore &CAS, cas::ActionCache &Cache, std::string Key,
       std::function<void(llvm::function_ref<void(raw_ostream &OS)>)> Logger)
       : GetCancelTok(std::move(GetCancelTok)),
         PutCancelTok(std::move(PutCancelTok)),
-        PendingRequests(std::move(PendingRequests)), CAS(CAS), Cache(Cache),
+        PendingRequests(std::move(PendingRequests)),
+        CancelRequests(std::move(CancelRequests)), CAS(CAS), Cache(Cache),
         ID(createCASProxyOrAbort(CAS, Key)), Logger(std::move(Logger)) {}
 
   std::string getEntryPath() final {
@@ -681,7 +716,7 @@ public:
     auto CancelTok = GetCancelTok;
     auto Requests = PendingRequests;
     Requests->apply(beginRequest);
-    Cache.getAsync(ID, /*Globally=*/true, [=](auto KeyID) {
+    auto OnLookup = [=](auto KeyID) {
       llvm::scope_exit EndRequest([&] { Requests->apply(endRequest); });
       auto CancelTokHandle = CancelTok->acquireHandle();
       if (!CancelTokHandle)
@@ -709,7 +744,7 @@ public:
 
       auto LoadStart = std::chrono::steady_clock::now();
       Requests->apply(beginRequest);
-      CAS.getProxyAsync(*MaybeKeyID, [=](auto MaybeObject) {
+      auto OnLoad = [=](auto MaybeObject) {
         llvm::scope_exit EndRequest([&] { Requests->apply(endRequest); });
         auto CancelTokHandle = CancelTok->acquireHandle();
         if (!CancelTokHandle)
@@ -737,8 +772,14 @@ public:
           return Cb(std::error_code());
 
         return Cb((*MaybeObject)->getMemoryBuffer("", /*NullTerminated=*/true));
-      });
-    });
+      };
+      std::unique_ptr<cas::Cancellable> Load;
+      CAS.getProxyAsync(*MaybeKeyID, std::move(OnLoad), &Load);
+      CancelRequests->add(std::move(Load));
+    };
+    std::unique_ptr<cas::Cancellable> Lookup;
+    Cache.getAsync(ID, /*Globally=*/true, std::move(OnLookup), &Lookup);
+    CancelRequests->add(std::move(Lookup));
   }
 
   void write(const MemoryBuffer &OutputBuffer, std::function<void()> Cb) final {
@@ -756,7 +797,7 @@ public:
     auto CancelTok = PutCancelTok;
     auto Requests = PendingRequests;
     Requests->apply(beginRequest);
-    Cache.putAsync(ID, Proxy->getID(), /*Globally=*/true, [=](auto Err) {
+    auto OnUpdate = [=](auto Err) {
       llvm::scope_exit EndRequest([&] { Requests->apply(endRequest); });
       auto CancelTokHandle = CancelTok->acquireHandle();
       if (!CancelTokHandle)
@@ -775,7 +816,11 @@ public:
       if (Err)
         report_fatal_error(std::move(Err));
       Cb();
-    });
+    };
+    std::unique_ptr<cas::Cancellable> Update;
+    Cache.putAsync(ID, Proxy->getID(), /*Globally=*/true, std::move(OnUpdate),
+                   &Update);
+    CancelRequests->add(std::move(Update));
   }
 
 private:
@@ -785,6 +830,7 @@ private:
   std::shared_ptr<CancellationToken> GetCancelTok;
   std::shared_ptr<CancellationToken> PutCancelTok;
   std::shared_ptr<Awaitable<std::size_t>> PendingRequests;
+  std::shared_ptr<CancellableCASRequests> CancelRequests;
   cas::ObjectStore &CAS;
   cas::ActionCache &Cache;
   cas::CASID ID;
@@ -1243,6 +1289,7 @@ static std::unique_ptr<AsyncModuleCacheEntry> createAsyncModuleCacheEntry(
     std::shared_ptr<CancellationToken> GetCancelTok,
     std::shared_ptr<CancellationToken> PutCancelTok,
     std::shared_ptr<Awaitable<std::size_t>> PendingCASRequests,
+    std::shared_ptr<CancellableCASRequests> CancelRequests,
     ThinLTOCodeGenerator::CachingOptions &CacheOptions,
     const ModuleSummaryIndex &Index, StringRef ModuleID, StringRef OutputPath,
     const FunctionImporter::ImportMapTy &ImportList,
@@ -1263,8 +1310,8 @@ static std::unique_ptr<AsyncModuleCacheEntry> createAsyncModuleCacheEntry(
   case ThinLTOCodeGenerator::CachingOptions::CacheType::PluginCAS:
     return std::make_unique<CASModuleCacheEntry>(
         GetCancelTok, PutCancelTok, std::move(PendingCASRequests),
-        *CacheOptions.CAS, *CacheOptions.Cache, std::move(*Key),
-        std::move(Logger));
+        std::move(CancelRequests), *CacheOptions.CAS, *CacheOptions.Cache,
+        std::move(*Key), std::move(Logger));
   case ThinLTOCodeGenerator::CachingOptions::CacheType::RemoteService:
     return std::make_unique<RemoteModuleCacheEntry>(
         GetCancelTok, PutCancelTok, *CacheOptions.Service, OutputPath,
@@ -1275,9 +1322,24 @@ static std::unique_ptr<AsyncModuleCacheEntry> createAsyncModuleCacheEntry(
 }
 
 ThinLTOCodeGenerator::~ThinLTOCodeGenerator() {
-  // The cache requests that run() stopped waiting for may still be in flight.
-  if (PendingCASRequests)
-    PendingCASRequests->wait([](std::size_t Count) { return Count == 0; });
+  // run() cancelled the cache requests that it stopped waiting for, but they
+  // may still be in flight. Wait for them, but not for long.
+  if (!PendingCASRequests ||
+      PendingCASRequests->waitFor(
+          std::chrono::milliseconds(CacheCancelTimeoutMs),
+          [](std::size_t Count) { return Count == 0; }))
+    return;
+
+  // Abandon them. They hold references to the CAS, so the callback of the last
+  // one would release it from a plugin thread, and destroy the store while
+  // ObjectStore::getProxyAsync() still uses it. Keep it alive until the process
+  // exits instead.
+  if (CacheLogging)
+    errs() << "Abandoned outstanding cache requests\n";
+  BuryPointer(std::make_unique<std::shared_ptr<cas::ObjectStore>>(
+      std::move(CacheOptions.CAS)));
+  BuryPointer(std::make_unique<std::shared_ptr<cas::ActionCache>>(
+      std::move(CacheOptions.Cache)));
 }
 
 void ThinLTOCodeGenerator::addModule(StringRef Identifier, StringRef Data) {
@@ -1909,6 +1971,7 @@ void ThinLTOCodeGenerator::run() {
     auto GetCancelTok = std::make_shared<CancellationToken>();
     auto PutCancelTok = std::make_shared<CancellationToken>();
     PendingCASRequests = std::make_shared<Awaitable<std::size_t>>(0);
+    auto CancelRequests = std::make_shared<CancellableCASRequests>();
 
     Awaitable<std::size_t> WrittenObjects{0};
     Awaitable<std::size_t> HandledCacheReads{0};
@@ -1983,9 +2046,10 @@ void ThinLTOCodeGenerator::run() {
           IndexCount, SavedObjectsDirectoryPath, TMBuilder);
 
       auto &CacheEntry = Infos[IndexCount].Entry = createAsyncModuleCacheEntry(
-          GetCancelTok, PutCancelTok, PendingCASRequests, CacheOptions, *Index,
-          ModuleIdentifier, OutputPath, ImportLists[ModuleIdentifier],
-          ExportLists[ModuleIdentifier], ResolvedODR[ModuleIdentifier],
+          GetCancelTok, PutCancelTok, PendingCASRequests, CancelRequests,
+          CacheOptions, *Index, ModuleIdentifier, OutputPath,
+          ImportLists[ModuleIdentifier], ExportLists[ModuleIdentifier],
+          ResolvedODR[ModuleIdentifier],
           ModuleToDefinedGVSummaries[ModuleIdentifier], OptLevel, Freestanding,
           TMBuilder,
           [&CacheLogOS](llvm::function_ref<void(raw_ostream & OS)> Log) {
@@ -2183,6 +2247,9 @@ void ThinLTOCodeGenerator::run() {
         // the running reads don't issue new ones.
         PutCancelTok->requestCancellation();
         GetCancelTok->requestCancellation();
+        // Also cancel the requests still in flight, which the destructor waits
+        // for.
+        CancelRequests->cancelAll();
 
         if (DeterministicCheck)
           for (int count : ModulesOrdering)

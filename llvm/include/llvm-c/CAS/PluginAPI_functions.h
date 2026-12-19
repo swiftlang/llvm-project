@@ -42,7 +42,14 @@ LLCAS_PUBLIC void llcas_get_plugin_version(unsigned *major, unsigned *minor);
 LLCAS_PUBLIC void llcas_string_dispose(char *);
 
 /**
- * Cancels the asynchronous query associated with the \c llcas_cancellable_t.
+ * Requests cancelling the asynchronous call associated with the
+ * \c llcas_cancellable_t, and returns without waiting for it.
+ *
+ * The asynchronous call it cancels will still exercise the callback exactly
+ * once. How it reports a call that was cancelled before it completed is up to
+ * the implementation, e.g. as an error or as not found, so the client shouldn't
+ * rely on the result of a cancelled call. Cancelling a call whose callback was
+ * already called does nothing.
  */
 LLCAS_PUBLIC void llcas_cancellable_cancel(llcas_cancellable_t);
 
@@ -105,6 +112,9 @@ LLCAS_PUBLIC llcas_cas_t llcas_cas_create(llcas_cas_options_t, char **error);
 /**
  * Releases memory of \c llcas_cas_t. After calling this it is invalid to keep
  * using objects that originated from this \c llcas_cas_t instance.
+ *
+ * The client calls this only once the callbacks of all asynchronous calls to
+ * the \c llcas_cas_t have completed, and never from inside a callback.
  */
 LLCAS_PUBLIC void llcas_cas_dispose(llcas_cas_t);
 
@@ -296,9 +306,16 @@ LLCAS_PUBLIC llcas_lookup_result_t llcas_cas_load_object(
  * Like \c llcas_cas_load_object but loading happens via a callback function.
  * Whether the call is asynchronous or not depends on the implementation.
  *
+ * The callback is called exactly once, including when the call fails or is
+ * cancelled, and may be on any thread. It is safe to call cas functions during
+ * the callback other than \c llcas_cas_dispose.
+ *
  * \param ctx_cb pointer to pass to the callback function.
  *
- * \param[out] cancel_tok optional pointer to receive a \c llcas_cancellable_t.
+ * \param[out] cancel_tok optional pointer to receive a \c llcas_cancellable_t,
+ * which needs to be released via \c llcas_cancellable_dispose. It may receive
+ * \c NULL if there is nothing to cancel, e.g. because the callback was already
+ * called.
  */
 LLCAS_PUBLIC void llcas_cas_load_object_async(llcas_cas_t, llcas_objectid_t,
                                               void *ctx_cb,
@@ -431,7 +448,8 @@ LLCAS_PUBLIC llcas_lookup_result_t llcas_actioncache_get_for_digest(
 /**
  * Like \c llcas_actioncache_get_for_digest but result is provided to a callback
  * function. Whether the call is asynchronous or not depends on the
- * implementation.
+ * implementation. The callback and \p cancel_tok work as for
+ * \c llcas_cas_load_object_async.
  *
  * \param ctx_cb pointer to pass to the callback function.
  *
@@ -461,7 +479,8 @@ LLCAS_PUBLIC bool llcas_actioncache_put_for_digest(llcas_cas_t,
 /**
  * Like \c llcas_actioncache_put_for_digest but result is provided to a callback
  * function. Whether the call is asynchronous or not depends on the
- * implementation.
+ * implementation. The callback and \p cancel_tok work as for
+ * \c llcas_cas_load_object_async.
  *
  * \param ctx_cb pointer to pass to the callback function.
  *
