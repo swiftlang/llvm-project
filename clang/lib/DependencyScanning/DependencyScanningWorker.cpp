@@ -23,6 +23,7 @@
 #include "llvm/ADT/IntrusiveRefCntPtr.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/CAS/CASProvidingFileSystem.h"
+#include "llvm/Config/llvm-config.h"
 #include "llvm/Option/Option.h"
 #include "llvm/Support/AdvisoryLock.h"
 #include "llvm/Support/CrashRecoveryContext.h"
@@ -1224,7 +1225,7 @@ public:
     auto &CI = *CIPtr;
 
     std::optional<AsyncModuleCompiles> AsyncCompiles;
-    if (Worker.Service.getOpts().AsyncScanModules) {
+    if (LLVM_ENABLE_THREADS && Worker.Service.getOpts().AsyncScanModules) {
       AsyncCompiles.emplace();
       if (!prescanModulesAsync(*AsyncCompiles, Controller))
         return nullptr;
