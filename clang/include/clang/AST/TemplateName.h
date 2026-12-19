@@ -234,7 +234,7 @@ class TemplateName {
 
 public:
   // Kind of name that is actually stored.
-  enum NameKind {
+  enum NameKind : uint32_t {
     /// A single template declaration.
     Template,
 
