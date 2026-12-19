@@ -28,6 +28,10 @@ struct RefCountedTypeWithDefaultConvention {};
 inline void retain(RefCountedType *x) {}
 inline void release(RefCountedType *x) {}
 
+struct DefaultRetainedFrt {};
+inline void DRFRetain(DefaultRetainedFrt *x) {}
+inline void DRFRelease(DefaultRetainedFrt *x) {}
+
 struct OpaqueRefCountedType;
 struct OpaqueRefCountedType; // redeclaration
 

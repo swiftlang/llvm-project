@@ -19,6 +19,11 @@ Tags:
   SwiftReleaseOp: release
   SwiftRetainOp: retain
   SwiftDefaultOwnership: unretained
+- Name: DefaultRetainedFrt
+  SwiftImportAs: reference
+  SwiftReleaseOp: DRFRelease
+  SwiftRetainOp: DRFRetain
+  SwiftDefaultOwnership: retained
 - Name: OpaqueRefCountedType
   SwiftImportAs: reference
   SwiftReleaseOp: ORCRelease
