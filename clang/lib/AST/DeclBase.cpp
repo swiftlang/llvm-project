@@ -1818,7 +1818,8 @@ void DeclContext::removeDecl(Decl *D) {
             Map->erase(Pos);
         }
       }
-    } while (DC->isTransparentContext() && (DC = DC->getParent()));
+    } while ((DC->isTransparentContext() || DC->isInlineNamespace()) &&
+             (DC = DC->getParent()));
   }
 }
 
