@@ -291,7 +291,7 @@ TEST_P(CustomHasherOnDiskCASTest, UnifiedOnDiskCacheConcurrentValidation) {
     SCOPED_TRACE(Force ? "Force" : "NoForce");
     unittest::TempDir Temp("ondisk-unified", /*Unique=*/true);
     createCAS(Temp.path());
-    ASSERT_FALSE(sys::fs::remove(Temp.path("v1.1/data.v1")));
+    ASSERT_FALSE(sys::fs::remove(Temp.path("v1.1/data.v2")));
 
     auto Counts = runConcurrently([&]() -> Expected<ValidationResult> {
       Expected<ValidationResult> Result = validate(Temp.path(), Force);
@@ -406,7 +406,7 @@ TEST_P(CustomHasherOnDiskCASTest, UnifiedOnDiskCacheRepeatedRecovery) {
       ASSERT_THAT_ERROR(store(UniDB->getGraphDB(), "1", {}).moveInto(ID),
                         Succeeded());
     }
-    ASSERT_FALSE(sys::fs::remove(Temp.path("v1.1/data.v1")));
+    ASSERT_FALSE(sys::fs::remove(Temp.path("v1.1/data.v2")));
     EXPECT_THAT_EXPECTED(
         UnifiedOnDiskCache::validateIfNeeded(Temp.path(), HashName, HashSize,
                                              /*CheckHash=*/true, HashFn,

@@ -18,7 +18,7 @@ namespace llvm::cas::ondisk {
 
 /// The version for all the ondisk database files. It needs to be bumped when
 /// compatibility breaking changes are introduced.
-constexpr StringLiteral CASFormatVersion = "v1";
+constexpr StringLiteral CASFormatVersion = "v2";
 
 /// Retrieves an overridden maximum mapping size for CAS files, if any,
 /// speicified by LLVM_CAS_MAX_MAPPING_SIZE in the environment or set by
