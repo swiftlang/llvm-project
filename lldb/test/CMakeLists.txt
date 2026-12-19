@@ -409,12 +409,22 @@ add_lit_testsuite(check-lldb "Running lldb lit test suite"
     lldb-unit-test-deps)
 
 # BEGIN SWIFT MOD
-# lldb-unit-test-deps is what builds LLDBUnitTests; the filter selects
-# Swift-specific unit tests as well as API and Shell tests.
+# Run the Swift-specific API and Shell tests, and all of the unit tests.
+#
+# The unit tests cannot be selected by name: with gtest sharding, lit names
+# them after their binary and shard (e.g. "lldb-unit :: Core/./LLDBCoreTests/3/16"),
+# so a test like SwiftDemanglingPartsTest never matches a "swift" filter. They
+# are cheap to run and lldb-unit-test-deps builds them all anyway.
+#
+# The filter is passed through a lit response file because add_lit_testsuite
+# does not quote its arguments, and the shell would interpret the '|'.
+file(CONFIGURE
+  OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/check-lldb-swift.lit-args
+  CONTENT "--filter=[sS]wift|^lldb-unit ::\n")
 add_lit_testsuite(check-lldb-swift
   "Running swift tests"
   ${CMAKE_CURRENT_BINARY_DIR}
-  ARGS "--filter=[sS]wift" ${LLDB_TEST_LIT_ARGS}
+  ARGS "@${CMAKE_CURRENT_BINARY_DIR}/check-lldb-swift.lit-args" ${LLDB_TEST_LIT_ARGS}
   DEPENDS
     lldb-test-deps
     lldb-unit-test-deps)
