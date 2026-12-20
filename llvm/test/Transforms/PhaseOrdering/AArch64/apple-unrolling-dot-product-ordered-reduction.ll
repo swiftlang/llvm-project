@@ -522,13 +522,32 @@ define void @nested_dot_consecutive_and_symbolic_strided_load_streams(ptr %pA, p
 ; EXTRA-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[PA]], i64 32
 ; EXTRA-NEXT:    br label %[[ITER_CHECK_US19_US:.*]]
 ; EXTRA:       [[ITER_CHECK_US19_US]]:
-; EXTRA-NEXT:    [[J_US20_US:%.*]] = phi i64 [ [[J_NEXT_US41_US:%.*]], %[[LATCH_US38_US:.*]] ], [ 0, %[[ITER_CHECK_US19_US_PREHEADER]] ]
+; EXTRA-NEXT:    [[J_US20_US:%.*]] = phi i64 [ [[J_NEXT_US37_US:%.*]], %[[LATCH_US38_US:.*]] ], [ 0, %[[ITER_CHECK_US19_US_PREHEADER]] ]
 ; EXTRA-NEXT:    [[PBJ_US21_US:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[PB]], i64 [[J_US20_US]]
 ; EXTRA-NEXT:    [[WIDE_LOAD12_US_US:%.*]] = load <4 x float>, ptr [[PA]], align 4
 ; EXTRA-NEXT:    [[WIDE_LOAD13_US_US:%.*]] = load <4 x float>, ptr [[PBJ_US21_US]], align 4
 ; EXTRA-NEXT:    [[TMP5:%.*]] = fmul <4 x float> [[WIDE_LOAD12_US_US]], [[WIDE_LOAD13_US_US]]
 ; EXTRA-NEXT:    [[TMP6:%.*]] = tail call float @llvm.vector.reduce.fadd.v4f32(float 0.000000e+00, <4 x float> [[TMP5]])
 ; EXTRA-NEXT:    br i1 [[TMP1]], label %[[VEC_EPILOG_MIDDLE_BLOCK_US_US:.*]], label %[[VEC_EPILOG_VECTOR_BODY_US_US_1:.*]]
+; EXTRA:       [[LOOP_US25_US:.*]]:
+; EXTRA-NEXT:    [[IV_US24_US:%.*]] = phi i64 [ [[IV_NEXT_US32_US:%.*]], %[[LOOP_US25_US]] ], [ [[N_VEC9]], %[[VEC_EPILOG_MIDDLE_BLOCK_US_US]] ]
+; EXTRA-NEXT:    [[SUM_US25_US:%.*]] = phi float [ [[SUM_NEXT_US31_US:%.*]], %[[LOOP_US25_US]] ], [ [[DOTLCSSA:%.*]], %[[VEC_EPILOG_MIDDLE_BLOCK_US_US]] ]
+; EXTRA-NEXT:    [[GEP_A_US26_US:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[PA]], i64 [[IV_US24_US]]
+; EXTRA-NEXT:    [[A_US27_US:%.*]] = load float, ptr [[GEP_A_US26_US]], align 4
+; EXTRA-NEXT:    [[IDX_B_US28_US:%.*]] = mul nuw nsw i64 [[IV_US24_US]], [[STRIDE]]
+; EXTRA-NEXT:    [[GEP_B_US29_US:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[PBJ_US21_US]], i64 [[IDX_B_US28_US]]
+; EXTRA-NEXT:    [[B_US30_US:%.*]] = load float, ptr [[GEP_B_US29_US]], align 4
+; EXTRA-NEXT:    [[SUM_NEXT_US31_US]] = tail call float @llvm.fmuladd.f32(float [[A_US27_US]], float [[B_US30_US]], float [[SUM_US25_US]])
+; EXTRA-NEXT:    [[IV_NEXT_US32_US]] = add nuw nsw i64 [[IV_US24_US]], 1
+; EXTRA-NEXT:    [[EC_US33_US:%.*]] = icmp eq i64 [[IV_NEXT_US32_US]], [[N]]
+; EXTRA-NEXT:    br i1 [[EC_US33_US]], label %[[LATCH_US38_US]], label %[[LOOP_US25_US]], !llvm.loop [[LOOP8:![0-9]+]]
+; EXTRA:       [[LATCH_US38_US]]:
+; EXTRA-NEXT:    [[SUM_NEXT_LCSSA_US35_US:%.*]] = phi float [ [[DOTLCSSA]], %[[VEC_EPILOG_MIDDLE_BLOCK_US_US]] ], [ [[SUM_NEXT_US31_US]], %[[LOOP_US25_US]] ]
+; EXTRA-NEXT:    [[GEP_C_US36_US:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[PC]], i64 [[J_US20_US]]
+; EXTRA-NEXT:    store float [[SUM_NEXT_LCSSA_US35_US]], ptr [[GEP_C_US36_US]], align 4
+; EXTRA-NEXT:    [[J_NEXT_US37_US]] = add nuw nsw i64 [[J_US20_US]], 1
+; EXTRA-NEXT:    [[ECJ_US38_US:%.*]] = icmp eq i64 [[J_NEXT_US37_US]], [[M]]
+; EXTRA-NEXT:    br i1 [[ECJ_US38_US]], label %[[EXIT]], label %[[ITER_CHECK_US19_US]]
 ; EXTRA:       [[VEC_EPILOG_VECTOR_BODY_US_US_1]]:
 ; EXTRA-NEXT:    [[WIDE_LOAD12_US_US_1:%.*]] = load <4 x float>, ptr [[TMP2]], align 4
 ; EXTRA-NEXT:    [[TMP7:%.*]] = getelementptr inbounds nuw i8, ptr [[PBJ_US21_US]], i64 16
@@ -544,34 +563,40 @@ define void @nested_dot_consecutive_and_symbolic_strided_load_streams(ptr %pA, p
 ; EXTRA-NEXT:    [[TMP12:%.*]] = tail call float @llvm.vector.reduce.fadd.v4f32(float [[TMP9]], <4 x float> [[TMP11]])
 ; EXTRA-NEXT:    br label %[[VEC_EPILOG_MIDDLE_BLOCK_US_US]]
 ; EXTRA:       [[VEC_EPILOG_MIDDLE_BLOCK_US_US]]:
-; EXTRA-NEXT:    [[DOTLCSSA:%.*]] = phi float [ [[TMP6]], %[[ITER_CHECK_US19_US]] ], [ [[TMP9]], %[[VEC_EPILOG_VECTOR_BODY_US_US_1]] ], [ [[TMP12]], %[[VEC_EPILOG_VECTOR_BODY_US_US_2]] ]
-; EXTRA-NEXT:    br i1 [[CMP_N15]], label %[[LATCH_US38_US]], label %[[LOOP_US25_US:.*]]
-; EXTRA:       [[LOOP_US25_US]]:
-; EXTRA-NEXT:    [[IV_US26_US:%.*]] = phi i64 [ [[IV_NEXT_US34_US:%.*]], %[[LOOP_US25_US]] ], [ [[N_VEC9]], %[[VEC_EPILOG_MIDDLE_BLOCK_US_US]] ]
-; EXTRA-NEXT:    [[SUM_US27_US:%.*]] = phi float [ [[SUM_NEXT_US33_US:%.*]], %[[LOOP_US25_US]] ], [ [[DOTLCSSA]], %[[VEC_EPILOG_MIDDLE_BLOCK_US_US]] ]
+; EXTRA-NEXT:    [[DOTLCSSA]] = phi float [ [[TMP6]], %[[ITER_CHECK_US19_US]] ], [ [[TMP9]], %[[VEC_EPILOG_VECTOR_BODY_US_US_1]] ], [ [[TMP12]], %[[VEC_EPILOG_VECTOR_BODY_US_US_2]] ]
+; EXTRA-NEXT:    br i1 [[CMP_N15]], label %[[LATCH_US38_US]], label %[[LOOP_US25_US]]
+; EXTRA:       [[ITER_CHECK_US19]]:
+; EXTRA-NEXT:    [[J_US21:%.*]] = phi i64 [ [[J_NEXT_US41_US:%.*]], %[[LATCH_US38:.*]] ], [ 0, %[[OUTER_PREHEADER_SPLIT_SPLIT_US]] ]
+; EXTRA-NEXT:    [[PBJ_US21:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[PB]], i64 [[J_US21]]
+; EXTRA-NEXT:    br label %[[VECTOR_BODY_US1:.*]]
+; EXTRA:       [[VECTOR_BODY_US:.*]]:
+; EXTRA-NEXT:    [[IV_US26_US:%.*]] = phi i64 [ [[IV_NEXT_US34_US:%.*]], %[[VECTOR_BODY_US]] ], [ [[IV_US24_PH:%.*]], %[[LOOP_US25_PREHEADER:.*]] ]
+; EXTRA-NEXT:    [[SUM_US27_US:%.*]] = phi float [ [[SUM_NEXT_US33_US:%.*]], %[[VECTOR_BODY_US]] ], [ [[SUM_US25_PH:%.*]], %[[LOOP_US25_PREHEADER]] ]
 ; EXTRA-NEXT:    [[GEP_A_US28_US:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[PA]], i64 [[IV_US26_US]]
 ; EXTRA-NEXT:    [[A_US29_US:%.*]] = load float, ptr [[GEP_A_US28_US]], align 4
 ; EXTRA-NEXT:    [[IDX_B_US30_US:%.*]] = mul nuw nsw i64 [[IV_US26_US]], [[STRIDE]]
-; EXTRA-NEXT:    [[GEP_B_US31_US:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[PBJ_US21_US]], i64 [[IDX_B_US30_US]]
+; EXTRA-NEXT:    [[GEP_B_US31_US:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[PBJ_US21]], i64 [[IDX_B_US30_US]]
 ; EXTRA-NEXT:    [[B_US32_US:%.*]] = load float, ptr [[GEP_B_US31_US]], align 4
 ; EXTRA-NEXT:    [[SUM_NEXT_US33_US]] = tail call float @llvm.fmuladd.f32(float [[A_US29_US]], float [[B_US32_US]], float [[SUM_US27_US]])
 ; EXTRA-NEXT:    [[IV_NEXT_US34_US]] = add nuw nsw i64 [[IV_US26_US]], 1
 ; EXTRA-NEXT:    [[EC_US35_US:%.*]] = icmp eq i64 [[IV_NEXT_US34_US]], [[N]]
-; EXTRA-NEXT:    br i1 [[EC_US35_US]], label %[[LATCH_US38_US]], label %[[LOOP_US25_US]], !llvm.loop [[LOOP8:![0-9]+]]
-; EXTRA:       [[LATCH_US38_US]]:
-; EXTRA-NEXT:    [[SUM_NEXT_LCSSA_US39_US:%.*]] = phi float [ [[DOTLCSSA]], %[[VEC_EPILOG_MIDDLE_BLOCK_US_US]] ], [ [[SUM_NEXT_US33_US]], %[[LOOP_US25_US]] ]
-; EXTRA-NEXT:    [[GEP_C_US40_US:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[PC]], i64 [[J_US20_US]]
+; EXTRA-NEXT:    br i1 [[EC_US35_US]], label %[[LATCH_US38]], label %[[VECTOR_BODY_US]], !llvm.loop [[LOOP8]]
+; EXTRA:       [[LATCH_US38]]:
+; EXTRA-NEXT:    [[SUM_NEXT_LCSSA_US39_US:%.*]] = phi float [ [[TMP33:%.*]], %[[VEC_EPILOG_MIDDLE_BLOCK_US:.*]] ], [ [[TMP28:%.*]], %[[MIDDLE_BLOCK_US:.*]] ], [ [[SUM_NEXT_US33_US]], %[[VECTOR_BODY_US]] ]
+; EXTRA-NEXT:    [[GEP_C_US40_US:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[PC]], i64 [[J_US21]]
 ; EXTRA-NEXT:    store float [[SUM_NEXT_LCSSA_US39_US]], ptr [[GEP_C_US40_US]], align 4
-; EXTRA-NEXT:    [[J_NEXT_US41_US]] = add nuw nsw i64 [[J_US20_US]], 1
+; EXTRA-NEXT:    [[J_NEXT_US41_US]] = add nuw nsw i64 [[J_US21]], 1
 ; EXTRA-NEXT:    [[ECJ_US42_US:%.*]] = icmp eq i64 [[J_NEXT_US41_US]], [[M]]
-; EXTRA-NEXT:    br i1 [[ECJ_US42_US]], label %[[EXIT]], label %[[ITER_CHECK_US19_US]]
-; EXTRA:       [[ITER_CHECK_US19]]:
-; EXTRA-NEXT:    [[J_US20:%.*]] = phi i64 [ [[J_NEXT_US41:%.*]], %[[LATCH_US38:.*]] ], [ 0, %[[OUTER_PREHEADER_SPLIT_SPLIT_US]] ]
-; EXTRA-NEXT:    [[PBJ_US21:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[PB]], i64 [[J_US20]]
-; EXTRA-NEXT:    br label %[[VECTOR_BODY_US:.*]]
-; EXTRA:       [[VECTOR_BODY_US]]:
-; EXTRA-NEXT:    [[INDEX_US:%.*]] = phi i64 [ 0, %[[ITER_CHECK_US19]] ], [ [[INDEX_NEXT_US:%.*]], %[[VECTOR_BODY_US]] ]
-; EXTRA-NEXT:    [[VEC_PHI_US:%.*]] = phi float [ 0.000000e+00, %[[ITER_CHECK_US19]] ], [ [[TMP28:%.*]], %[[VECTOR_BODY_US]] ]
+; EXTRA-NEXT:    br i1 [[ECJ_US42_US]], label %[[EXIT]], label %[[ITER_CHECK_US19]]
+; EXTRA:       [[VEC_EPILOG_ITER_CHECK_US:.*]]:
+; EXTRA-NEXT:    br i1 [[MIN_EPILOG_ITERS_CHECK]], label %[[LOOP_US25_PREHEADER]], label %[[VEC_EPILOG_VECTOR_BODY_US:.*]], !prof [[PROF5]]
+; EXTRA:       [[LOOP_US25_PREHEADER]]:
+; EXTRA-NEXT:    [[IV_US24_PH]] = phi i64 [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK_US]] ], [ [[N_VEC9]], %[[VEC_EPILOG_MIDDLE_BLOCK_US]] ]
+; EXTRA-NEXT:    [[SUM_US25_PH]] = phi float [ [[TMP28]], %[[VEC_EPILOG_ITER_CHECK_US]] ], [ [[TMP33]], %[[VEC_EPILOG_MIDDLE_BLOCK_US]] ]
+; EXTRA-NEXT:    br label %[[VECTOR_BODY_US]]
+; EXTRA:       [[VECTOR_BODY_US1]]:
+; EXTRA-NEXT:    [[INDEX_US:%.*]] = phi i64 [ 0, %[[ITER_CHECK_US19]] ], [ [[INDEX_NEXT_US:%.*]], %[[VECTOR_BODY_US1]] ]
+; EXTRA-NEXT:    [[VEC_PHI_US:%.*]] = phi float [ 0.000000e+00, %[[ITER_CHECK_US19]] ], [ [[TMP28]], %[[VECTOR_BODY_US1]] ]
 ; EXTRA-NEXT:    [[TMP13:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[PA]], i64 [[INDEX_US]]
 ; EXTRA-NEXT:    [[TMP14:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP13]], i64 16
 ; EXTRA-NEXT:    [[TMP15:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP13]], i64 32
@@ -598,14 +623,12 @@ define void @nested_dot_consecutive_and_symbolic_strided_load_streams(ptr %pA, p
 ; EXTRA-NEXT:    [[TMP28]] = tail call float @llvm.vector.reduce.fadd.v4f32(float [[TMP27]], <4 x float> [[TMP24]])
 ; EXTRA-NEXT:    [[INDEX_NEXT_US]] = add nuw i64 [[INDEX_US]], 16
 ; EXTRA-NEXT:    [[TMP29:%.*]] = icmp eq i64 [[INDEX_NEXT_US]], [[N_VEC]]
-; EXTRA-NEXT:    br i1 [[TMP29]], label %[[MIDDLE_BLOCK_US:.*]], label %[[VECTOR_BODY_US]], !llvm.loop [[LOOP9:![0-9]+]]
+; EXTRA-NEXT:    br i1 [[TMP29]], label %[[MIDDLE_BLOCK_US]], label %[[VECTOR_BODY_US1]], !llvm.loop [[LOOP9:![0-9]+]]
 ; EXTRA:       [[MIDDLE_BLOCK_US]]:
-; EXTRA-NEXT:    br i1 [[CMP_N]], label %[[LATCH_US38]], label %[[VEC_EPILOG_ITER_CHECK_US:.*]]
-; EXTRA:       [[VEC_EPILOG_ITER_CHECK_US]]:
-; EXTRA-NEXT:    br i1 [[MIN_EPILOG_ITERS_CHECK]], label %[[LOOP_US25_PREHEADER:.*]], label %[[VEC_EPILOG_VECTOR_BODY_US:.*]], !prof [[PROF5]]
+; EXTRA-NEXT:    br i1 [[CMP_N]], label %[[LATCH_US38]], label %[[VEC_EPILOG_ITER_CHECK_US]]
 ; EXTRA:       [[VEC_EPILOG_VECTOR_BODY_US]]:
 ; EXTRA-NEXT:    [[INDEX10_US:%.*]] = phi i64 [ [[INDEX_NEXT14_US:%.*]], %[[VEC_EPILOG_VECTOR_BODY_US]] ], [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK_US]] ]
-; EXTRA-NEXT:    [[VEC_PHI11_US:%.*]] = phi float [ [[TMP33:%.*]], %[[VEC_EPILOG_VECTOR_BODY_US]] ], [ [[TMP28]], %[[VEC_EPILOG_ITER_CHECK_US]] ]
+; EXTRA-NEXT:    [[VEC_PHI11_US:%.*]] = phi float [ [[TMP33]], %[[VEC_EPILOG_VECTOR_BODY_US]] ], [ [[TMP28]], %[[VEC_EPILOG_ITER_CHECK_US]] ]
 ; EXTRA-NEXT:    [[TMP30:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[PA]], i64 [[INDEX10_US]]
 ; EXTRA-NEXT:    [[WIDE_LOAD12_US:%.*]] = load <4 x float>, ptr [[TMP30]], align 4
 ; EXTRA-NEXT:    [[TMP31:%.*]] = getelementptr inbounds [4 x i8], ptr [[PBJ_US21]], i64 [[INDEX10_US]]
@@ -614,32 +637,9 @@ define void @nested_dot_consecutive_and_symbolic_strided_load_streams(ptr %pA, p
 ; EXTRA-NEXT:    [[TMP33]] = tail call float @llvm.vector.reduce.fadd.v4f32(float [[VEC_PHI11_US]], <4 x float> [[TMP32]])
 ; EXTRA-NEXT:    [[INDEX_NEXT14_US]] = add nuw i64 [[INDEX10_US]], 4
 ; EXTRA-NEXT:    [[TMP34:%.*]] = icmp eq i64 [[INDEX_NEXT14_US]], [[N_VEC9]]
-; EXTRA-NEXT:    br i1 [[TMP34]], label %[[VEC_EPILOG_MIDDLE_BLOCK_US:.*]], label %[[VEC_EPILOG_VECTOR_BODY_US]], !llvm.loop [[LOOP10:![0-9]+]]
+; EXTRA-NEXT:    br i1 [[TMP34]], label %[[VEC_EPILOG_MIDDLE_BLOCK_US]], label %[[VEC_EPILOG_VECTOR_BODY_US]], !llvm.loop [[LOOP10:![0-9]+]]
 ; EXTRA:       [[VEC_EPILOG_MIDDLE_BLOCK_US]]:
 ; EXTRA-NEXT:    br i1 [[CMP_N15]], label %[[LATCH_US38]], label %[[LOOP_US25_PREHEADER]]
-; EXTRA:       [[LOOP_US25_PREHEADER]]:
-; EXTRA-NEXT:    [[IV_US26_PH:%.*]] = phi i64 [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK_US]] ], [ [[N_VEC9]], %[[VEC_EPILOG_MIDDLE_BLOCK_US]] ]
-; EXTRA-NEXT:    [[SUM_US27_PH:%.*]] = phi float [ [[TMP28]], %[[VEC_EPILOG_ITER_CHECK_US]] ], [ [[TMP33]], %[[VEC_EPILOG_MIDDLE_BLOCK_US]] ]
-; EXTRA-NEXT:    br label %[[LOOP_US25:.*]]
-; EXTRA:       [[LOOP_US25]]:
-; EXTRA-NEXT:    [[IV_US26:%.*]] = phi i64 [ [[IV_NEXT_US34:%.*]], %[[LOOP_US25]] ], [ [[IV_US26_PH]], %[[LOOP_US25_PREHEADER]] ]
-; EXTRA-NEXT:    [[SUM_US27:%.*]] = phi float [ [[SUM_NEXT_US33:%.*]], %[[LOOP_US25]] ], [ [[SUM_US27_PH]], %[[LOOP_US25_PREHEADER]] ]
-; EXTRA-NEXT:    [[GEP_A_US28:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[PA]], i64 [[IV_US26]]
-; EXTRA-NEXT:    [[A_US29:%.*]] = load float, ptr [[GEP_A_US28]], align 4
-; EXTRA-NEXT:    [[IDX_B_US30:%.*]] = mul nuw nsw i64 [[IV_US26]], [[STRIDE]]
-; EXTRA-NEXT:    [[GEP_B_US31:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[PBJ_US21]], i64 [[IDX_B_US30]]
-; EXTRA-NEXT:    [[B_US32:%.*]] = load float, ptr [[GEP_B_US31]], align 4
-; EXTRA-NEXT:    [[SUM_NEXT_US33]] = tail call float @llvm.fmuladd.f32(float [[A_US29]], float [[B_US32]], float [[SUM_US27]])
-; EXTRA-NEXT:    [[IV_NEXT_US34]] = add nuw nsw i64 [[IV_US26]], 1
-; EXTRA-NEXT:    [[EC_US35:%.*]] = icmp eq i64 [[IV_NEXT_US34]], [[N]]
-; EXTRA-NEXT:    br i1 [[EC_US35]], label %[[LATCH_US38]], label %[[LOOP_US25]], !llvm.loop [[LOOP8]]
-; EXTRA:       [[LATCH_US38]]:
-; EXTRA-NEXT:    [[SUM_NEXT_LCSSA_US39:%.*]] = phi float [ [[TMP33]], %[[VEC_EPILOG_MIDDLE_BLOCK_US]] ], [ [[TMP28]], %[[MIDDLE_BLOCK_US]] ], [ [[SUM_NEXT_US33]], %[[LOOP_US25]] ]
-; EXTRA-NEXT:    [[GEP_C_US40:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[PC]], i64 [[J_US20]]
-; EXTRA-NEXT:    store float [[SUM_NEXT_LCSSA_US39]], ptr [[GEP_C_US40]], align 4
-; EXTRA-NEXT:    [[J_NEXT_US41]] = add nuw nsw i64 [[J_US20]], 1
-; EXTRA-NEXT:    [[ECJ_US42:%.*]] = icmp eq i64 [[J_NEXT_US41]], [[M]]
-; EXTRA-NEXT:    br i1 [[ECJ_US42]], label %[[EXIT]], label %[[ITER_CHECK_US19]]
 ; EXTRA:       [[ITER_CHECK]]:
 ; EXTRA-NEXT:    [[J:%.*]] = phi i64 [ [[J_NEXT:%.*]], %[[LATCH:.*]] ], [ 0, %[[ITER_CHECK_PREHEADER]] ]
 ; EXTRA-NEXT:    [[PBJ:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[PB]], i64 [[J]]
