@@ -181,38 +181,39 @@ define <4 x i32> @vec2(<4 x i32> %x, <4 x i32> %y) nounwind {
 ; CHECK-NEXT:    mov w8, #-2147483648 // =0x80000000
 ; CHECK-NEXT:    fmov w12, s1
 ; CHECK-NEXT:    fmov w13, s0
-; CHECK-NEXT:    mov w14, v0.s[2]
-; CHECK-NEXT:    eor w11, w10, w9
-; CHECK-NEXT:    smull x9, w10, w9
+; CHECK-NEXT:    smull x11, w10, w9
+; CHECK-NEXT:    eor w9, w10, w9
 ; CHECK-NEXT:    mov w10, v1.s[2]
-; CHECK-NEXT:    cmp w11, #0
-; CHECK-NEXT:    smull x11, w13, w12
-; CHECK-NEXT:    eor w12, w13, w12
-; CHECK-NEXT:    cinv w13, w8, pl
-; CHECK-NEXT:    cmp x9, w9, sxtw
-; CHECK-NEXT:    csel w9, w13, w9, ne
-; CHECK-NEXT:    cmp w12, #0
-; CHECK-NEXT:    mov w13, v1.s[3]
+; CHECK-NEXT:    smull x14, w13, w12
+; CHECK-NEXT:    cmp w9, #0
+; CHECK-NEXT:    eor w9, w13, w12
 ; CHECK-NEXT:    cinv w12, w8, pl
+; CHECK-NEXT:    mov w13, v0.s[2]
 ; CHECK-NEXT:    cmp x11, w11, sxtw
 ; CHECK-NEXT:    csel w11, w12, w11, ne
-; CHECK-NEXT:    mov w12, v0.s[3]
-; CHECK-NEXT:    fmov s0, w11
-; CHECK-NEXT:    smull x11, w14, w10
-; CHECK-NEXT:    mov v0.s[1], w9
-; CHECK-NEXT:    eor w9, w14, w10
-; CHECK-NEXT:    smull x10, w12, w13
 ; CHECK-NEXT:    cmp w9, #0
+; CHECK-NEXT:    mov w12, v1.s[3]
 ; CHECK-NEXT:    cinv w9, w8, pl
-; CHECK-NEXT:    cmp x11, w11, sxtw
-; CHECK-NEXT:    csel w9, w9, w11, ne
-; CHECK-NEXT:    mov v0.s[2], w9
-; CHECK-NEXT:    eor w9, w12, w13
+; CHECK-NEXT:    cmp x14, w14, sxtw
+; CHECK-NEXT:    csel w9, w9, w14, ne
+; CHECK-NEXT:    mov w14, v0.s[3]
+; CHECK-NEXT:    fmov s2, w9
+; CHECK-NEXT:    smull x9, w13, w10
+; CHECK-NEXT:    eor w10, w13, w10
+; CHECK-NEXT:    cmp w10, #0
+; CHECK-NEXT:    cinv w10, w8, pl
+; CHECK-NEXT:    mov v2.s[1], w11
+; CHECK-NEXT:    cmp x9, w9, sxtw
+; CHECK-NEXT:    csel w9, w10, w9, ne
+; CHECK-NEXT:    smull x10, w14, w12
+; CHECK-NEXT:    mov v2.s[2], w9
+; CHECK-NEXT:    eor w9, w14, w12
 ; CHECK-NEXT:    cmp w9, #0
 ; CHECK-NEXT:    cinv w8, w8, pl
 ; CHECK-NEXT:    cmp x10, w10, sxtw
 ; CHECK-NEXT:    csel w8, w8, w10, ne
-; CHECK-NEXT:    mov v0.s[3], w8
+; CHECK-NEXT:    mov v2.s[3], w8
+; CHECK-NEXT:    mov v0.16b, v2.16b
 ; CHECK-NEXT:    ret
   %tmp = call <4 x i32> @llvm.smul.fix.sat.v4i32(<4 x i32> %x, <4 x i32> %y, i32 0)
   ret <4 x i32> %tmp
