@@ -372,6 +372,8 @@ int cc1_main(ArrayRef<const char *> Argv, const char *Argv0, void *MainAddr) {
 
   // When running with -disable-free, don't do any destruction or shutdown.
   if (Clang->getFrontendOpts().DisableFree) {
+    // Release CAS databases to avoid corruption of sparse files.
+    Clang->releaseCASDatabases();
     llvm::BuryPointer(std::move(Clang));
     return !Success;
   }
