@@ -1789,8 +1789,6 @@ class ModuleMapLoader {
   /// in other ways (FooPrivate and Foo.Private), providing notes and fixits.
   void diagnosePrivateModules(SourceLocation StartLoc);
 
-  using Attributes = ModuleMap::Attributes;
-
 public:
   ModuleMapLoader(SourceManager &SourceMgr, DiagnosticsEngine &Diags,
                   ModuleMap &Map, FileID ModuleMapFID,
