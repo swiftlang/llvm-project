@@ -409,12 +409,15 @@ add_lit_testsuite(check-lldb "Running lldb lit test suite"
     lldb-unit-test-deps)
 
 # BEGIN SWIFT MOD
-# lldb-unit-test-deps is what builds LLDBUnitTests; the filter selects
-# Swift-specific unit tests as well as API and Shell tests.
+# Run the Swift-specific API and Shell tests, and all of the unit tests (they are
+# cheap to run and cannot be selected by name).
+file(CONFIGURE
+  OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/check-lldb-swift.lit-args
+  CONTENT "--filter=[sS]wift|^lldb-unit ::\n")
 add_lit_testsuite(check-lldb-swift
   "Running swift tests"
   ${CMAKE_CURRENT_BINARY_DIR}
-  ARGS "--filter=[sS]wift" ${LLDB_TEST_LIT_ARGS}
+  ARGS "@${CMAKE_CURRENT_BINARY_DIR}/check-lldb-swift.lit-args" ${LLDB_TEST_LIT_ARGS}
   DEPENDS
     lldb-test-deps
     lldb-unit-test-deps)
