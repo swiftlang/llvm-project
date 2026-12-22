@@ -30,6 +30,8 @@
 #include "lldb/Target/Target.h"
 #include "lldb/Target/Thread.h"
 #include "lldb/Utility/AnsiTerminal.h"
+#include "lldb/Utility/LLDBLog.h"
+#include "lldb/Utility/Log.h"
 #include "lldb/ValueObject/ValueObject.h"
 #include "llvm/ADT/ScopeExit.h"
 
@@ -487,6 +489,21 @@ bool SwiftREPL::PrintOneVariable(Debugger &debugger,
       }
     } else {
       return false;
+    }
+
+    // A stored variable's contents are only read back from the target when
+    // the expression that declared it runs to completion. Without a live
+    // object there is no value to show, unless the type has no storage.
+    if (!is_computed && !var->GetLiveObject()) {
+      llvm::Expected<uint64_t> size = var->GetByteSize();
+      if (!size) {
+        LLDB_LOG_ERROR(GetLog(LLDBLog::Expressions), size.takeError(),
+                       "could not determine the size of {1}: {0}",
+                       var->GetName());
+        return false;
+      }
+      if (*size != 0)
+        return false;
     }
   }
 

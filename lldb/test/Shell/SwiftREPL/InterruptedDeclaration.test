@@ -1,0 +1,27 @@
+// Variables declared by a line that does not run to completion have no value
+// to show, so the REPL must not print them.
+// REQUIRES: swift
+
+// RUN: %lldb --repl < %s 2>/dev/null | FileCheck %s
+
+let a: Int = [1][3]
+let v: SIMD3<Float> = [2, 1, 3, 4]
+let p = 1; let q: Int = [1][3]
+
+// CHECK-NOT: {{^}}a: Int =
+// CHECK-NOT: {{^}}v: SIMD3<Float> =
+// CHECK-NOT: {{^}}p: Int =
+// CHECK-NOT: {{^}}q: Int =
+
+// The declarations still take effect.
+p
+// CHECK: $R0: Int = 1
+
+enum E: Error { case e }
+func f() throws -> Int { throw E.e }
+let r = try f()
+// CHECK: $E0: E = e
+// CHECK-NOT: {{^}}r: Int =
+
+let ok = 42
+// CHECK: {{^}}ok: Int = 42
