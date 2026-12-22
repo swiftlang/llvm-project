@@ -238,7 +238,7 @@ class APValue {
   typedef llvm::APSInt APSInt;
   typedef llvm::APFloat APFloat;
 public:
-  enum ValueKind {
+  enum ValueKind : uint32_t {
     /// There is no such object (it's outside its lifetime).
     None,
     /// This object has an indeterminate value (C++ [basic.indet]).
