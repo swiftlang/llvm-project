@@ -182,6 +182,8 @@ set(webassembly_files
 set(x86_files
 # Intrinsics
   acev1intrin.h
+  aceopfp16intrin.h
+  aceopfp32intrin.h
   adcintrin.h
   adxintrin.h
   ammintrin.h
