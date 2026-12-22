@@ -3534,6 +3534,7 @@ cc_library(
         ":cir_target_lowering",
         "//llvm:ABI",
         "//llvm:Core",
+        "//llvm:FrontendOffloading",
         "//llvm:Support",
         "//llvm:TargetParser",
         "//mlir:ABI",
