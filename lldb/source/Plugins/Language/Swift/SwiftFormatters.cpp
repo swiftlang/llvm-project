@@ -2343,7 +2343,6 @@ bool lldb_private::formatters::swift::SIMDVector_SummaryProvider(
   DataExtractor storage_buf;
   Status error;
   uint64_t len = valobj.GetData(storage_buf, error);
-  lldbassert(len == type_size && "extracted less bytes than requested");
   if (len < type_size)
     return false;
 
