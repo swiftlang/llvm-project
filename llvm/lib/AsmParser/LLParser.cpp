@@ -32,6 +32,7 @@
 #include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/FunctionLocalMetadata.h"
+#include "llvm/IR/GetElementPtrTypeIterator.h"
 #include "llvm/IR/GlobalIFunc.h"
 #include "llvm/IR/GlobalObject.h"
 #include "llvm/IR/IRBuilder.h"
@@ -4954,8 +4955,10 @@ bool LLParser::parseValID(ValID &ID, PerFunctionState *PFS, Type *ExpectedTy) {
       if (!ConstantExpr::isSupportedGetElementPtr(Ty))
         return error(ID.Loc, "invalid base element for constant getelementptr");
 
-      if (!GetElementPtrInst::getIndexedType(Ty, Indices))
-        return error(ID.Loc, "invalid getelementptr indices");
+      if (checkGEPIndices(
+              ID.Loc, Ty,
+              ArrayRef((Value *const *)Indices.data(), Indices.size())))
+        return true;
 
       if (CanonicalizeGEPs) {
         ID.ConstantVal = ConstantExpr::getGetElementPtr(
@@ -9719,6 +9722,26 @@ int LLParser::parseFence(Instruction *&Inst, PerFunctionState &PFS) {
   return InstNormal;
 }
 
+bool LLParser::checkGEPIndices(LocTy Loc, Type *Ty, ArrayRef<Value *> Indices) {
+  if (!GetElementPtrInst::getIndexedType(Ty, Indices))
+    return error(Loc, "invalid getelementptr indices");
+
+  // Check that GEP does not index into a vector with non-byte-addressable
+  // elements.
+  for (auto GTI = gep_type_begin(Ty, Indices), GTE = gep_type_end(Ty, Indices);
+       GTI != GTE; ++GTI) {
+    if (GTI.isVector()) {
+      Type *ElemTy = GTI.getIndexedType();
+      if (!M->getDataLayout().typeSizeEqualsStoreSize(ElemTy))
+        return error(
+            Loc,
+            "getelementptr into vector with non-byte-addressable element type");
+    }
+  }
+
+  return false;
+}
+
 /// parseGetElementPtr
 ///   ::= 'getelementptr' 'inbounds'? TypeAndValue (',' TypeAndValue)*
 int LLParser::parseGetElementPtr(Instruction *&Inst, BasicBlock *BB,
@@ -9782,8 +9805,8 @@ int LLParser::parseGetElementPtr(Instruction *&Inst, BasicBlock *BB,
   if (!Indices.empty() && !Ty->isSized())
     return error(Loc, "base element of getelementptr must be sized");
 
-  if (!GetElementPtrInst::getIndexedType(Ty, Indices))
-    return error(Loc, "invalid getelementptr indices");
+  if (checkGEPIndices(Loc, Ty, Indices))
+    return true;
 
   if (CanonicalizeGEPs) {
     IRBuilder<NoFolder> Builder(BB->end());
