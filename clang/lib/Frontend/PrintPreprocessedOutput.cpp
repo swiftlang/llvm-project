@@ -922,8 +922,8 @@ struct UnknownPragmaHandler : public PragmaHandler {
   bool ShouldExpandTokens;
 
   UnknownPragmaHandler(const char *prefix, PrintPPOutputPPCallbacks *callbacks,
-                       bool RequireTokenExpansion)
-      : Prefix(prefix), Callbacks(callbacks),
+                       bool RequireTokenExpansion, StringRef Name = {})
+      : PragmaHandler(Name), Prefix(prefix), Callbacks(callbacks),
         ShouldExpandTokens(RequireTokenExpansion) {}
   void HandlePragma(Preprocessor &PP, PragmaIntroducer Introducer,
                     Token &PragmaTok) override {
@@ -933,9 +933,10 @@ struct UnknownPragmaHandler : public PragmaHandler {
     Callbacks->OS->write(Prefix, strlen(Prefix));
     Callbacks->setEmittedTokensOnThisLine();
 
-    if (ShouldExpandTokens) {
+    if (ShouldExpandTokens && getName().empty()) {
       // The first token does not have expanded macros. Expand them, if
-      // required.
+      // required. A named handler was selected by matching this token
+      // unexpanded, so print it as written.
       auto Toks = std::make_unique<Token[]>(1);
       Toks[0] = PragmaTok;
       PP.EnterTokenStream(std::move(Toks), /*NumToks=*/1,
@@ -1222,6 +1223,13 @@ void clang::DoPrintPreprocessedInput(Preprocessor &PP, raw_ostream *OS,
   PP.AddPragmaHandler("GCC", GCCHandler.get());
   PP.AddPragmaHandler("clang", ClangHandler.get());
 
+  // The parser expands macros in the tokens after pragma clang fp, so they
+  // need to be expanded here too.
+  std::unique_ptr<UnknownPragmaHandler> ClangFPHandler(
+      new UnknownPragmaHandler("#pragma clang", Callbacks,
+                               /*RequireTokenExpansion=*/true, "fp"));
+  PP.AddPragmaHandler("clang", ClangFPHandler.get());
+
   // The tokens after pragma omp need to be expanded.
   //
   //  OpenMP [2.1, Directive format]
@@ -1266,5 +1274,6 @@ void clang::DoPrintPreprocessedInput(Preprocessor &PP, raw_ostream *OS,
   PP.RemovePragmaHandler(MicrosoftExtHandler.get());
   PP.RemovePragmaHandler("GCC", GCCHandler.get());
   PP.RemovePragmaHandler("clang", ClangHandler.get());
+  PP.RemovePragmaHandler("clang", ClangFPHandler.get());
   PP.RemovePragmaHandler("omp", OpenMPHandler.get());
 }
