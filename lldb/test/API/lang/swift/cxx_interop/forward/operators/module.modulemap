@@ -1,0 +1,4 @@
+module Operators {
+  header "operators.h"
+  requires cplusplus
+}
