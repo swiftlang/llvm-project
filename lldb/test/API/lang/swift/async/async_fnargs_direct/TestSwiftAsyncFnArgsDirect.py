@@ -21,11 +21,10 @@ class TestSwiftAsyncFnArgsDirect(lldbtest.TestBase):
         self.assertEqual(
             big.GetChildMemberWithName("c").GetValueAsSigned(), 3, str(big))
 
+    @skipEmbeddedSwiftOnLinux
+    @skipEmbeddedSwiftOnWindows
     @swiftTest
     @expectedFailureAll(debug_info=["pdb"])
-    # On Win64 the async context is spilled to a slot that is not directly
-    # below the saved frame pointer, where LLDB looks for it.
-    @expectedFailureAll(oslist=["windows"])
     def test(self):
         """Test integer, class reference and indirect arguments of an async
         optimized function, read before and after a suspension point"""
