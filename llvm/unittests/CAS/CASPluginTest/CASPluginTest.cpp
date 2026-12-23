@@ -26,6 +26,7 @@
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/SHA1.h"
 #include "llvm/Support/ThreadPool.h"
+#include <condition_variable>
 #include <mutex>
 
 using namespace llvm;
@@ -73,6 +74,25 @@ namespace {
 
 struct CancellableState {
   std::atomic<bool> Cancelled{false};
+  std::mutex Mutex;
+  std::condition_variable CondVar;
+
+  void cancel() {
+    {
+      std::lock_guard Lock(Mutex);
+      Cancelled = true;
+    }
+    CondVar.notify_all();
+  }
+
+  /// Waits for \p DelayMs, which cancelling ends early unless \p IgnoreCancel.
+  void delay(unsigned DelayMs, bool IgnoreCancel) {
+#if LLVM_ENABLE_THREADS
+    std::unique_lock Lock(Mutex);
+    CondVar.wait_for(Lock, std::chrono::milliseconds(DelayMs),
+                     [&]() { return !IgnoreCancel && Cancelled; });
+#endif
+  }
 };
 
 struct CancellableWrap {
@@ -84,7 +104,8 @@ DEFINE_SIMPLE_CONVERSION_FUNCTIONS(CancellableWrap, llcas_cancellable_t)
 } // namespace
 
 void llcas_cancellable_cancel(llcas_cancellable_t c_cancellable) {
-  unwrap(c_cancellable)->State->Cancelled = true;
+  if (c_cancellable)
+    unwrap(c_cancellable)->State->cancel();
 }
 
 void llcas_cancellable_dispose(llcas_cancellable_t c_cancellable) {
@@ -107,6 +128,10 @@ struct CASPluginOptions {
   /// How long storing an object takes when called from the callback of an
   /// asynchronous operation.
   unsigned CallbackStoreDelayMs = 0;
+  /// If true, cancelling doesn't end the delays above early.
+  bool IgnoreCancel = false;
+  /// If true, \c llcas_cas_dispose logs that it was called.
+  bool LogDispose = false;
   /// If true, \c llcas_cas_validate_if_needed crashes while checking hashes,
   /// for testing recovery from a crashed validation.
   bool CrashOnValidate = false;
@@ -132,6 +157,10 @@ Error CASPluginOptions::setOption(StringRef Name, StringRef Value) {
     Logging = false;
   else if (Name == "crash-on-validate")
     CrashOnValidate = true;
+  else if (Name == "ignore-cancel")
+    IgnoreCancel = true;
+  else if (Name == "log-dispose")
+    LogDispose = true;
   else if (Name == "async-load-delay-ms")
     Delay = &AsyncLoadDelayMs;
   else if (Name == "async-put-delay-ms")
@@ -233,6 +262,8 @@ struct CASWrapper {
   /// How long storing an object takes when called from the callback of an
   /// asynchronous operation.
   unsigned CallbackStoreDelayMs = 0;
+  bool IgnoreCancel = false;
+  bool LogDispose = false;
   std::unique_ptr<UnifiedOnDiskCache> DB;
   /// Used for testing the \c globally parameter of action cache APIs. Simulates
   /// "uploading"/"downloading" objects from/to the primary on-disk path.
@@ -448,10 +479,19 @@ llcas_cas_t llcas_cas_create(llcas_cas_options_t c_opts, char **error) {
   return wrap(new CASWrapper{
       Opts.FirstPrefix, Opts.SecondPrefix, Opts.SimulateMissingObjects,
       Opts.Logging, Opts.AsyncLoadDelayMs, Opts.AsyncPutDelayMs,
-      Opts.CallbackStoreDelayMs, std::move(*DB), std::move(UpstreamDB)});
+      Opts.CallbackStoreDelayMs, Opts.IgnoreCancel, Opts.LogDispose,
+      std::move(*DB), std::move(UpstreamDB)});
 }
 
-void llcas_cas_dispose(llcas_cas_t c_cas) { delete unwrap(c_cas); }
+void llcas_cas_dispose(llcas_cas_t c_cas) {
+  CASWrapper *Wrap = unwrap(c_cas);
+  // Destroying the thread pool from one of its threads would deadlock.
+  if (Wrap->Pool.isWorkerThread())
+    report_fatal_error("llcas_cas_dispose called from a plugin thread");
+  if (Wrap->LogDispose)
+    Wrap->syncErrs([](raw_ostream &OS) { OS << "cas_dispose\n"; });
+  delete Wrap;
+}
 
 int64_t llcas_cas_get_ondisk_size(llcas_cas_t c_cas, char **error) {
   return unwrap(c_cas)->DB->getStorageSize();
@@ -675,11 +715,9 @@ void llcas_cas_load_object_async(llcas_cas_t c_cas, llcas_objectid_t c_id,
     OS << "load_object_async downstream begin: " << PrintedDigest << '\n';
   });
   unwrap(c_cas)->Pool.async([=] {
-#if LLVM_ENABLE_THREADS
     // Wait a bit for the caller to proceed.
-    std::this_thread::sleep_for(
-        std::chrono::milliseconds(unwrap(c_cas)->AsyncLoadDelayMs));
-#endif
+    CancelState->delay(unwrap(c_cas)->AsyncLoadDelayMs,
+                       unwrap(c_cas)->IgnoreCancel);
     auto &Wrap = *unwrap(c_cas);
     if (CancelState->Cancelled) {
       Wrap.syncErrs([&](raw_ostream &OS) {
@@ -898,10 +936,7 @@ void llcas_actioncache_put_for_digest_async(
 #endif
     }
     auto &Wrap = *unwrap(c_cas);
-#if LLVM_ENABLE_THREADS
-    std::this_thread::sleep_for(
-        std::chrono::milliseconds(Wrap.AsyncPutDelayMs));
-#endif
+    CancelState->delay(Wrap.AsyncPutDelayMs, Wrap.IgnoreCancel);
     if (CancelState->Cancelled) {
       Wrap.syncErrs([&](raw_ostream &OS) {
         OS << "actioncache_put_for_digest_async cancelled\n";
