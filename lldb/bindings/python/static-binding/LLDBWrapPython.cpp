@@ -36828,9 +36828,8 @@ SWIGINTERN PyObject *_wrap_SBFileSpec_GetPath(PyObject *self, PyObject *args) {
   resultobj = SWIG_From_unsigned_SS_int(static_cast< unsigned int >(result));
   {
     Py_XDECREF(resultobj); /* Blow away any previous result */
-    llvm::StringRef ref(arg2);
-    PythonString string(ref);
-    resultobj = string.release();
+    /* Not guaranteed valid UTF-8. */
+    resultobj = PyUnicode_DecodeUTF8(arg2, ::strlen(arg2), "replace");
     free(arg2);
   }
   return resultobj;
@@ -36877,9 +36876,8 @@ SWIGINTERN PyObject *_wrap_SBFileSpec_ResolvePath(PyObject *self, PyObject *args
   resultobj = SWIG_From_int(static_cast< int >(result));
   {
     Py_XDECREF(resultobj); /* Blow away any previous result */
-    llvm::StringRef ref(arg2);
-    PythonString string(ref);
-    resultobj = string.release();
+    /* Not guaranteed valid UTF-8. */
+    resultobj = PyUnicode_DecodeUTF8(arg2, ::strlen(arg2), "replace");
     free(arg2);
   }
   if (alloc1 == SWIG_NEWOBJ) delete[] buf1;
@@ -54674,9 +54672,9 @@ SWIGINTERN PyObject *_wrap_SBProcess_GetSTDOUT(PyObject *self, PyObject *args) {
       str_len = arg3 - 1;
     }
     
-    llvm::StringRef ref(static_cast<const char *>(arg2), str_len);
-    PythonString string(ref);
-    resultobj = string.release();
+    /* Debuggee bytes, so not guaranteed valid UTF-8.  "replace" keeps the result printable. */
+    resultobj =
+    PyUnicode_DecodeUTF8(static_cast<const char *>(arg2), str_len, "replace");
   }
   {
     /* Free the allocated memory in typemap(in) on failure.*/ 
@@ -54743,9 +54741,9 @@ SWIGINTERN PyObject *_wrap_SBProcess_GetSTDERR(PyObject *self, PyObject *args) {
       str_len = arg3 - 1;
     }
     
-    llvm::StringRef ref(static_cast<const char *>(arg2), str_len);
-    PythonString string(ref);
-    resultobj = string.release();
+    /* Debuggee bytes, so not guaranteed valid UTF-8.  "replace" keeps the result printable. */
+    resultobj =
+    PyUnicode_DecodeUTF8(static_cast<const char *>(arg2), str_len, "replace");
   }
   {
     /* Free the allocated memory in typemap(in) on failure.*/ 
@@ -54812,9 +54810,9 @@ SWIGINTERN PyObject *_wrap_SBProcess_GetAsyncProfileData(PyObject *self, PyObjec
       str_len = arg3 - 1;
     }
     
-    llvm::StringRef ref(static_cast<const char *>(arg2), str_len);
-    PythonString string(ref);
-    resultobj = string.release();
+    /* Debuggee bytes, so not guaranteed valid UTF-8.  "replace" keeps the result printable. */
+    resultobj =
+    PyUnicode_DecodeUTF8(static_cast<const char *>(arg2), str_len, "replace");
   }
   {
     /* Free the allocated memory in typemap(in) on failure.*/ 
@@ -56509,9 +56507,9 @@ SWIGINTERN PyObject *_wrap_SBProcess_ReadCStringFromMemory(PyObject *self, PyObj
       str_len = arg4 - 1;
     }
     
-    llvm::StringRef ref(static_cast<const char *>(arg3), str_len);
-    PythonString string(ref);
-    resultobj = string.release();
+    /* Debuggee bytes, so not guaranteed valid UTF-8.  "replace" keeps the result printable. */
+    resultobj =
+    PyUnicode_DecodeUTF8(static_cast<const char *>(arg3), str_len, "replace");
   }
   return resultobj;
 fail:
@@ -77027,9 +77025,8 @@ SWIGINTERN PyObject *_wrap_SBThread_GetStopDescription__SWIG_1(PyObject *self, P
   resultobj = SWIG_From_size_t(static_cast< size_t >(result));
   {
     Py_XDECREF(resultobj); /* Blow away any previous result */
-    llvm::StringRef ref(arg2);
-    PythonString string(ref);
-    resultobj = string.release();
+    /* Not guaranteed valid UTF-8. */
+    resultobj = PyUnicode_DecodeUTF8(arg2, ::strlen(arg2), "replace");
     free(arg2);
   }
   return resultobj;
@@ -101420,7 +101417,7 @@ static PyMethodDef SwigMethods[] = {
 		""},
 	 { "delete_SBError", _wrap_delete_SBError, METH_O, "delete_SBError(SBError self)"},
 	 { "SBError_GetCString", _wrap_SBError_GetCString, METH_O, "\n"
-		"Get the error string as a NULL terminated UTF8 c-string.\n"
+		"Get the error string as a null-terminated UTF8 c-string.\n"
 		"\n"
 		"This SBError object owns the returned string and this object must be kept\n"
 		"around long enough to use the returned string.\n"
@@ -103202,9 +103199,10 @@ static PyMethodDef SwigMethods[] = {
 	 { "SBProcess_ReadCStringFromMemory", _wrap_SBProcess_ReadCStringFromMemory, METH_VARARGS, "\n"
 		"SBProcess_ReadCStringFromMemory(SBProcess self, lldb::addr_t addr, void * char_buf, SBError error) -> size_t\n"
 		"\n"
-		"    Reads a NUL terminated C string from the current process's address space.\n"
+		"    Reads a null-terminated C string from the current process's address space.\n"
 		"    It returns a python string of the exact length, or truncates the string if\n"
-		"    the maximum character limit is reached. Example: ::\n"
+		"    the maximum character limit is reached. Any byte that is not valid UTF-8 is \n"
+		"    replaced by U+FFFD. Example: ::\n"
 		"\n"
 		"        # Read a C string of at most 256 bytes from address '0x1000'\n"
 		"        error = lldb.SBError()\n"
