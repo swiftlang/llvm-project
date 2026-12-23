@@ -21,7 +21,6 @@ class TestSwiftAsyncFnArgsDirect(lldbtest.TestBase):
         self.assertEqual(
             big.GetChildMemberWithName("c").GetValueAsSigned(), 3, str(big))
 
-    @requireNotEmbeddedSwift
     @swiftTest
     @expectedFailureAll(debug_info=["pdb"])
     # On Win64 the async context is spilled to a slot that is not directly

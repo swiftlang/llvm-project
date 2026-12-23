@@ -16,11 +16,13 @@ func suspend() async {
   print("suspend")
 }
 
+var sink = 0
+
 @inline(never)
 func direct(_ n: Int, _ box: Box, _ big: Big) async {
   print("before suspend") // Set ramp breakpoint here
   await suspend()
-  print(n, box.value, big.c) // Set breakpoint here
+  sink = n &+ box.value &+ big.c // Set breakpoint here
 }
 
 @main struct Main {
