@@ -46,12 +46,14 @@
 #include "llvm/CAS/ObjectStore.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/JSON.h"
+#include "llvm/Support/Process.h"
 #include "llvm/Support/Threading.h"
 #include "llvm/Support/raw_ostream.h"
 
 #include <chrono>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -214,7 +216,10 @@ ModuleListProperties::ModuleListProperties() {
       true, m_experimental_properties_sp);
 
   // Make the platform's cache directory the default, so that clearing the
-  // setting goes back to it.
+  // setting goes back to it.  A non-empty LLDB_DEFAULT_INDEX_CACHE_DIR
+  // replaces it, so a test suite can keep every lldb it starts out of the
+  // user's index cache.  With neither, the path is empty, which turns the
+  // index cache off.
   llvm::SmallString<128> path;
   // BEGIN SWIFT
   SetSwiftModuleLoadingMode(eSwiftModuleLoadingModePreferSerialized);
@@ -228,9 +233,17 @@ ModuleListProperties::ModuleListProperties() {
   // END SWIFT
 
   path.clear();
-  if (llvm::sys::path::cache_directory(path)) {
+  std::optional<std::string> default_path =
+      llvm::sys::Process::GetEnv("LLDB_DEFAULT_INDEX_CACHE_DIR");
+  if (!default_path.value_or("").empty()) {
+    path = *default_path;
+  } else if (llvm::sys::path::cache_directory(path)) {
     llvm::sys::path::append(path, "lldb");
     llvm::sys::path::append(path, "IndexCache");
+  } else {
+    path.clear();
+  }
+  if (!path.empty()) {
     OptionValueFileSpec *path_value =
         m_index_cache_sp->GetPropertyAtIndexAsOptionValueFileSpec(
             ePropertyIndexCachePath);
@@ -483,6 +496,10 @@ FileSpec ModuleListProperties::GetLLDBIndexCachePath() const {
   return m_index_cache_sp
       ->GetPropertyAtIndexAs<FileSpec>(ePropertyIndexCachePath)
       .value_or(FileSpec());
+}
+
+bool ModuleListProperties::SetLLDBIndexCachePath(const FileSpec &path) {
+  return m_index_cache_sp->SetPropertyAtIndex(ePropertyIndexCachePath, path);
 }
 
 bool ModuleListProperties::GetLLDBIndexCacheForceDisable() const {
