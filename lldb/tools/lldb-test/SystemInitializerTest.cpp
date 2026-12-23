@@ -20,6 +20,13 @@
 #define LLDB_PLUGIN(p) LLDB_PLUGIN_DECLARE(p)
 #include "Plugins/Plugins.def"
 
+// BEGIN SWIFT
+#ifdef LLDB_BUILD_SWIFT_PLUGIN_DYLIB
+#define LLDB_PLUGIN(p) LLDB_PLUGIN_DECLARE(p)
+#include "Plugins/Swift/SwiftPlugins.def"
+#endif
+// END SWIFT
+
 using namespace lldb_private;
 
 SystemInitializerTest::SystemInitializerTest() : SystemInitializerCommon() {}
@@ -38,6 +45,13 @@ llvm::Error SystemInitializerTest::Initialize() {
 #define LLDB_SCRIPT_PLUGIN(p)
 #define LLDB_PLUGIN(p) LLDB_PLUGIN_INITIALIZE(p);
 #include "Plugins/Plugins.def"
+
+  // BEGIN SWIFT
+#ifdef LLDB_BUILD_SWIFT_PLUGIN_DYLIB
+#define LLDB_PLUGIN(p) LLDB_PLUGIN_INITIALIZE(p);
+#include "Plugins/Swift/SwiftPlugins.def"
+#endif
+  // END SWIFT
 
   // We ignored all the script interpreter earlier, so initialize
   // ScriptInterpreterNone explicitly.
@@ -66,6 +80,13 @@ void SystemInitializerTest::Terminate() {
 #define LLDB_SCRIPT_PLUGIN(p)
 #define LLDB_PLUGIN(p) LLDB_PLUGIN_TERMINATE(p);
 #include "Plugins/Plugins.def"
+
+  // BEGIN SWIFT
+#ifdef LLDB_BUILD_SWIFT_PLUGIN_DYLIB
+#define LLDB_PLUGIN(p) LLDB_PLUGIN_TERMINATE(p);
+#include "Plugins/Swift/SwiftPlugins.def"
+#endif
+  // END SWIFT
 
   // We ignored all the script interpreter earlier, so terminate
   // ScriptInterpreterNone explicitly.
