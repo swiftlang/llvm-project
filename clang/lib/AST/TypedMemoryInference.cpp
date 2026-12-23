@@ -34,7 +34,8 @@ template <> struct EnumStringMap<TypedMemoryLayoutSemantics> {
       {TypedMemoryLayoutSemantics::ResourceHandle, "ResourceHandle"},
       {TypedMemoryLayoutSemantics::SpatialBounds, "SpatialBounds"},
       {TypedMemoryLayoutSemantics::TaintedData, "TaintedData"},
-      {TypedMemoryLayoutSemantics::GenericData, "GenericData"}};
+      {TypedMemoryLayoutSemantics::GenericData, "GenericData"},
+      {TypedMemoryLayoutSemantics::PtrAuthPointer, "PtrAuthPointer"}};
 };
 
 template <> struct EnumStringMap<TypedMemoryTypeFlags> {
