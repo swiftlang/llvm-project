@@ -261,7 +261,6 @@ if(NOT ${LLDB_USE_STATIC_BINDINGS})
 
   add_custom_command(TARGET swig_wrapper_python POST_BUILD VERBATIM
     COMMAND diff -q ${SOURCE_STATIC_BINDING} ${BINARY_STATIC_BINDING} || ${CMAKE_COMMAND} -E cmake_echo_color --red "Update the static bindings by running the following command: ${COPY_STATIC_BINDING} ${CMAKE_BINARY_DIR}"
-    DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/lldb.py
     COMMENT "Diff the static bindings")
 endif()
 
