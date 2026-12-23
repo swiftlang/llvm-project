@@ -79,13 +79,16 @@ class TestSwiftForwardInteropSTLExpressions(TestBase):
     @skipIfLinux  # rdar://106532498
     @skipIfWindows
     @skipIf(swift_module_importer=["noclang"], bugnumber="rdar://106438227")
-    # Before macOS 27, results such as vector[0] have C++ member typealias
-    # types such as value_type, which LLDB can't resolve (rdar://177432938).
+    # The libc++ in older SDKs declares more accessors, such as
+    # optional::operator*, as returning member typealiases, which LLDB can't
+    # resolve (rdar://177432938). The host version stands in for the SDK's.
     @skipIf(macos_version=["<", "27.0"], bugnumber="rdar://177432938")
     @swiftClangImporterTest
     def test_expr(self):
         self.launch()
-        self.expect_expr("vector[0]", result_value="1")
+        # Whether the result has a member typealias type depends on the libc++
+        # version; see test_known_failures.
+        self.expect_expr("vector[0] == 1", result_summary="true")
         self.expect_expr("map[1]! == 10", result_summary="true")
         self.expect_expr("map[3] == nil", result_summary="true")
         self.expect_expr("optional.pointee", result_value="7")
@@ -134,6 +137,9 @@ class TestSwiftForwardInteropSTLExpressions(TestBase):
             self.expect_expr("optional.value!", result_value="7")
             self.expect_expr("string.size()", result_value="5")
             self.expect_expr("map.size()", result_value="2")
+            # Only with a libc++ that declares vector::reference as
+            # value_type&.
+            self.expect_expr("vector[0]", result_value="1")
             if self.isEmbeddedSwift():
                 self.expect_expr("vector.size()", result_value="3")
             else:
