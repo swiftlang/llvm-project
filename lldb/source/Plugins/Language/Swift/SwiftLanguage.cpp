@@ -32,6 +32,7 @@
 #include "lldb/Symbol/Variable.h"
 #include "lldb/Symbol/VariableList.h"
 #include "lldb/Target/ExecutionContext.h"
+#include "lldb/Target/StackFrame.h"
 #include "lldb/Target/Target.h"
 #include "lldb/Utility/LLDBLog.h"
 #include "lldb/Utility/Log.h"
@@ -2795,7 +2796,9 @@ static bool IsVariableInScope(llvm::StringRef name, const SymbolContext &sc) {
 
 std::string
 SwiftLanguage::GetMissingVariableDiagnostic(llvm::StringRef name,
-                                            const SymbolContext &sc) const {
+                                            StackFrame &frame) const {
+  SymbolContext sc = frame.GetSymbolContext(
+      eSymbolContextModule | eSymbolContextFunction | eSymbolContextBlock);
   // A variable the frame defines was captured, so it is missing from the
   // expression for some other reason.
   if (IsVariableInScope(name, sc))

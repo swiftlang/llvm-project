@@ -131,9 +131,8 @@ public:
   std::pair<lldb::FunctionNameType, std::optional<ConstString>>
   GetFunctionNameInfo(ConstString name) const override;
 
-  std::string
-  GetMissingVariableDiagnostic(llvm::StringRef name,
-                               const SymbolContext &sc) const override;
+  std::string GetMissingVariableDiagnostic(llvm::StringRef name,
+                                           StackFrame &frame) const override;
 
   //------------------------------------------------------------------
   // Static Functions

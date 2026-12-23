@@ -881,8 +881,6 @@ static void EnhanceNotInScopeDiagnostics(DiagnosticManager &diagnostic_manager,
   lldb::StackFrameSP stack_frame = exe_scope->CalculateStackFrame();
   if (!stack_frame)
     return;
-  SymbolContext sc =
-      stack_frame->GetSymbolContext(lldb::eSymbolContextEverything);
   Language *swift_lang =
       Language::FindPlugin(lldb::LanguageType::eLanguageTypeSwift);
   if (!swift_lang)
@@ -907,7 +905,7 @@ static void EnhanceNotInScopeDiagnostics(DiagnosticManager &diagnostic_manager,
     StringRef suffix = match_groups[3];
 
     std::string new_message =
-        swift_lang->GetMissingVariableDiagnostic(var_name, sc);
+        swift_lang->GetMissingVariableDiagnostic(var_name, *stack_frame);
     if (new_message.empty())
       continue;
 
