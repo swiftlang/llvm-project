@@ -888,8 +888,10 @@ static void EnhanceNotInScopeDiagnostics(DiagnosticManager &diagnostic_manager,
   if (!swift_lang)
     return;
 
+  // Some variants of the diagnostic append a suggestion after "in scope". It
+  // is dropped from the rewritten message, which supersedes it.
   static const RegularExpression not_in_scope_regex =
-      RegularExpression("(.*): cannot find '([^']+)' in scope\n(.*)");
+      RegularExpression("(.*): cannot find '([^']+)' in scope[^\n]*\n(.*)");
   for (auto &diag : diagnostic_manager.Diagnostics()) {
     if (!diag)
       continue;
