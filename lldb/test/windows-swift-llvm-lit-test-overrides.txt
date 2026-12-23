@@ -1,7 +1,0 @@
-# The Windows build script for the Swift toolchain, build.ps1, overrides the
-# status of each test in this file when Swift specific LLVM tests are run with
-# lit.
-#
-# Prefer marking tests directly in the test itself (`XFAIL:`/`UNSUPPORTED:` for
-# Shell tests, decorators for API tests, `GTEST_SKIP()` for unit tests). Only
-# add entries here for tests that cannot be annotated in the test source.
