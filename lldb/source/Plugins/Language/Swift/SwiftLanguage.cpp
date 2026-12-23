@@ -28,8 +28,11 @@
 #include "Plugins/TypeSystem/Clang/TypeSystemClang.h"
 #include "lldb/Symbol/CompileUnit.h"
 #include "lldb/Symbol/Function.h"
+#include "lldb/Symbol/Type.h"
 #include "lldb/Symbol/Variable.h"
 #include "lldb/Symbol/VariableList.h"
+#include "lldb/Target/ExecutionContext.h"
+#include "lldb/Target/StackFrame.h"
 #include "lldb/Utility/LLDBLog.h"
 #include "lldb/Utility/Log.h"
 
@@ -2708,14 +2711,14 @@ static bool IsVariableInScopeAtLine(uint32_t line_number,
 }
 
 /// If `closure_sc` represents a closure, returns the parent function where a
-/// variable named `variable_name` exists, or nullptr.
-static Function *
+/// variable named `variable_name` exists, and that variable, or {nullptr, {}}.
+static std::pair<Function *, VariableSP>
 FindParentOfClosureWithVariable(llvm::StringRef variable_name,
                                 const SymbolContext &closure_sc) {
   llvm::SmallVector<Function *> function_chain =
       GetParentFunctionsWhileClosure(closure_sc);
   if (function_chain.empty())
-    return nullptr;
+    return {nullptr, {}};
 
   std::map<Function *, VariableList> func_to_locals =
       GetFuncToLocalVariablesMap(function_chain);
@@ -2734,9 +2737,54 @@ FindParentOfClosureWithVariable(llvm::StringRef variable_name,
     for (const VariableSP &var : parent_variables)
       if (var->GetName() == variable_name &&
           IsVariableInScopeAtLine(child_line_number, parent_line_addr, *var))
-        return parent;
+        return {parent, var};
   }
-  return nullptr;
+  return {nullptr, {}};
+}
+
+/// Returns true if the static type of `var` has a stored property named
+/// `name`.
+static bool HasStoredProperty(Variable &var, llvm::StringRef name,
+                              StackFrame &frame) {
+  Type *type = var.GetType();
+  if (!type)
+    return false;
+  CompilerType compiler_type = type->GetForwardCompilerType();
+  if (!compiler_type)
+    return false;
+  ExecutionContext exe_ctx;
+  frame.CalculateExecutionContext(exe_ctx);
+  auto has_member = [&](CompilerType type) {
+    std::vector<uint32_t> child_indexes;
+    type.GetIndexOfChildMemberWithName(
+        name, &exe_ctx, /*omit_empty_base_classes=*/true, child_indexes);
+    return !child_indexes.empty();
+  };
+  if (has_member(compiler_type))
+    return true;
+
+  // Reflection cannot lay out a type with unbound generic parameters. The
+  // frame has metadata for them only if its function uses them.
+  auto *runtime = SwiftLanguageRuntime::Get(exe_ctx.GetProcessSP());
+  if (!runtime)
+    return false;
+  llvm::Expected<CompilerType> bound_or_err =
+      runtime->BindGenericTypeParameters(frame, compiler_type);
+  if (!bound_or_err)
+    LLDB_LOG_ERROR(GetLog(LLDBLog::Types), bound_or_err.takeError(),
+                   "cannot bind the generic parameters of 'self': {0}");
+  else if (*bound_or_err && *bound_or_err != compiler_type)
+    return has_member(*bound_or_err);
+
+  // Stored property names do not depend on the generic arguments, so a
+  // placeholder works unless a field's type depends on the requirements of a
+  // generic parameter.
+  CompilerType placeholder = compiler_type.GetBasicTypeFromAST(eBasicTypeVoid);
+  if (!placeholder)
+    return false;
+  CompilerType bound_type = runtime->BindGenericTypeParameters(
+      compiler_type, [&](unsigned, unsigned) { return placeholder; });
+  return bound_type && bound_type != compiler_type && has_member(bound_type);
 }
 
 /// Returns true if a variable named `name` is visible at the location `sc`
@@ -2755,18 +2803,33 @@ static bool IsVariableInScope(llvm::StringRef name, const SymbolContext &sc) {
 
 std::string
 SwiftLanguage::GetMissingVariableDiagnostic(llvm::StringRef name,
-                                            const SymbolContext &sc) const {
+                                            StackFrame &frame) const {
+  SymbolContext sc = frame.GetSymbolContext(
+      eSymbolContextModule | eSymbolContextFunction | eSymbolContextBlock);
   // A variable the frame defines was captured, so it is missing from the
   // expression for some other reason.
   if (IsVariableInScope(name, sc))
     return {};
-  Function *parent_func = FindParentOfClosureWithVariable(name, sc);
-  if (!parent_func)
+  if (Function *parent_func = FindParentOfClosureWithVariable(name, sc).first)
+    return llvm::formatv(
+        "A variable named '{0}' existed in function '{1}', but it was not "
+        "captured in the closure.\nHint: the variable may be available in a "
+        "parent frame.",
+        name, parent_func->GetDisplayName().GetStringRef());
+
+  // An unqualified name can also refer to a member of the parent's 'self'.
+  // Requiring the member to exist keeps misspelled names from being blamed on
+  // the capture.
+  if (IsVariableInScope("self", sc))
     return {};
-  return llvm::formatv("A variable named '{0}' existed in function '{1}', but "
-                       "it was not captured in the closure.\nHint: the "
-                       "variable may be available in a parent frame.",
-                       name, parent_func->GetDisplayName().GetStringRef());
+  auto [parent_func, self_var] = FindParentOfClosureWithVariable("self", sc);
+  if (!parent_func || !HasStoredProperty(*self_var, name, frame))
+    return {};
+  return llvm::formatv(
+      "'{0}' is a member of 'self' in function '{1}', but 'self' was not "
+      "captured in the closure.\nHint: 'self' may be available in a parent "
+      "frame.",
+      name, parent_func->GetDisplayName().GetStringRef());
 }
 
 //------------------------------------------------------------------

@@ -1373,8 +1373,7 @@ std::string StackFrame::GetMissingVariableDiagnostic(llvm::StringRef name) {
   Language *language = Language::FindPlugin(GetLanguage().AsLanguageType());
   if (!language)
     return {};
-  return language->GetMissingVariableDiagnostic(
-      name, GetSymbolContext(eSymbolContextModule | eSymbolContextFunction));
+  return language->GetMissingVariableDiagnostic(name, *this);
 }
 
 SourceLanguage StackFrame::GuessLanguage() {

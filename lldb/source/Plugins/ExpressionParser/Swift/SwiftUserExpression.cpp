@@ -881,15 +881,15 @@ static void EnhanceNotInScopeDiagnostics(DiagnosticManager &diagnostic_manager,
   lldb::StackFrameSP stack_frame = exe_scope->CalculateStackFrame();
   if (!stack_frame)
     return;
-  SymbolContext sc =
-      stack_frame->GetSymbolContext(lldb::eSymbolContextEverything);
   Language *swift_lang =
       Language::FindPlugin(lldb::LanguageType::eLanguageTypeSwift);
   if (!swift_lang)
     return;
 
+  // Some variants of the diagnostic append a suggestion after "in scope". It
+  // is dropped from the rewritten message, which supersedes it.
   static const RegularExpression not_in_scope_regex =
-      RegularExpression("(.*): cannot find '([^']+)' in scope\n(.*)");
+      RegularExpression("(.*): cannot find '([^']+)' in scope[^\n]*\n(.*)");
   for (auto &diag : diagnostic_manager.Diagnostics()) {
     if (!diag)
       continue;
@@ -905,7 +905,7 @@ static void EnhanceNotInScopeDiagnostics(DiagnosticManager &diagnostic_manager,
     StringRef suffix = match_groups[3];
 
     std::string new_message =
-        swift_lang->GetMissingVariableDiagnostic(var_name, sc);
+        swift_lang->GetMissingVariableDiagnostic(var_name, *stack_frame);
     if (new_message.empty())
       continue;
 
