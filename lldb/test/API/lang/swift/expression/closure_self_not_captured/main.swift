@@ -63,6 +63,13 @@ class ConstrainedStep<C: Collection> {
       completion(error) // break in constrained closure
     }
   }
+
+  func executeUsingC(completion: @escaping (Int?) -> Void) {
+    provider.enterURLMode(url) { error in
+      use(C.self)
+      completion(error) // break in closure using C
+    }
+  }
 }
 
 Step().execute { _ in }
@@ -70,3 +77,4 @@ Step().executeCapturingSelf { _ in }
 StructStep().execute { _ in }
 GenericStep("payload").execute { _ in }
 ConstrainedStep([1, 2]).execute { _ in }
+ConstrainedStep([1, 2]).executeUsingC { _ in }

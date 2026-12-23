@@ -87,10 +87,17 @@ class TestSwiftExprClosureSelfNotCaptured(TestBase):
         self.check_uncaptured_member(thread, parent, "url", value="44")
         self.check_uncaptured_member(thread, parent, "payload", summary='"payload"')
 
-        # FIXME: The generic parameters are bound to a placeholder that does
-        # not satisfy their requirements, so fields of associated types cannot
-        # be laid out and no member is found (rdar://154306043).
+        # FIXME: The closure has no metadata for the generic parameters, so
+        # they are bound to a placeholder that does not satisfy their
+        # requirements. Fields of associated types cannot be laid out, and no
+        # member is found (rdar://154306043).
         self.continue_to(process, "break in constrained closure")
         self.expect(
             "expression url", error=True, matching=False, substrs=[NOT_CAPTURED]
         )
+
+        # A closure that uses the generic parameters has their metadata.
+        thread = self.continue_to(process, "break in closure using C")
+        parent = "ConstrainedStep.executeUsingC(completion:)"
+        self.check_uncaptured_member(thread, parent, "url", value="45")
+        self.check_uncaptured_member(thread, parent, "first", value="1")

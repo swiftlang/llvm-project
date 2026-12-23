@@ -33,7 +33,6 @@
 #include "lldb/Symbol/VariableList.h"
 #include "lldb/Target/ExecutionContext.h"
 #include "lldb/Target/StackFrame.h"
-#include "lldb/Target/Target.h"
 #include "lldb/Utility/LLDBLog.h"
 #include "lldb/Utility/Log.h"
 
@@ -2744,40 +2743,48 @@ FindParentOfClosureWithVariable(llvm::StringRef variable_name,
 }
 
 /// Returns true if the static type of `var` has a stored property named
-/// `name`. Only the type is consulted, so this works for variables that have
-/// no value at the current location.
+/// `name`.
 static bool HasStoredProperty(Variable &var, llvm::StringRef name,
-                              const SymbolContext &sc) {
+                              StackFrame &frame) {
   Type *type = var.GetType();
   if (!type)
     return false;
   CompilerType compiler_type = type->GetForwardCompilerType();
   if (!compiler_type)
     return false;
-  ExecutionContext exe_ctx(sc.target_sp, /*get_process=*/true);
-  std::vector<uint32_t> child_indexes;
-  compiler_type.GetIndexOfChildMemberWithName(
-      name, &exe_ctx, /*omit_empty_base_classes=*/true, child_indexes);
-  if (!child_indexes.empty())
+  ExecutionContext exe_ctx;
+  frame.CalculateExecutionContext(exe_ctx);
+  auto has_member = [&](CompilerType type) {
+    std::vector<uint32_t> child_indexes;
+    type.GetIndexOfChildMemberWithName(
+        name, &exe_ctx, /*omit_empty_base_classes=*/true, child_indexes);
+    return !child_indexes.empty();
+  };
+  if (has_member(compiler_type))
     return true;
 
-  // Reflection cannot lay out a type with unbound generic parameters, and
-  // there may be no metadata to bind them to. Stored property names do not
-  // depend on the generic arguments, so a placeholder works unless a field's
-  // type depends on the requirements of a generic parameter.
+  // Reflection cannot lay out a type with unbound generic parameters. The
+  // frame has metadata for them only if its function uses them.
   auto *runtime = SwiftLanguageRuntime::Get(exe_ctx.GetProcessSP());
   if (!runtime)
     return false;
+  llvm::Expected<CompilerType> bound_or_err =
+      runtime->BindGenericTypeParameters(frame, compiler_type);
+  if (!bound_or_err)
+    LLDB_LOG_ERROR(GetLog(LLDBLog::Types), bound_or_err.takeError(),
+                   "cannot bind the generic parameters of 'self': {0}");
+  else if (*bound_or_err && *bound_or_err != compiler_type)
+    return has_member(*bound_or_err);
+
+  // Stored property names do not depend on the generic arguments, so a
+  // placeholder works unless a field's type depends on the requirements of a
+  // generic parameter.
   CompilerType placeholder = compiler_type.GetBasicTypeFromAST(eBasicTypeVoid);
   if (!placeholder)
     return false;
   CompilerType bound_type = runtime->BindGenericTypeParameters(
       compiler_type, [&](unsigned, unsigned) { return placeholder; });
-  if (!bound_type || bound_type == compiler_type)
-    return false;
-  bound_type.GetIndexOfChildMemberWithName(
-      name, &exe_ctx, /*omit_empty_base_classes=*/true, child_indexes);
-  return !child_indexes.empty();
+  return bound_type && bound_type != compiler_type && has_member(bound_type);
 }
 
 /// Returns true if a variable named `name` is visible at the location `sc`
@@ -2816,7 +2823,7 @@ SwiftLanguage::GetMissingVariableDiagnostic(llvm::StringRef name,
   if (IsVariableInScope("self", sc))
     return {};
   auto [parent_func, self_var] = FindParentOfClosureWithVariable("self", sc);
-  if (!parent_func || !HasStoredProperty(*self_var, name, sc))
+  if (!parent_func || !HasStoredProperty(*self_var, name, frame))
     return {};
   return llvm::formatv(
       "'{0}' is a member of 'self' in function '{1}', but 'self' was not "
