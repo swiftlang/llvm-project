@@ -37,6 +37,7 @@
 #include "clang/Sema/Scope.h"
 #include "clang/Sema/ScopeInfo.h"
 #include "clang/Sema/Sema.h"
+#include "clang/Sema/SemaObjC.h"
 #include "llvm/ADT/IndexedMap.h"
 #include "llvm/ADT/PointerEmbeddedInt.h"
 #include "llvm/ADT/STLExtras.h"
@@ -7343,7 +7344,7 @@ void SemaOpenMP::ActOnStartOfFunctionDefinitionInOpenMPDeclareVariantScope(
 
     QualType UDeclTy = UDecl->getType();
     if (!UDeclTy->isDependentType()) {
-      QualType NewType = getASTContext().mergeFunctionTypes(
+      QualType NewType = SemaRef.ObjC().mergeFunctionTypes(
           FType, UDeclTy, /*OfBlockPointer=*/false,
           /*Unqualified=*/false, /*AllowCXX=*/true);
       if (NewType.isNull())
@@ -7525,7 +7526,7 @@ ExprResult SemaOpenMP::ActOnOpenMPCall(ExprResult Call, Scope *Scope,
       if (NewCall.isUsable()) {
         if (CallExpr *NCE = dyn_cast<CallExpr>(NewCall.get())) {
           FunctionDecl *NewCalleeFnDecl = NCE->getDirectCallee();
-          QualType NewType = getASTContext().mergeFunctionTypes(
+          QualType NewType = SemaRef.ObjC().mergeFunctionTypes(
               CalleeFnType, NewCalleeFnDecl->getType(),
               /*OfBlockPointer=*/false,
               /*Unqualified=*/false, /*AllowCXX=*/true);
@@ -7763,7 +7764,7 @@ SemaOpenMP::checkOpenMPDeclareVariantFunction(SemaOpenMP::DeclGroupPtrTy DG,
   // Check if function types are compatible in C.
   if (!getLangOpts().CPlusPlus) {
     QualType NewType =
-        Context.mergeFunctionTypes(AdjustedFnType, NewFD->getType());
+        SemaRef.ObjC().mergeFunctionTypes(AdjustedFnType, NewFD->getType());
     if (NewType.isNull()) {
       Diag(VariantRef->getExprLoc(),
            diag::err_omp_declare_variant_incompat_types)
