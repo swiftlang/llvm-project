@@ -411,7 +411,7 @@ r"""Floating point complex type"""
 eFormatComplexFloat = _lldb.eFormatComplexFloat
 
 eFormatCString = _lldb.eFormatCString
-r"""NULL terminated C strings"""
+r"""Null-terminated C strings"""
 eFormatDecimal = _lldb.eFormatDecimal
 
 eFormatEnum = _lldb.eFormatEnum
@@ -6409,7 +6409,7 @@ class SBError(object):
 
     def GetCString(self):
         r"""
-        Get the error string as a NULL terminated UTF8 c-string.
+        Get the error string as a null-terminated UTF8 c-string.
 
         This SBError object owns the returned string and this object must be kept
         around long enough to use the returned string.
@@ -11186,9 +11186,10 @@ class SBProcess(object):
         r"""
         ReadCStringFromMemory(SBProcess self, lldb::addr_t addr, void * char_buf, SBError error) -> size_t
 
-            Reads a NUL terminated C string from the current process's address space.
+            Reads a null-terminated C string from the current process's address space.
             It returns a python string of the exact length, or truncates the string if
-            the maximum character limit is reached. Example: ::
+            the maximum character limit is reached. Any byte that is not valid UTF-8 is 
+            replaced by U+FFFD. Example: ::
 
                 # Read a C string of at most 256 bytes from address '0x1000'
                 error = lldb.SBError()
@@ -11632,7 +11633,7 @@ class SBProcess(object):
     def WriteMemoryAsCString(self, addr, str, error):
         '''
           WriteMemoryAsCString(self, addr, str, error):
-            This functions the same as `WriteMemory` except a null-terminator is appended
+            This functions the same as `WriteMemory` except a null terminator is appended
             to the end of the buffer if it is not there already.
         '''
         if not str or len(str) == 0:
