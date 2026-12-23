@@ -8,7 +8,9 @@ class TestSwiftAsyncFnArgsDirect(lldbtest.TestBase):
 
     mydir = lldbtest.TestBase.compute_mydir(__file__)
 
-    def check_args(self, frame):
+    def check_args(self, thread):
+        # Check the first non-inlined frame.
+        frame = next(f for f in thread.frames if not f.IsInlined())
         n = frame.FindVariable("n")
         self.assertTrue(n.IsValid(), f"no 'n' in {frame}")
         self.assertEqual(n.GetValueAsSigned(), 7, f"{n} in {frame}")
@@ -34,7 +36,7 @@ class TestSwiftAsyncFnArgsDirect(lldbtest.TestBase):
         # Before the suspension point, in the ramp function.
         target, process, thread, bkpt = lldbutil.run_to_source_breakpoint(
             self, 'Set ramp breakpoint here', src)
-        self.check_args(thread.selected_frame)
+        self.check_args(thread)
 
         # After the suspension point, in a resume function.
         target.DeleteAllBreakpoints()
@@ -42,4 +44,4 @@ class TestSwiftAsyncFnArgsDirect(lldbtest.TestBase):
         self.assertGreater(bkpt.GetNumLocations(), 0)
         threads = lldbutil.continue_to_breakpoint(process, bkpt)
         self.assertEqual(len(threads), 1)
-        self.check_args(threads[0].selected_frame)
+        self.check_args(threads[0])
