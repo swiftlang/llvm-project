@@ -10706,4 +10706,12 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
   // wrapper.
   LinkCommand->replaceExecutable(Exec);
   LinkCommand->replaceArguments(CmdArgs);
+
+  // The wrapper reads response files by the host OS.
+  // See cl::expandResponseFiles
+#ifdef _WIN32
+  LinkCommand->setWindowsQuoting(true);
+#else
+  LinkCommand->setWindowsQuoting(false);
+#endif
 }
