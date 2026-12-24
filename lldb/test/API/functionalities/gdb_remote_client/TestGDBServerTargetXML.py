@@ -1149,3 +1149,52 @@ class TestGDBServerTargetXML(GDBRemoteTestBase):
         )
         self.match("register read x0", ["x0 = 0x0807060504030201"])
         self.match("register read pc", ["pc = 0x1817161514131211"])
+
+    @skipIfXmlSupportMissing
+    @skipIfRemote
+    @skipIfLLVMTargetMissing("AArch64")
+    def test_register_offset_past_register_data(self):
+        """Test that lldb ignores an expedited register whose offset puts it
+        past the end of the register data."""
+
+        class MyResponder(MockGDBServerResponder):
+            def qXferRead(self, obj, annex, offset, length):
+                if annex == "target.xml":
+                    return (
+                        """<?xml version="1.0"?>
+                        <target version="1.0">
+                          <architecture>aarch64</architecture>
+                          <feature name="org.gnu.gdb.aarch64.core">
+                            <reg name="x0" regnum="0" bitsize="64" offset="0"/>
+                            <reg name="pc" regnum="1" bitsize="64" offset="8" generic="pc"/>
+                            <reg name="big" regnum="2" bitsize="128" offset="4294967280"/>
+                          </feature>
+                        </target>""",
+                        False,
+                    )
+                else:
+                    return None, False
+
+            def readRegister(self, regnum):
+                return "E01"
+
+            def readRegisters(self):
+                return "0102030405060708" "1112131415161718"
+
+            def qfThreadInfo(self):
+                return "m1"
+
+            def haltReason(self):
+                return "T05thread:1;threads:1;02:" + "41" * 16 + ";"
+
+        self.server.responder = MyResponder()
+
+        target = self.createTarget("basic_eh_frame-aarch64.yaml")
+        process = self.connect(target)
+        lldbutil.expect_state_changes(
+            self, self.dbg.GetListener(), process, [lldb.eStateStopped]
+        )
+
+        self.expect("register read big", substrs=["big", "error: unavailable"])
+        self.match("register read x0", ["x0 = 0x0807060504030201"])
+        self.match("register read pc", ["pc = 0x1817161514131211"])
