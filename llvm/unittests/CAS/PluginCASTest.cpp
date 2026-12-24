@@ -211,7 +211,7 @@ TEST(PluginCASTest, validate) {
   EXPECT_TRUE(sys::fs::exists(Temp.path("v1.1")));
 
   // Invalidate the data.
-  ASSERT_FALSE(sys::fs::remove(Temp.path("v1.1/data.v1")));
+  ASSERT_FALSE(sys::fs::remove(Temp.path("v1.1/data.v2")));
   EXPECT_THAT_EXPECTED(validateIfNeeded(/*Force=*/true), Failed());
 
   // Recovery requires exclusive access, and fails rather than waiting for it.

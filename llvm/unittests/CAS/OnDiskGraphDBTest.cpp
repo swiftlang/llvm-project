@@ -101,9 +101,10 @@ TEST_F(OnDiskCASTest, OnDiskGraphDBStandaloneObjectMappedOnce) {
   auto listFiles = [&Temp]() {
     std::set<std::string> Files;
     std::error_code EC;
-    for (sys::fs::directory_iterator I(Temp.path(), EC), E; I != E && !EC;
-         I.increment(EC))
-      Files.insert(I->path());
+    for (sys::fs::recursive_directory_iterator I(Temp.path(), EC), E;
+         I != E && !EC; I.increment(EC))
+      if (!sys::fs::is_directory(I->path()))
+        Files.insert(I->path());
     return Files;
   };
   std::set<std::string> Before = listFiles();

@@ -13,6 +13,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "../../lib/CAS/OnDiskCommon.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/CAS/ActionCache.h"
 #include "llvm/CAS/BuiltinUnifiedCASDatabases.h"
@@ -246,13 +247,13 @@ static void corruptStandaloneFiles(StringRef SubDir, ArrayRef<uint8_t> Data) {
   }
 }
 
-/// Select which data file to target (index.v1 or data.v1).
+/// Select which data file to target (the index or the data pool).
 static std::string selectTargetFile(StringRef SubDir, uint8_t Selector) {
   SmallString<256> Path(SubDir);
   if (Selector % 2 == 0)
-    sys::path::append(Path, "index.v1");
+    sys::path::append(Path, Twine("index.") + ondisk::CASFormatVersion);
   else
-    sys::path::append(Path, "data.v1");
+    sys::path::append(Path, Twine("data.") + ondisk::CASFormatVersion);
   return std::string(Path);
 }
 

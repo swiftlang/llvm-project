@@ -3,7 +3,7 @@
 // RUN: rm -rf %t
 
 // RUN: llvm-cas ingest --cas %t/cas %s
-// RUN: mv %t/cas/v1.1/data.v1 %t/cas/v1.1/data.v1.bak
+// RUN: mv %t/cas/v1.1/data.%cas_version %t/cas/v1.1/data.%cas_version.bak
 
 // RUN: %clang -cc1depscand -execute %{clang-daemon-dir}/%basename_t -cas-args -fcas-path %t/cas -- \
 // RUN:   %clang -target x86_64-apple-macos11 -I %S/Inputs \
