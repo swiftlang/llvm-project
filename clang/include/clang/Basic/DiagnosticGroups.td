@@ -1998,6 +1998,8 @@ def BoundsSafetyCountAttrArithConstantCount :
   DiagGroup<"bounds-safety-externally-counted-ptr-arith-constant-count">;
 def BoundsSafetyLegacyChecksEnabled :
   DiagGroup<"bounds-safety-legacy-checks-enabled">;
+def BoundsSafetyMallocSingleFAM :
+  DiagGroup<"bounds-safety-malloc-single-fam">;
 // Warnings that identify unsafe constructs in adopted code.
 def BoundsSafetyUnsafeForges : DiagGroup<"bounds-safety-unsafe-forges">;
 def BoundsSafetyUnsafeForgesSdk : DiagGroup<"bounds-safety-unsafe-forges-sdk">;

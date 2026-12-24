@@ -13258,6 +13258,23 @@ AssignConvertType Sema::CheckSingleAssignmentConstraints(QualType LHSType,
   ExprResult LocalRHS = CallerRHS;
   ExprResult &RHS = ConvertRHS ? CallerRHS : LocalRHS;
 
+  if (Diagnose && getLangOpts().BoundsSafety &&
+      LHSType->isSinglePointerType()) {
+    const auto *RT = LHSType->getPointeeType()->getAs<RecordType>();
+    const auto *RD = RT ? RT->getDecl()->getDefinition() : nullptr;
+    const auto *Call = dyn_cast<CallExpr>(RHS.get()->IgnoreParenCasts());
+    const auto *Callee = Call ? Call->getDirectCallee() : nullptr;
+    if (RD && RD->hasFlexibleArrayMember() && Callee &&
+        Callee->getBuiltinID() == Builtin::BImalloc) {
+      // FIXME: Add a FixItHint rewriting `__single` to `__bidi_indexable`.
+      // We don't have access to the `__single` keyword's SourceLocation.
+      Diag(Call->getExprLoc(), diag::warn_bounds_safety_malloc_single_fam)
+          << LHSType << RD << Call->getSourceRange();
+      Diag(Call->getExprLoc(),
+           diag::note_bounds_safety_malloc_single_fam_use_bidi);
+    }
+  }
+
   if (const auto *LHSPtrType = LHSType->getAs<PointerType>()) {
     if (const auto *RHSPtrType = RHS.get()->getType()->getAs<PointerType>()) {
       if (RHSPtrType->getPointeeType()->hasAttr(attr::NoDeref) &&
