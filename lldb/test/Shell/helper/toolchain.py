@@ -75,6 +75,7 @@ class ShTestLldb(ShTest):
             return lit.TestRunner.executeShTest(
                 test,
                 litConfig,
+                self.execute_external,
                 self.extra_substitutions + [("%{lldb-index-cache}", index_cache)],
                 self.preamble_commands,
             )
