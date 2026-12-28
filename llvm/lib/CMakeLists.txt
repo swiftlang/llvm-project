@@ -110,7 +110,6 @@ if (LLVM_LIB_WERROR_GLOBAL_CTORS)
       LLVMRISCVCodeGen
       LLVMRemarks
       LLVMSPIRVCodeGen
-      LLVMScalarOpts
       LLVMSelectionDAG
       LLVMTarget
       LLVMTransformUtils
