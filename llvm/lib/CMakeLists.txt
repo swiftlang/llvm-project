@@ -95,7 +95,6 @@ if (LLVM_LIB_WERROR_GLOBAL_CTORS)
       LLVMLTO
       LLVMMCCAS
       LLVMMCJIT
-      LLVMMipsCodeGen
       LLVMObjCARCOpts
       LLVMObject
       LLVMOrcDebugging
