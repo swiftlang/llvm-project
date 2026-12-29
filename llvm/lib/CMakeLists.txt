@@ -108,11 +108,9 @@ if (LLVM_LIB_WERROR_GLOBAL_CTORS)
       LLVMProfileData
       LLVMRISCVCodeGen
       LLVMRemarks
-      LLVMSPIRVCodeGen
       LLVMSelectionDAG
       LLVMTarget
       LLVMTransformUtils
-      LLVMWebAssemblyCodeGen
       LLVMX86CodeGen
       )
     if (TARGET ${lib})
