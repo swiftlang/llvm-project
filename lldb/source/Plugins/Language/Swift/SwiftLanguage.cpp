@@ -1144,12 +1144,12 @@ class ValueObjectWrapperSyntheticChildren : public SyntheticChildren {
       return idx == 0 ? m_backend.GetSP() : nullptr;
     }
 
-    llvm::Expected<size_t> GetIndexOfChildWithName(ConstString name) override {
-      if (m_backend.GetName() == name) {
+    llvm::Expected<size_t>
+    GetIndexOfChildWithName(llvm::StringRef name) override {
+      if (m_backend.GetName().GetStringRef() == name) {
         return 0;
       }
-      return llvm::createStringError("Type has no child named '%s'",
-                                     name.AsCString(""));
+      return llvm::createStringErrorV("Type has no child named '{0}'", name);
     }
 
     lldb::ChildCacheState Update() override {
@@ -1569,7 +1569,8 @@ SwiftLanguage::GetPossibleFormattersMatches(
     return result;
   if (ConstString name = type_and_or_name.GetName())
     result.push_back(
-        {name, valobj.GetTargetSP()->GetDebugger().GetScriptInterpreter(),
+        {std::string(name),
+         valobj.GetTargetSP()->GetDebugger().GetScriptInterpreter(),
          TypeImpl(compiler_type), FormattersMatchCandidate::Flags{}});
   return result;
 }

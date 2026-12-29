@@ -42,8 +42,8 @@ public:
 /// Returns whether \p category provides its summary for a type named "T" to a
 /// value of \p language.
 static bool AppliesTo(TypeCategoryImpl &category, LanguageType language) {
-  FormattersMatchVector candidates = {{ConstString("T"), nullptr, TypeImpl(),
-                                       FormattersMatchCandidate::Flags()}};
+  FormattersMatchVector candidates = {
+      {"T", nullptr, TypeImpl(), FormattersMatchCandidate::Flags()}};
   TypeSummaryImplSP summary;
   return category.Get(language, candidates, summary);
 }
