@@ -1502,6 +1502,8 @@ bool DepGroup::CheckDynamicCountAssignments(Sema &SemaRef) {
     RHS = IgnoreExprNodes(RHS, IgnoreParensSingleStep,
                           IgnoreImplicitCastsSingleStep, IgnoreOVE);
 
+    LHS = LHS->IgnoreParens();
+
     const ValueDecl *VD = nullptr;
     if (const auto *DRE = dyn_cast<DeclRefExpr>(LHS))
       VD = DRE->getDecl();
