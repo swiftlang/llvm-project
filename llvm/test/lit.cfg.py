@@ -148,6 +148,7 @@ config.substitutions.append(("%shlibext", config.llvm_shlib_ext))
 config.substitutions.append(("%pluginext", config.llvm_plugin_ext))
 config.substitutions.append(("%exeext", config.llvm_exe_ext))
 config.substitutions.append(("%llvm_src_root", config.llvm_src_root))
+config.substitutions.append(("%cas_version", "v2"))
 
 # Add IR2Vec test vocabulary path substitution
 config.substitutions.append(

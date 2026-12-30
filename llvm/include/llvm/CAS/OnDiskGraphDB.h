@@ -464,8 +464,9 @@ private:
   Expected<IndexProxy> indexHash(ArrayRef<uint8_t> Hash);
 
   /// Get path for creating standalone data file.
-  void getStandalonePath(StringRef FileSuffix, FileOffset IndexOffset,
-                         SmallVectorImpl<char> &Path) const;
+  void getStandalonePath(StringRef FileSuffix, const IndexProxy &I,
+                         SmallVectorImpl<char> &PersistentPath,
+                         SmallVectorImpl<char> *TempPath = nullptr) const;
   /// Create a standalone leaf file.
   Error createStandaloneLeaf(IndexProxy &I, ArrayRef<char> Data);
 

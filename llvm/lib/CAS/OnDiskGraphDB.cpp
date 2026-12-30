@@ -377,8 +377,10 @@ public:
                             bool RequiresNullTerminator) const;
 
   StandaloneDataInMemory(std::unique_ptr<sys::fs::mapped_file_region> Region,
-                         TrieRecord::StorageKind SK, FileOffset IndexOffset)
-      : Region(std::move(Region)), SK(SK), IndexOffset(IndexOffset) {
+                         TrieRecord::StorageKind SK, ArrayRef<uint8_t> Hash,
+                         FileOffset IndexOffset)
+      : Region(std::move(Region)), SK(SK), Hash(Hash),
+        IndexOffset(IndexOffset) {
 #ifndef NDEBUG
     bool IsStandalone = false;
     switch (SK) {
@@ -397,6 +399,7 @@ public:
 private:
   std::unique_ptr<sys::fs::mapped_file_region> Region;
   TrieRecord::StorageKind SK;
+  ArrayRef<uint8_t> Hash;
   FileOffset IndexOffset;
 };
 
@@ -500,7 +503,7 @@ uintptr_t StandaloneDataMap<N>::insert(
   std::lock_guard<std::mutex> Lock(S.Mutex);
   auto &V = S.Map[Hash.data()];
   if (!V)
-    V = std::make_unique<StandaloneDataInMemory>(std::move(Region), SK,
+    V = std::make_unique<StandaloneDataInMemory>(std::move(Region), SK, Hash,
                                                  IndexOffset);
   return reinterpret_cast<uintptr_t>(V.get());
 }
@@ -611,6 +614,14 @@ Error TempFile::keep(const Twine &Name) {
   Done = true;
   // Always try to close and rename.
   std::error_code RenameEC = sys::fs::rename(TmpName, Name);
+  if (RenameEC) {
+    // If the rename fails we assume we have not created all the required
+    // intermediate directories, so we'll try to do that now, and then
+    // retry the rename.
+    RenameEC = sys::fs::create_directories(sys::path::parent_path(Name.str()));
+    if (!RenameEC)
+      RenameEC = sys::fs::rename(TmpName, Name);
+  }
 
   if (Logger)
     Logger->logTempFileKeep(TmpName, Name.str(), RenameEC);
@@ -984,20 +995,22 @@ Error OnDiskGraphDB::validate(bool Deep, HashingFuncT Hasher) const {
     case TrieRecord::StorageKind::Standalone:
     case TrieRecord::StorageKind::StandaloneLeaf:
     case TrieRecord::StorageKind::StandaloneLeaf0:
-      SmallString<256> Path;
-      getStandalonePath(TrieRecord::getStandaloneFilePrefix(D.SK), I->Offset,
-                        Path);
+      SmallString<256> PersistentPath;
+      getStandalonePath(TrieRecord::getStandaloneFilePrefix(D.SK), *I,
+                        PersistentPath);
       // If need to validate the content of the file later, just load the
       // buffer here. Otherwise, just check the existance of the file.
       if (Deep) {
-        auto File = MemoryBuffer::getFile(Path, /*IsText=*/false,
+        auto File = MemoryBuffer::getFile(PersistentPath, /*IsText=*/false,
                                           /*RequiresNullTerminator=*/false);
         if (!File || !*File)
-          return formatError("record file \'" + Path + "\' does not exist");
+          return formatError("record file \'" + PersistentPath +
+                             "\' does not exist");
 
         FileBuffer = std::move(*File);
-      } else if (!llvm::sys::fs::exists(Path))
-        return formatError("record file \'" + Path + "\' does not exist");
+      } else if (!llvm::sys::fs::exists(PersistentPath))
+        return formatError("record file \'" + PersistentPath +
+                           "\' does not exist");
     }
 
     if (!Deep)
@@ -1352,15 +1365,15 @@ OnDiskGraphDB::load(ObjectID ExternalRef) {
   // Note: Creation logic guarantees that data that needs null-termination is
   // suitably 0-padded. Requiring null-termination here would be too expensive
   // for extremely large objects that happen to be page-aligned.
-  SmallString<256> Path;
-  getStandalonePath(TrieRecord::getStandaloneFilePrefix(Object.SK), I->Offset,
-                    Path);
+  SmallString<256> PersistentPath;
+  getStandalonePath(TrieRecord::getStandaloneFilePrefix(Object.SK), *I,
+                    PersistentPath);
 
   auto BypassSandbox = sys::sandbox::scopedDisable();
 
-  auto File = sys::fs::openNativeFileForRead(Path);
+  auto File = sys::fs::openNativeFileForRead(PersistentPath);
   if (!File)
-    return createFileError(Path, File.takeError());
+    return createFileError(PersistentPath, File.takeError());
 
   llvm::scope_exit CloseFile([&]() { sys::fs::closeFile(*File); });
 
@@ -1422,16 +1435,67 @@ InternalRef OnDiskGraphDB::makeInternalRef(FileOffset IndexOffset) {
 }
 
 static void getStandalonePath(StringRef RootPath, StringRef Prefix,
-                              FileOffset IndexOffset,
-                              SmallVectorImpl<char> &Path) {
-  Path.assign(RootPath.begin(), RootPath.end());
-  sys::path::append(Path,
-                    Prefix + Twine(IndexOffset.get()) + "." + CASFormatVersion);
+                              ArrayRef<uint8_t> Hash, FileOffset IndexOffset,
+                              SmallVectorImpl<char> &PersistentPath,
+                              SmallVectorImpl<char> *TempPath = nullptr) {
+  PersistentPath.assign(RootPath.begin(), RootPath.end());
+  if (TempPath)
+    TempPath->assign(RootPath.begin(), RootPath.end());
+
+  // 10 bits of entropy should be sufficient, we could go higher, but increasing
+  // this starts increasing the likelihood of collisions in filesystem hash
+  // structures. We could possibly go lower as well, but changing this would
+  // require a version bump, so 10 bits seems like a reasonable balance of
+  // number of fs entries vs path misses.
+  // If we find we need to increase the entropy, other implementations of
+  // directory sharding don't appear to use more than 16 bits of entropy in a
+  // single directory before starting to introduce additional sharding layers.
+  static const unsigned EntropyForShardingDir = 10;
+  static_assert(EntropyForShardingDir < 32,
+                "The logic below requires `EntropyForShardingDir` to be "
+                "less than 32 bits.");
+
+  // We're using hex, so we get 4 bits per character
+  // We intentionally use a different set of the bits in the hash from that used
+  // in the filenames to reduce correlation between the sharding directories and
+  // the filenames.
+  //
+  // We also jump through some hoops to emit each nibble in the order they're
+  // emitted in the hash strings dumped during tests. This makes the tests
+  // much more robust and complete.
+
+  static const unsigned CharactersForShardingDirName =
+      (EntropyForShardingDir + 3) / 4;
+  const unsigned FirstNibble = Hash.size() * 2 - CharactersForShardingDirName;
+  char DirNameCharacters[CharactersForShardingDirName];
+  for (unsigned CharIdx = 0; CharIdx < CharactersForShardingDirName;
+       ++CharIdx) {
+    const unsigned NibbleIdx = FirstNibble + CharIdx;
+    const unsigned SelectedByte = Hash[NibbleIdx / 2];
+    const unsigned SelectedNibble =
+        (SelectedByte >> (((NibbleIdx + 1) % 2) * 4)) % 16;
+    DirNameCharacters[CharIdx] = hexdigit(SelectedNibble, /*LowerCase=*/true);
+  }
+
+  StringRef ShardingDirName =
+      StringRef(DirNameCharacters, CharactersForShardingDirName);
+  sys::path::append(PersistentPath, ShardingDirName);
+
+  // Use a lambda here so that we can safely use a Twine repeatedly rather than
+  // performing an allocation, or duplicating the file name construction.
+  auto AppendFileName = [&](Twine FileName) {
+    sys::path::append(PersistentPath, FileName);
+    if (TempPath)
+      sys::path::append(*TempPath, FileName);
+  };
+  AppendFileName(Prefix + Twine(IndexOffset.get()) + "." + CASFormatVersion);
 }
 
-void OnDiskGraphDB::getStandalonePath(StringRef Prefix, FileOffset IndexOffset,
-                                      SmallVectorImpl<char> &Path) const {
-  return ::getStandalonePath(RootPath, Prefix, IndexOffset, Path);
+void OnDiskGraphDB::getStandalonePath(StringRef Prefix, const IndexProxy &I,
+                                      SmallVectorImpl<char> &PersistentPath,
+                                      SmallVectorImpl<char> *TempPath) const {
+  ::getStandalonePath(RootPath, Prefix, I.Hash, I.Offset, PersistentPath,
+                      TempPath);
 }
 
 OnDiskContent StandaloneDataInMemory::getContent() const {
@@ -1479,7 +1543,7 @@ StandaloneDataInMemory::getInternalFileBackedObjectData(
     bool IsFileNulTerminated = SK == TrieRecord::StorageKind::StandaloneLeaf0;
     SmallString<256> Path;
     ::getStandalonePath(RootPath, TrieRecord::getStandaloneFilePrefix(SK),
-                        IndexOffset, Path);
+                        Hash, IndexOffset, Path);
     return OnDiskGraphDB::FileBackedData{
         getContent().getData(), OnDiskGraphDB::FileBackedData::FileInfoTy{
                                     std::string(Path), IsFileNulTerminated}};
@@ -1522,7 +1586,7 @@ std::unique_ptr<MemoryBuffer> StandaloneDataInMemory::getStandaloneMemoryBuffer(
   // second read sees the same bytes. Whether that ends up mapping the file or
   // copying it is up to MemoryBuffer; either way the result stands alone.
   SmallString<256> Path;
-  ::getStandalonePath(RootPath, TrieRecord::getStandaloneFilePrefix(SK),
+  ::getStandalonePath(RootPath, TrieRecord::getStandaloneFilePrefix(SK), Hash,
                       IndexOffset, Path);
   auto BypassSandbox = sys::sandbox::scopedDisable();
   ErrorOr<std::unique_ptr<MemoryBuffer>> Mapped =
@@ -1581,13 +1645,16 @@ Error OnDiskGraphDB::createStandaloneLeaf(IndexProxy &I, ArrayRef<char> Data) {
   TrieRecord::StorageKind SK = Leaf0 ? TrieRecord::StorageKind::StandaloneLeaf0
                                      : TrieRecord::StorageKind::StandaloneLeaf;
 
-  SmallString<256> Path;
+  SmallString<256> PersistentPath;
+  SmallString<256> TempPath;
   int64_t FileSize = Data.size() + Leaf0;
-  getStandalonePath(TrieRecord::getStandaloneFilePrefix(SK), I.Offset, Path);
+  getStandalonePath(TrieRecord::getStandaloneFilePrefix(SK), I, PersistentPath,
+                    &TempPath);
 
   // Write the file. Don't reuse this mapped_file_region, which is read/write.
   // Let load() pull up one that's read-only.
-  Expected<MappedTempFile> File = createTempFile(Path, FileSize, Logger.get());
+  Expected<MappedTempFile> File =
+      createTempFile(TempPath, FileSize, Logger.get());
   if (!File)
     return File.takeError();
   assert(File->size() == (uint64_t)FileSize);
@@ -1595,7 +1662,7 @@ Error OnDiskGraphDB::createStandaloneLeaf(IndexProxy &I, ArrayRef<char> Data) {
   if (Leaf0)
     File->data()[Data.size()] = 0;
   assert(File->data()[Data.size()] == 0);
-  if (Error E = File->keep(Path))
+  if (Error E = File->keep(PersistentPath))
     return E;
 
   // Store the object reference.
@@ -1648,14 +1715,15 @@ Error OnDiskGraphDB::store(ObjectID ID, ArrayRef<ObjectID> Refs,
   // Compute the storage kind, allocate it, and create the record.
   TrieRecord::StorageKind SK = TrieRecord::StorageKind::Unknown;
   FileOffset PoolOffset;
-  SmallString<256> Path;
+  SmallString<256> PersistentPath;
+  SmallString<256> TempPath;
   std::optional<MappedTempFile> File;
   std::optional<uint64_t> FileSize;
   auto AllocStandaloneFile = [&](size_t Size) -> Expected<char *> {
     getStandalonePath(TrieRecord::getStandaloneFilePrefix(
                           TrieRecord::StorageKind::Standalone),
-                      I->Offset, Path);
-    if (Error E = createTempFile(Path, Size, Logger.get()).moveInto(File))
+                      *I, PersistentPath, &TempPath);
+    if (Error E = createTempFile(TempPath, Size, Logger.get()).moveInto(File))
       return std::move(E);
     assert(File->size() == Size);
     FileSize = Size;
@@ -1709,7 +1777,7 @@ Error OnDiskGraphDB::store(ObjectID ID, ArrayRef<ObjectID> Refs,
     if (File) {
       if (Existing.SK == TrieRecord::StorageKind::Unknown) {
         // Keep the file!
-        if (Error E = File->keep(Path))
+        if (Error E = File->keep(PersistentPath))
           return E;
       } else {
         File.reset();
@@ -1805,10 +1873,16 @@ Error OnDiskGraphDB::storeFile(
   }
 
   SmallString<256> StandalonePath;
-  getStandalonePath(TrieRecord::getStandaloneFilePrefix(SK), I->Offset,
+  getStandalonePath(TrieRecord::getStandaloneFilePrefix(SK), *I,
                     StandalonePath);
-  if (Error E = UniqueTmp.renameTo(StandalonePath))
-    return E;
+  if (Error E = UniqueTmp.renameTo(StandalonePath)) {
+    consumeError(std::move(E));
+    if (std::error_code EC =
+            sys::fs::create_directories(sys::path::parent_path(StandalonePath)))
+      return createFileError(StandalonePath, EC);
+    if (Error RetryError = UniqueTmp.renameTo(StandalonePath))
+      return RetryError;
+  }
 
   // Store the object reference.
   TrieRecord::Data Existing;

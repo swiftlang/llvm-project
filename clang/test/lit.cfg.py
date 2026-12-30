@@ -77,6 +77,8 @@ config.substitutions.append(("%src_dir", config.clang_src_dir))
 
 config.substitutions.append(("%src_include_dir", config.clang_src_dir + "/include"))
 
+config.substitutions.append(("%cas_version", "v2"))
+
 config.substitutions.append(("%target_triple", config.target_triple))
 
 config.substitutions.append(("%PATH%", config.environment["PATH"]))
