@@ -416,36 +416,36 @@ SwiftDemanglingPartsTestCase g_swift_demangling_parts_test_cases[] = {
   },
   { "_TTSf1cl35_TFF7specgen6callerFSiT_U_FTSiSi_T_Si___TF7specgen12take_closureFFTSiSi_T_T_",
     {
-      /*.BasenameRange=*/{183, 195}, /*.TemplateArgumentsRange=*/{0, 0}, /*.ScopeRange=*/{0, 0},
-      /*.ArgumentsRange=*/{195, 225}, /*.QualifiersRange=*/{0, 0}, /*.NameQualifiersRange=*/{195, 195},
-      /*.PrefixRange=*/{0, 183}, /*.SuffixRange=*/{225, 231}
+      /*.BasenameRange=*/{184, 196}, /*.TemplateArgumentsRange=*/{0, 0}, /*.ScopeRange=*/{0, 0},
+      /*.ArgumentsRange=*/{196, 226}, /*.QualifiersRange=*/{0, 0}, /*.NameQualifiersRange=*/{196, 196},
+      /*.PrefixRange=*/{0, 184}, /*.SuffixRange=*/{226, 232}
     },
     /*.basename=*/"take_closure",
     /*.arguments=*/"((Swift.Int, Swift.Int) -> ())"
   },
   { "_TTSfq1cl35_TFF7specgen6callerFSiT_U_FTSiSi_T_Si___TF7specgen12take_closureFFTSiSi_T_T_",
     {
-      /*.BasenameRange=*/{195, 207}, /*.TemplateArgumentsRange=*/{0, 0}, /*.ScopeRange=*/{0, 0},
-      /*.ArgumentsRange=*/{207, 237}, /*.QualifiersRange=*/{0, 0}, /*.NameQualifiersRange=*/{207, 207},
-      /*.PrefixRange=*/{0, 195}, /*.SuffixRange=*/{237, 243}
+      /*.BasenameRange=*/{196, 208}, /*.TemplateArgumentsRange=*/{0, 0}, /*.ScopeRange=*/{0, 0},
+      /*.ArgumentsRange=*/{208, 238}, /*.QualifiersRange=*/{0, 0}, /*.NameQualifiersRange=*/{208, 208},
+      /*.PrefixRange=*/{0, 196}, /*.SuffixRange=*/{238, 244}
     },
     /*.basename=*/"take_closure",
     /*.arguments=*/"((Swift.Int, Swift.Int) -> ())"
   },
   { "_TTSf1cl35_TFF7specgen6callerFSiT_U_FTSiSi_T_Si___TTSg5Si___TF7specgen12take_closureFFTSiSi_T_T_",
     {
-      /*.BasenameRange=*/{221, 233}, /*.TemplateArgumentsRange=*/{0, 0}, /*.ScopeRange=*/{0, 0},
-      /*.ArgumentsRange=*/{233, 263}, /*.QualifiersRange=*/{0, 0}, /*.NameQualifiersRange=*/{233, 233},
-      /*.PrefixRange=*/{0, 221}, /*.SuffixRange=*/{263, 269}
+      /*.BasenameRange=*/{222, 234}, /*.TemplateArgumentsRange=*/{0, 0}, /*.ScopeRange=*/{0, 0},
+      /*.ArgumentsRange=*/{234, 264}, /*.QualifiersRange=*/{0, 0}, /*.NameQualifiersRange=*/{234, 234},
+      /*.PrefixRange=*/{0, 222}, /*.SuffixRange=*/{264, 270}
     },
     /*.basename=*/"take_closure",
     /*.arguments=*/"((Swift.Int, Swift.Int) -> ())"
   },
   { "_TTSg5Si___TTSf1cl35_TFF7specgen6callerFSiT_U_FTSiSi_T_Si___TF7specgen12take_closureFFTSiSi_T_T_",
     {
-      /*.BasenameRange=*/{221, 233}, /*.TemplateArgumentsRange=*/{0, 0}, /*.ScopeRange=*/{0, 0},
-      /*.ArgumentsRange=*/{233, 263}, /*.QualifiersRange=*/{0, 0}, /*.NameQualifiersRange=*/{233, 233},
-      /*.PrefixRange=*/{0, 221}, /*.SuffixRange=*/{263, 269}
+      /*.BasenameRange=*/{222, 234}, /*.TemplateArgumentsRange=*/{0, 0}, /*.ScopeRange=*/{0, 0},
+      /*.ArgumentsRange=*/{234, 264}, /*.QualifiersRange=*/{0, 0}, /*.NameQualifiersRange=*/{234, 234},
+      /*.PrefixRange=*/{0, 222}, /*.SuffixRange=*/{264, 270}
     },
     /*.basename=*/"take_closure",
     /*.arguments=*/"((Swift.Int, Swift.Int) -> ())"
@@ -614,18 +614,18 @@ SwiftDemanglingPartsTestCase g_swift_demangling_parts_test_cases[] = {
   },
   { "_T04main5innerys5Int32Vz_yADctF25closure_with_box_argumentxz_Bi32__lXXTf1nc_n",
     {
-      /*.BasenameRange=*/{151, 156}, /*.TemplateArgumentsRange=*/{0, 0}, /*.ScopeRange=*/{0, 0},
-      /*.ArgumentsRange=*/{156, 196}, /*.QualifiersRange=*/{0, 0}, /*.NameQualifiersRange=*/{156, 156},
-      /*.PrefixRange=*/{0, 151}, /*.SuffixRange=*/{196, 202}
+      /*.BasenameRange=*/{152, 157}, /*.TemplateArgumentsRange=*/{0, 0}, /*.ScopeRange=*/{0, 0},
+      /*.ArgumentsRange=*/{157, 197}, /*.QualifiersRange=*/{0, 0}, /*.NameQualifiersRange=*/{157, 157},
+      /*.PrefixRange=*/{0, 152}, /*.SuffixRange=*/{197, 203}
     },
     /*.basename=*/"inner",
     /*.arguments=*/"(inout Swift.Int32, (Swift.Int32) -> ())"
   },
   { "_$S4main5inneryys5Int32Vz_yADctF25closure_with_box_argumentxz_Bi32__lXXTf1nc_n",
     {
-      /*.BasenameRange=*/{151, 156}, /*.TemplateArgumentsRange=*/{0, 0}, /*.ScopeRange=*/{0, 0},
-      /*.ArgumentsRange=*/{156, 196}, /*.QualifiersRange=*/{0, 0}, /*.NameQualifiersRange=*/{156, 156},
-      /*.PrefixRange=*/{0, 151}, /*.SuffixRange=*/{196, 202}
+      /*.BasenameRange=*/{152, 157}, /*.TemplateArgumentsRange=*/{0, 0}, /*.ScopeRange=*/{0, 0},
+      /*.ArgumentsRange=*/{157, 197}, /*.QualifiersRange=*/{0, 0}, /*.NameQualifiersRange=*/{157, 157},
+      /*.PrefixRange=*/{0, 152}, /*.SuffixRange=*/{197, 203}
     },
     /*.basename=*/"inner",
     /*.arguments=*/"(inout Swift.Int32, (Swift.Int32) -> ())"
