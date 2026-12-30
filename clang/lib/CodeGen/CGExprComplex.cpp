@@ -1054,6 +1054,8 @@ ComplexPairTy ComplexExprEmitter::EmitBinDiv(const BinOpInfo &Op) {
 
       DSTr = Builder.CreateFDiv(LHSr, RHSr);
       DSTi = Builder.CreateFDiv(LHSi, RHSr);
+      CGF.setPragmaFPAccuracy(DSTr, Op.FPFeatures);
+      CGF.setPragmaFPAccuracy(DSTi, Op.FPFeatures);
       return ComplexPairTy(DSTr, DSTi);
     }
     llvm::Value *OrigLHSi = LHSi;
