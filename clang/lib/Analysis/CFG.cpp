@@ -5258,6 +5258,15 @@ tryAgain:
       goto tryAgain;
     }
 
+    case Stmt::ChooseExprClass: {
+      // Only the chosen subexpression is evaluated.
+      auto *CE = cast<ChooseExpr>(E);
+      if (CE->isConditionDependent())
+        return Block;
+      E = CE->getChosenSubExpr();
+      goto tryAgain;
+    }
+
     case Stmt::MaterializeTemporaryExprClass: {
       const MaterializeTemporaryExpr* MTE = cast<MaterializeTemporaryExpr>(E);
       ExternallyDestructed = (MTE->getStorageDuration() != SD_FullExpression);
