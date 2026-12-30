@@ -5249,6 +5249,15 @@ tryAgain:
       E = cast<ParenExpr>(E)->getSubExpr();
       goto tryAgain;
 
+    case Stmt::GenericSelectionExprClass: {
+      // Only the selected association is evaluated.
+      auto *GSE = cast<GenericSelectionExpr>(E);
+      if (GSE->isResultDependent())
+        return Block;
+      E = GSE->getResultExpr();
+      goto tryAgain;
+    }
+
     case Stmt::MaterializeTemporaryExprClass: {
       const MaterializeTemporaryExpr* MTE = cast<MaterializeTemporaryExpr>(E);
       ExternallyDestructed = (MTE->getStorageDuration() != SD_FullExpression);
