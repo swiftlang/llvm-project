@@ -931,7 +931,6 @@ cc_library(
         ":Support",
         ":TargetParser",
         ":config",
-        ":ir_headers",
     ],
 )
 
