@@ -24,3 +24,10 @@ int foo (struct S s) {
 
     return s.bp2[8] + s.bp[7];
 }
+
+struct s { unsigned n; unsigned *__counted_by(n) r; };
+
+void f(struct s *sp, unsigned *__counted_by(m) q, unsigned m) {
+    // expected-error@+1{{assignment to 'unsigned int *__single __counted_by(n)' (aka 'unsigned int *__single') 'sp->r' requires corresponding assignment to 'sp->n'; add self assignment 'sp->n = sp->n' if the value has not changed}}
+    (sp->r) = q;
+}
