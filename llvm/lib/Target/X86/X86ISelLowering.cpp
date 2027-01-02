@@ -62932,8 +62932,9 @@ static SDValue combineConcatVectorOps(const SDLoc &DL, MVT VT,
       break;
     case ISD::ROTL:
     case ISD::ROTR:
-      if (!IsSplat && ((VT.is256BitVector() && Subtarget.hasAVX512()) ||
-                       (VT.is512BitVector() && Subtarget.useAVX512Regs()))) {
+      if (!IsSplat && TLI.isOperationLegal(Opcode, VT) &&
+          ((VT.is256BitVector() && Subtarget.hasAVX512()) ||
+           (VT.is512BitVector() && Subtarget.useAVX512Regs()))) {
         SDValue Concat0 = CombineSubOperand(VT, Ops, 0);
         SDValue Concat1 = CombineSubOperand(VT, Ops, 1);
         if (Concat0 || Concat1)
