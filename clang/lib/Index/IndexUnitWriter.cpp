@@ -379,15 +379,16 @@ bool IndexUnitWriter::write(std::string &Error) {
   SmallString<256> UnitPath;
   getUnitPathForOutputFile(OutputFile, UnitPath);
 
+  SmallString<128> TempModel;
+  TempModel = path::parent_path(UnitsPath);
+  TempModel += '/';
+  TempModel += path::filename(UnitPath);
+  TempModel += "-%%%%%%%%";
   SmallString<128> TempPath;
-  TempPath = path::parent_path(UnitsPath);
-  TempPath += '/';
-  TempPath += path::filename(UnitPath);
-  TempPath += "-%%%%%%%%";
   int TempFD;
-  if (llvm::sys::fs::createUniqueFile(TempPath.str(), TempFD, TempPath)) {
+  if (llvm::sys::fs::createUniqueFile(TempModel, TempFD, TempPath)) {
     llvm::raw_string_ostream Err(Error);
-    Err << "failed to create temporary file: " << TempPath;
+    Err << "failed to create temporary file: " << TempModel;
     return true;
   }
 
