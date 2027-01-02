@@ -14054,6 +14054,16 @@ def note_bounds_safety_single_bitcast_lose_bounds_keep_bound : Note<
 def note_bounds_safety_single_bitcast_lose_bounds_silence : Note<
   "silence by making the destination '__single'">;
 
+def warn_bounds_safety_malloc_single_fam : Warning<
+  "assigning the result of 'malloc' to %0 requires bounds-checking against "
+  "the count field of %1, incurring a read of that field while it is still "
+  "uninitialized">,
+  InGroup<BoundsSafetyMallocSingleFAM>;
+
+def note_bounds_safety_malloc_single_fam_use_bidi : Note<
+  "use '__bidi_indexable' instead to defer the bounds check until the "
+  "count has been initialized">;
+
 def err_bounds_safety_atomic_unsupported_attribute : Error<
   "_Atomic on "
   "'%select{__indexable|__bidi_indexable|__counted_by|__sized_by|__counted_by_or_null|__sized_by_or_null|__ended_by|__terminated_by|end}0' "
