@@ -193,6 +193,7 @@ add_llvm_component_library(LLVMSupport
   COM.cpp
   CodeGenCoverage.cpp
   CommandLine.cpp
+  CompileJobCacheStats.cpp
   Compression.cpp
   CRC.cpp
   ConvertUTF.cpp

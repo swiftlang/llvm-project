@@ -48,6 +48,9 @@ def err_cas_cannot_load_api_notes_include_tree : Error<
 def warn_clang_cache_disabled_caching: Warning<
   "caching disabled because %0">,
   InGroup<DiagGroup<"clang-cache">>;
+def warn_compile_job_cache_stats_file : Warning<
+  "compile job cache statistics are not collected: %0">,
+  InGroup<DiagGroup<"compile-job-cache-stats">>, DefaultWarnNoWerror;
 def err_clang_cache_failed_execution: Error<
   "clang-cache failed to execute compiler: %0">;
 def err_clang_cache_cannot_find_binary: Error<

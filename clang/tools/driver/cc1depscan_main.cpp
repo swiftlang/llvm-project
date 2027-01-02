@@ -14,6 +14,7 @@
 #include "clang/Config/config.h"
 #include "clang/DependencyScanning/DependencyScanningService.h"
 #include "clang/DependencyScanning/ScanAndUpdateArgs.h"
+#include "clang/Frontend/CacheStatsDiagnosticConsumer.h"
 #include "clang/Frontend/CompileJobCacheKey.h"
 #include "clang/Frontend/CompilerInstance.h"
 #include "clang/Frontend/CompilerInvocation.h"
@@ -765,6 +766,12 @@ int cc1depscan_main(ArrayRef<const char *> Argv, const char *Argv0,
       Opts.ParseArgs(CC1Args->getValues(), MissingArgIndex, MissingArgCount);
   CompilerInvocation::ParseCASArgs(CASOpts, ParsedCC1Args, Diags);
   CASOpts.ensurePersistentCAS();
+
+  // cache-build-session sets the variable for the build. It is not a
+  // compiler option, so the cache key and the compilation do not change.
+  if (auto StatsFile = llvm::sys::Process::GetEnv("LLVM_CACHE_STATS_FILE");
+      StatsFile && !StatsFile->empty())
+    CacheStatsDiagnosticConsumer::insertDiagConsumer(Diags, *StatsFile);
 
 #if defined(_WIN32)
   llvm::WSABalancer _;

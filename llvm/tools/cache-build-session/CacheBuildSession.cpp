@@ -8,7 +8,7 @@
 //
 // Accepts a command that triggers a build and, while the command is running,
 // all the compiler invocations that are part of that build will be sharing the
-// same dependency scanning daemon.
+// same dependency scanning daemon. Prints the compile job cache statistics.
 //
 //===----------------------------------------------------------------------===//
 
@@ -17,9 +17,12 @@
 #include "llvm/ADT/StringSet.h"
 #include "llvm/Config/config.h"
 #include "llvm/Support/CommandLine.h"
+#include "llvm/Support/CompileJobCacheStats.h"
+#include "llvm/Support/FormatVariadic.h"
 #include "llvm/Support/InitLLVM.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/Process.h"
+#include "llvm/Support/Signals.h"
 #include "llvm/Support/StringSaver.h"
 
 using namespace llvm;
@@ -64,6 +67,41 @@ static Error inferCMakePathPrefixes(StringRef CMakeBuildPath,
   return Error::success();
 }
 
+static void printStats(const CompileJobCacheStats &Stats, raw_ostream &OS) {
+  using Key = CompileJobCacheStats::Key;
+
+  OS << "Compile job cache hit: " << Stats.get(Key::Hit) << '\n';
+  OS << "Compile job cache miss: " << Stats.get(Key::Miss) << '\n';
+  OS << "Compile job cache miss (result not found): "
+     << Stats.get(Key::MissResultNotFound) << '\n';
+  OS << "Compile job cache backend did not find output: "
+     << Stats.get(Key::BackendOutputNotFound) << '\n';
+  OS << "Compile job cache skipped: " << Stats.get(Key::Skipped) << '\n';
+
+  auto PrintAverageTime = [&](StringRef Label, Key TimeKey, Key CountKey) {
+    OS << Label;
+    uint64_t Count = Stats.get(CountKey);
+    if (Count == 0)
+      OS << "n/a\n";
+    else
+      OS << formatv("{0:f3} over {1} {2}\n",
+                    Stats.get(TimeKey) / 1000.0 / Count, Count,
+                    Count == 1 ? "sample" : "samples");
+  };
+  PrintAverageTime("Average compile job dependency scanning time (ms): ",
+                   Key::DepscanTimeUs, Key::DepscanCount);
+  PrintAverageTime("Average compile job cache backend key query time (ms): ",
+                   Key::BackendKeyQueryTimeUs, Key::BackendKeyQueryCount);
+  PrintAverageTime("Average compile job cache backend key update time (ms): ",
+                   Key::BackendKeyUpdateTimeUs, Key::BackendKeyUpdateCount);
+  PrintAverageTime(
+      "Average compile job cache backend load artifacts time (ms): ",
+      Key::BackendLoadTimeUs, Key::BackendLoadCount);
+  PrintAverageTime(
+      "Average compile job cache backend store artifacts time (ms): ",
+      Key::BackendStoreTimeUs, Key::BackendStoreCount);
+}
+
 int main(int Argc, const char **Argv) {
   InitLLVM X(Argc, Argv);
 
@@ -79,6 +117,11 @@ int main(int Argc, const char **Argv) {
   cl::opt<bool> InferCMakePrefixMaps(
       "prefix-map-cmake",
       cl::desc("Infer source and build prefixes from a CMake build directory"),
+      cl::cat(OptCategory));
+  cl::opt<bool> ShowStats(
+      "show-stats",
+      cl::desc("Print the compile job cache statistics of the build when the "
+               "command finishes"),
       cl::cat(OptCategory));
   cl::opt<bool> Verbose("v", cl::desc("Verbose output"), cl::cat(OptCategory));
   // This is here only to improve the help message (for "USAGE:" line).
@@ -173,6 +216,28 @@ int main(int Argc, const char **Argv) {
     RefArgs.push_back(Arg);
   }
 
+  SmallString<128> StatsPath;
+  CompileJobCacheStats Stats;
+  if (ShowStats) {
+    if (auto EC = sys::fs::createTemporaryFile("cache-build-session", "stats",
+                                               StatsPath)) {
+      errs() << "error: cannot create statistics file: " << EC.message()
+             << '\n';
+      return 1;
+    }
+    sys::RemoveFileOnSignal(StatsPath);
+    if (auto E = Stats.open(StatsPath)) {
+      errs() << "error: cannot open statistics file: " << toString(std::move(E))
+             << '\n';
+      sys::fs::remove(StatsPath);
+      sys::DontRemoveFileOnSignal(StatsPath);
+      return 1;
+    }
+    // Set 'LLVM_CACHE_STATS_FILE' so that the compilers under the given
+    // command add their compile job cache statistics to the file.
+    setEnvVar("LLVM_CACHE_STATS_FILE", StatsPath.c_str());
+  }
+
   std::string ErrMsg;
   int Result =
       sys::ExecuteAndWait(RefArgs.front(), RefArgs, /*Env*/ std::nullopt,
@@ -180,6 +245,13 @@ int main(int Argc, const char **Argv) {
                           /*MemoryLimit*/ 0, &ErrMsg);
   if (!ErrMsg.empty()) {
     errs() << "error: failed executing command: " << ErrMsg << '\n';
+  }
+
+  if (ShowStats) {
+    printStats(Stats, errs());
+    Stats.close();
+    sys::fs::remove(StatsPath);
+    sys::DontRemoveFileOnSignal(StatsPath);
   }
   return Result;
 }
