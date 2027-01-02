@@ -43371,6 +43371,7 @@ static SDValue combineX86ShufflesRecursively(
         continue;
       }
       if (BC.getOpcode() == ISD::INSERT_SUBVECTOR &&
+          (RootSizeInBits % BC.getOperand(1).getValueSizeInBits()) == 0 &&
           BC.getOperand(0).isUndef() && isNullConstant(BC.getOperand(2))) {
         // Set out of bounds mask indices to undef.
         Op = BC = BC.getOperand(1);

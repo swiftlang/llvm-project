@@ -3761,6 +3761,28 @@ define <8 x i32> @shuffle_v8i32_12345670(<8 x i32> %a) {
   ret <8 x i32> %shuffle
 }
 
+define <8 x i32> @PR258216() {
+; AVX1-LABEL: PR258216:
+; AVX1:       # %bb.0:
+; AVX1-NEXT:    vmovq {{.*#+}} xmm0 = mem[0],zero
+; AVX1-NEXT:    vpxor %xmm1, %xmm1, %xmm1
+; AVX1-NEXT:    vpblendw {{.*#+}} xmm0 = xmm0[0],xmm1[1],xmm0[2],xmm1[3],xmm0[4],xmm1[5],xmm0[6],xmm1[7]
+; AVX1-NEXT:    vpmovzxdq {{.*#+}} xmm0 = xmm0[0],zero,xmm0[1],zero
+; AVX1-NEXT:    retq
+;
+; AVX2OR512VL-LABEL: PR258216:
+; AVX2OR512VL:       # %bb.0:
+; AVX2OR512VL-NEXT:    vmovq {{.*#+}} xmm0 = mem[0],zero
+; AVX2OR512VL-NEXT:    vpshufb {{.*#+}} ymm0 = ymm0[0,1],zero,zero,zero,zero,zero,zero,ymm0[4,5],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; AVX2OR512VL-NEXT:    retq
+  %i = load <3 x i16>, ptr null, align 16
+  %i1 = shufflevector <3 x i16> %i, <3 x i16> zeroinitializer, <8 x i32> <i32 0, i32 2, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
+  %i2 = zext <8 x i16> %i1 to <8 x i32>
+  %i3 = shufflevector <8 x i32> zeroinitializer, <8 x i32> %i2, <8 x i32> <i32 8, i32 1, i32 9, i32 3, i32 4, i32 5, i32 6, i32 7>
+  %i4 = shufflevector <8 x i32> %i3, <8 x i32> zeroinitializer, <8 x i32> <i32 0, i32 9, i32 2, i32 11, i32 12, i32 13, i32 14, i32 15>
+  ret <8 x i32> %i4
+}
+
 define <8 x float> @add_v8f32_02468ACE_13579BDF(<8 x float> %a, <8 x float> %b) {
 ; AVX1-LABEL: add_v8f32_02468ACE_13579BDF:
 ; AVX1:       # %bb.0: # %entry
